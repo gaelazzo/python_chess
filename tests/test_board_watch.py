@@ -348,6 +348,36 @@ def test_resync_reconstructs_from_root_after_a_jump(profile):
     assert rebuilt.board_fen() == watch.board.board_fen()
 
 
+def test_watch_jumps_to_a_flipped_board_next_puzzle(profile):
+    """Quiz/puzzle series: the next puzzle is an unrelated position, often shown
+    with the board FLIPPED (you solve for Black). The jump must re-decide the
+    orientation, not trust the white_bottom fixed at setup -- and the highlighted
+    last move (puzzles show the opponent's move that opens the position) must
+    still yield the right side to move."""
+    seed = chess.Board()                    # was tracking a white-bottom board
+    # next puzzle: White just played Bc4 (highlighted), Black to move, black at
+    # the bottom of the screen
+    puzzle = chess.Board("r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPP1PPP/R1BQK2R b KQkq - 0 5")
+    frame = _render(puzzle, white_bottom=False, highlight=[chess.F1, chess.C4])
+    watch = bw.WatchSession(profile, board=seed, grab=_Feeder([frame] * 3),
+                            stable_frames=2)
+    resynced = False
+    for _ in range(3):
+        watch.poll()
+        resynced = watch.take_resync() or resynced
+    assert resynced
+    assert watch.white_bottom is False                       # orientation re-decided
+    assert watch.board.board_fen() == puzzle.board_fen()
+    assert watch.board.turn == chess.BLACK                   # from the Bc4 highlight
+    # ... and from there the solver's moves are followed normally
+    after = puzzle.copy(); after.push_san("Nxe4")
+    watch._grab = _Feeder([_render(after, white_bottom=False)] * 2)
+    emitted = []
+    for _ in range(2):
+        emitted += [m.uci() for m in watch.poll()]
+    assert emitted == ["f6e4"]
+
+
 def test_watch_does_not_jump_on_small_noise(profile):
     """A couple of misread squares on the current position must not be mistaken for
     falling behind (no phantom jump)."""

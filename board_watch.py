@@ -73,6 +73,13 @@ def _placement_diff(a: str, b: str) -> int:
     return sum(x != y for x, y in zip(_expand(a), _expand(b)))
 
 
+def _rot180(board_fen: str) -> str:
+    """The layout the SAME frame reads as with the OPPOSITE orientation: the
+    placement rotated 180 degrees (squares remapped, piece symbols unchanged)."""
+    board = chess.Board(board_fen + " w - - 0 1")
+    return board.transform(chess.flip_vertical).transform(chess.flip_horizontal).board_fen()
+
+
 def match_move(board: chess.Board, target_placement: str) -> Optional[chess.Move]:
     """Return the legal move from `board` reaching `target_placement`, else None.
 
@@ -122,9 +129,11 @@ class WatchSession:
     """Track a game shown on screen, emitting moves as they are played.
 
     Forward tracking (a game progressing move by move) is the rock-solid path.
-    Jumps in the watched stream (the viewer scrubs a review, or you tune in mid
-    game) are handled best-effort: after a stable position we cannot reach in one
-    move, we re-seed onto it. The caller can also reseed() explicitly.
+    Jumps in the watched stream (the viewer scrubs a review, you tune in mid
+    game, or a puzzle/quiz series moves to the next position) are handled
+    best-effort: after a stable position we cannot reach in one move, we re-seed
+    onto it, re-deciding the board orientation -- puzzle streams flip the board
+    when the side to solve for changes. The caller can also reseed() explicitly.
     """
 
     def __init__(self, profile: Profile, *, region=None,
@@ -449,18 +458,37 @@ class WatchSession:
         # position (which must NOT reseed).
         if diff_stay >= self._jump_diff and self.last_frame is not None:
             from board_vision import recognize_position, _read_quality
-            pos = recognize_position(self.last_frame, self.profile,
-                                     white_bottom=self.white_bottom, trim=False)
-            # Only jump to a LEGAL position: a misread (impossible material, a king
-            # in an impossible check) must not seed the game -- an illegal seed lets
-            # illegal moves into the PGN tree, which crashes on the next board replay.
-            if (pos.board_fen() == placement and _read_quality(pos) > 0
-                    and pos.is_valid()):
+            # Try BOTH orientations: a puzzle/quiz stream flips the board whenever
+            # the side to solve for changes, so the jump re-decides white_bottom
+            # instead of trusting the one fixed at setup. `placement` was read with
+            # the CURRENT orientation, so the flipped candidate must instead agree
+            # with the 180-degree rotation of that same read. The current
+            # orientation is tried first and only a strictly better read flips.
+            best = None
+            for wb in (self.white_bottom, not self.white_bottom):
+                expect = placement if wb == self.white_bottom else _rot180(placement)
+                pos = recognize_position(self.last_frame, self.profile,
+                                         white_bottom=wb, trim=False)
+                # Only jump to a LEGAL position: a misread (impossible material, a
+                # king in an impossible check) must not seed the game -- an illegal
+                # seed lets illegal moves into the PGN tree, which crashes on the
+                # next board replay. The same gates also settle the orientation:
+                # read the wrong way up, a real position scores negative quality
+                # (white king above the black one) or comes out invalid.
+                q = _read_quality(pos)
+                if (pos.board_fen() == expect and q > 0 and pos.is_valid()
+                        and (best is None or q > best[1])):
+                    best = (pos, q, wb)
+            if best is not None:
+                pos, _, wb = best
+                flipped = wb != self.white_bottom
+                self.white_bottom = wb
                 self.reseed(pos)
                 self._resync = True
                 self._pending, self._pending_count, self._dead = None, 0, None
                 if self._log:
-                    self._log(f"fell behind ({diff_stay} sq changed) -> jumped to {pos.fen()}")
+                    self._log(f"fell behind ({diff_stay} sq changed) -> jumped to "
+                              f"{pos.fen()}" + (" (board flipped)" if flipped else ""))
                 return []
 
         # Stuck: remember this layout so we don't re-run the searches until it
