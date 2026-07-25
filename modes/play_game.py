@@ -484,6 +484,16 @@ def playAGame():
 
     BS.engine.clear(app.screen)
 
+    # Analysis defaults: engine, book, PGN moves and personal stats start ON
+    # (each still toggles off with its usual key). Play vs computer keeps them off.
+    if not whiteCPU and not blackCPU:
+        session.show_book = True
+        session.show_pgn = True
+        session.show_dbstats = True
+        if UCIEngines.is_engine_ready():
+            BS.show_cpu = True
+            UCIEngines.start_analysis(gs.board(), _draw_engine)
+
     # Two icon toolbars: the TOP row holds the in-game tools, the BOTTOM row
     # (under the board) holds move navigation. Each button posts the same keyboard
     # shortcut its action already uses, so the KEYDOWN code below does the work and
