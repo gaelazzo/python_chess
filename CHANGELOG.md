@@ -4,6 +4,31 @@ Tutte le modifiche degne di nota a **Hires Chess Trainer**.
 Formato ispirato a [Keep a Changelog](https://keepachangelog.com/);
 versionamento [semantico](https://semver.org/lang/it/).
 
+## [Non rilasciato]
+
+### Aggiunte
+- **Watch: segui una scacchiera dal vivo sullo schermo (tasto `W`)** in modalità
+  analisi. Il programma legge con la computer vision una scacchiera mostrata
+  **altrove** (browser, video, trainer di puzzle) e rigioca qui ogni mossa che
+  vede: motore, libro, statistiche e varianti su una partita che stai solo
+  guardando. `W` riusa il tema salvato (`profiles/watch_last.pkl`) partendo dalla
+  posizione **corrente**, altrimenti calibra dalla posizione iniziale; `Shift+W`
+  forza una calibrazione nuova; `W` di nuovo ferma (e salva quel che ha
+  imparato). La finestra dell'app è esclusa dalla cattura, così il watch non
+  rispecchia se stesso. Richiede `numpy` + `Pillow`.
+
+### Modifiche
+- **Watch, salti con scacchiera capovolta**: quando la scacchiera osservata
+  cambia in modo discontinuo (review scorsa a mano, collegamento a partita
+  iniziata, **serie di puzzle che passa alla posizione dopo**) il ri-aggancio ora
+  **ridecide l'orientamento** invece di fidarsi di quello fissato all'avvio — i
+  puzzle capovolgono la scacchiera quando cambia il lato da far muovere. Vince
+  solo una posizione **legale** con una lettura migliore, così un errore di
+  lettura non innesca la partita.
+- **Pannelli di analisi accesi di default**: in analisi motore, libro, *PGN
+  moves* e *Personal Stats* partono **ON** (ognuno si spegne con il suo tasto).
+  *Play vs computer* resta come prima, con tutto spento.
+
 ## [1.5.0] - 2026-06-27
 
 ### Aggiunte

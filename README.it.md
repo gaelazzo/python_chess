@@ -250,6 +250,35 @@ aggiunto linee, **Esc** per chiudere l'avviso. Richiede un *reference DB*
 impostato (Setup) e il token Lichess (lo stesso del tasto **G**). Solo dalla 1ª
 mossa in poi: la scelta d'apertura dell'avversario non è un "buco".
 
+#### Osservare una scacchiera dal vivo sullo schermo (tasto **W**)
+
+Replica sulla scacchiera d'analisi una partita mostrata **altrove sullo schermo**
+(una scheda del browser, un video, un trainer di puzzle): il programma legge
+l'altra scacchiera con la computer vision e rigioca qui ogni mossa che vede, così
+hai motore, libro, statistiche e varianti su una posizione che stai solo
+*guardando*.
+
+- **W** avvia (e ferma) l'osservazione. Prima prova a riconoscere la scacchiera
+  con il profilo-tema salvato (`profiles/watch_last.pkl`) alla posizione
+  **corrente** — un punto qualsiasi della partita, non solo l'inizio; se la
+  lettura non è sensata calibra un profilo nuovo dalla **posizione iniziale**.
+- **Shift+W** forza una calibrazione nuova — usalo quando il tema della
+  scacchiera è cambiato.
+- Fermando l'osservazione viene salvato quel che ha imparato (l'aspetto delle
+  caselle evidenziate), così la volta dopo aggancia più in fretta.
+- La finestra dell'app viene esclusa dalla cattura, quindi il watch non può mai
+  rispecchiare se stesso. Solo in analisi; richiede **numpy + Pillow**
+  (`pip install numpy Pillow`).
+
+**Salti e scacchiera capovolta.** Il percorso solido è l'inseguimento in avanti
+(una partita che avanza mossa dopo mossa); quando la scacchiera osservata cambia
+in modo discontinuo — scorri una review, ti colleghi a partita iniziata, oppure
+una **serie di puzzle/quiz passa alla posizione successiva** — il watch si
+ri-aggancia alla nuova posizione e **ridecide l'orientamento della scacchiera**,
+perché i puzzle la capovolgono ogni volta che cambia il lato da far muovere.
+Vince solo una posizione **legale** con una lettura migliore, così un errore di
+lettura non può innescare la partita.
+
 #### Sub-mode: Setup posizione (tasto **U** o bottone ✏️ *Edit position*)
 
 <p align="center"><img src="docs/img/setup.png" alt="Editor setup posizione" width="720"></p>
@@ -585,13 +614,17 @@ continuano a funzionare.
 | **N** | Vai alla **trasposizione successiva** ("gemello") della posizione corrente; il bottone *Twins* si accende quando la posizione compare altrove nella partita |
 | **J** / **Shift+J** | Vai all'occorrenza **originale** di una posizione trasposta / cerca una posizione per **FEN** (incollato dalla clipboard) |
 | **X** / **Shift+X** | Vai al **prossimo buco di repertorio** (vedi §3.3) / riscansiona dopo aver aggiunto linee |
+| **W** / **Shift+W** | **Osserva** (watch) una scacchiera mostrata altrove sullo schermo e replica qui le sue mosse (premi di nuovo per fermare) / forza una nuova calibrazione del tema scacchiera (vedi §3.3) |
 | **Canc** | **Tronca**: elimina le mosse dopo la posizione corrente |
 | **Backspace** | Elimina l'intera **variante** in cui ti trovi (fino al punto di diramazione) |
 
 > **Pannelli di analisi & layout.** In analisi attivi tre pannelli informativi
 > in modo indipendente: **B** libro d'apertura, **M** *PGN moves* (il proseguio
 > della linea corrente in SAN, sotto la lista mosse), **Y** *Personal Stats* (il
-> tuo storico dal DB di riferimento per questa posizione). La lista mosse mostra
+> tuo storico dal DB di riferimento per questa posizione). **In analisi partono
+> tutti ACCESI** (insieme al motore, **E**, se ne hai configurato uno): in analisi
+> vuoi le informazioni subito sott'occhio; ognuno si spegne con il suo tasto. In
+> *Play vs computer* partono spenti come prima. La lista mosse mostra
 > **una mossa per riga** e scorre per tenere visibile l'ultima mossa giocata.
 
 > **Pannelli laterali con navigazione tastiera.** Quando navighi tra le mosse

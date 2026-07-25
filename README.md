@@ -246,6 +246,31 @@ next one, **Shift+X** to rescan after adding lines, **Esc** to close the banner.
 Needs a *reference DB* set (Setup) and the Lichess token (same as key **G**). Only
 from move 1 on: the opponent's choice of opening is not a "gap".
 
+#### Watch a live board on screen (key **W**)
+
+Mirror a game shown **elsewhere on your screen** (a browser tab, a video, a
+puzzle trainer) onto the analysis board: the program reads the other board with
+computer vision and replays every move it sees into the current game, so you get
+your engine, book, stats and variations on a position you are only *watching*.
+
+- **W** starts (and stops) the watch. It first tries to recognise the board with
+  the saved theme profile (`profiles/watch_last.pkl`) at the **current**
+  position — any point in the game, not just the start; if that read is not
+  sane it calibrates a new profile from the **start position**.
+- **Shift+W** forces a fresh calibration — use it when the board theme changed.
+- Stopping the watch saves back what it learned (the highlighted-square look),
+  so the next start locks on faster.
+- The app's own window is excluded from the screen grab, so the watch can never
+  mirror itself. Analysis mode only; needs **numpy + Pillow**
+  (`pip install numpy Pillow`).
+
+**Jumps and flipped boards.** Forward tracking (a game progressing move by move)
+is the solid path; when the watched board changes discontinuously — you scrub a
+review, tune in mid game, or a **puzzle/quiz series moves to the next position** —
+the watch re-seeds onto the new position and **re-decides the board orientation**,
+since puzzle streams flip the board whenever the side to solve for changes. Only
+a legal position with a better read wins, so a misread never seeds the game.
+
 #### Sub-mode: Position setup (key **U** or the ✏️ *Edit position* button)
 
 <p align="center"><img src="docs/img/setup.png" alt="Position setup editor" width="720"></p>
@@ -581,14 +606,18 @@ its keyboard shortcut, so the keys below keep working in parallel.
 | **N** | Go to the **next transposition** ("twin") of the current position; the *Twins* button lights up when the position occurs elsewhere in the game |
 | **J** / **Shift+J** | Go to the **original** occurrence of a transposed position / find a position by **FEN** (pasted from the clipboard) |
 | **X** / **Shift+X** | Go to the **next repertoire gap** (see §3.3) / rescan after adding lines |
+| **W** / **Shift+W** | **Watch** a live board shown elsewhere on screen and replay its moves here (press again to stop) / force a fresh calibration of the board theme (see §3.3) |
 | **Del** | **Truncate**: delete the moves after the current position |
 | **Backspace** | Delete the whole **variation** you are in (back to its branch point) |
 
 > **Analysis side panels & layout.** In analysis you toggle three info panels
 > independently: **B** opening book, **M** *PGN moves* (the continuation of the
 > current line in SAN, shown under the move list), **Y** *Personal Stats* (your
-> reference-DB record for this position). The move list itself shows **one move
-> per row** and auto-scrolls so the latest move stays visible.
+> reference-DB record for this position). **In analysis they all start ON**
+> (together with the engine, **E**, if one is configured) — analysis is where you
+> want the information up front; each still toggles off with its usual key.
+> *Play against computer* still starts with everything off. The move list itself
+> shows **one move per row** and auto-scrolls so the latest move stays visible.
 
 > **Side panels with keyboard navigation.** When you navigate through the
 > moves of a loaded game and there are variations, or when you annotate a
