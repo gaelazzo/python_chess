@@ -22,6 +22,10 @@ __pycache__/
 /old/
 *.pgi
 *.pgn
+# Le mie partite scaricate (Chess.com + lichess): dati personali, non vanno nel
+# repo -- si rigenerano con Tools -> Download games. Il nome senza estensione
+# .pgn era sfuggito alla riga qui sopra.
+/pgn/all
 /chess_com/cache
 /game1.ini
 *.ini
