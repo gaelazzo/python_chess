@@ -211,13 +211,31 @@ def save_menu(GS:GameState) -> bool:
     menu_running = True
     saved = False
     surface = app.screen
-    prev_pgn = positionParameters["filename"]
+    # (file, folder): two PGNs with the same name in different folders are
+    # different targets, so comparing the name alone would miss the change.
+    prev_pgn = (positionParameters["filename"],
+                positionParameters.get("filename_folder"))
+    # A game is "loaded" (hence replaceable) only if some gameid is set.
+    loaded_gameid = positionParameters.get("gameid")
+    was_loaded = loaded_gameid is not None and loaded_gameid != ""
+    # Replace the loaded game, or append a new one? Only meaningful when a game
+    # was loaded; default to replacing it (the usual case is adding variations
+    # to the game you just opened).
+    save_as_new = [False]
+
+    def set_save_as_new(selection, _index):
+        # pygame-menu hands over the whole entry: (label, value).
+        save_as_new[0] = selection[0][1]
+
     def save_game_wrapper():
         nonlocal menu_running, saved
         GS.setHeader(header_from_playparameters(playParameters))
-        today_str = datetime.today().strftime("%Y.%m.%d")
-        if prev_pgn != positionParameters["filename"]:
-            positionParameters["gameid"]= None
+        current_pgn = (positionParameters["filename"],
+                       positionParameters.get("filename_folder"))
+        # Saving into a different PGN than the loaded one is always a new game:
+        # the loaded index means nothing in the destination file.
+        if prev_pgn != current_pgn or not was_loaded or save_as_new[0]:
+            positionParameters["gameid"] = None
         save_game(GS)
         saved = True
         menu_running = False
@@ -252,6 +270,14 @@ def save_menu(GS:GameState) -> bool:
     _save_menu.add.selector('Result: ', _result_options,
                             default=_result_idx,
                             onchange=make_selector_updater("result", playParameters))
+    if was_loaded:
+        _save_menu.add.selector(
+            'Save as: ',
+            [("Replace loaded game #%d" % (loaded_gameid + 1), False),
+             ("New game (append)", True)],
+            default=0,
+            onchange=set_save_as_new,
+        )
     _save_menu.add.button('Save', save_game_wrapper)
     _save_menu.add.button('Cancel', cancel_save)
 

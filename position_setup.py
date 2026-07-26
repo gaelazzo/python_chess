@@ -29,6 +29,7 @@ import pygame as p
 import BoardScreen as BS
 from app_context import app
 from GameState import GameState
+from state import positionParameters
 
 
 _PALETTE_PIECES = (chess.PAWN, chess.KNIGHT, chess.BISHOP,
@@ -130,6 +131,9 @@ def _build_game_from_board(board: chess.Board) -> chess.pgn.Game:
     g.headers["FEN"] = board.fen()
     g.headers["SetUp"] = "1"
     g.headers["Event"] = "Position setup"
+    # Setting up a position starts a brand new game: forget which game of the
+    # PGN file was loaded, so the next save appends instead of overwriting it.
+    positionParameters["gameid"] = None
     return g
 
 
