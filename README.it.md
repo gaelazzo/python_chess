@@ -1006,7 +1006,6 @@ Note di approfondimento tecnico sul blog
 refactoring, design patterns, crittografia, teoria dei numeri.
 
 - GitHub: [@gaelazzo](https://github.com/gaelazzo)
-- Email: ai@temposrl.com
 
 ---
 

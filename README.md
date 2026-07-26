@@ -993,7 +993,6 @@ Technical deep-dives on the blog
 refactoring, design patterns, cryptography, number theory.
 
 - GitHub: [@gaelazzo](https://github.com/gaelazzo)
-- Email: ai@temposrl.com
 
 ---
 
