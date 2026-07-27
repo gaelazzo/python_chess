@@ -28,6 +28,24 @@ versionamento [semantico](https://semver.org/lang/it/).
 - **Pannelli di analisi accesi di default**: in analisi motore, libro, *PGN
   moves* e *Personal Stats* partono **ON** (ognuno si spegne con il suo tasto).
   *Play vs computer* resta come prima, con tutto spento.
+- **Elenco partite da caricare più leggibile**: **20 partite per pagina** (erano
+  10) e righe incolonnate (numero, Bianco, Nero, mosse, risultato) con font
+  monospaziato allineato a sinistra, invece di frasi centrate.
+
+### Correzioni
+- **Cancel nel menu di caricamento**: non carica più una partita. Annullando, il
+  programma ricadeva sull'ultima partita caricata/salvata e annunciava "Game
+  selected"; il falso "caricato" azzerava anche la guardia sulle modifiche PGN
+  non salvate.
+- **Dati della partita caricata**: il dialogo di salvataggio propone ora
+  White/Black/Event/Site/Result **della partita aperta**, non dell'ultima
+  salvata — e soprattutto non ne sovrascrive più gli header nel PGN. **Date** e
+  **Round** si conservano: analizzare una partita aggiungendo commenti o varianti
+  non la ridata a oggi. Il setup di una posizione da zero azzera invece tutto
+  (giocatori, risultato, data), perché è una partita nuova.
+- **Pannello di aiuto (tasto destro)**: l'ultima riga e mezzo non usciva più dal
+  riquadro colorato finendo sulla scacchiera; il testo è tagliato al riquadro,
+  tiene conto della barra strumenti e il font si riduce insieme all'interlinea.
 
 ## [1.5.0] - 2026-06-27
 

@@ -756,9 +756,25 @@ aperto la scacchiera non è cliccabile per muovere i pezzi: navighi dal pannello
     in un'altra cartella (es. `endgames/` per salvare uno studio di finale
     appena costruito col setup posizione) e scegli un file lì, **il salvataggio
     rispetta la cartella scelta** invece di forzare sempre `pgn/`.
+  - **Sostituire o accodare?** Se la partita è stata *caricata* da un PGN compare
+    il selettore **Save as:** con *Replace loaded game #N* (default — il caso
+    normale è aggiungere varianti alla partita appena aperta) e *New game
+    (append)*. Salvare in un file **diverso** accoda sempre: l'indice della
+    partita caricata non significa nulla nel file di destinazione.
 - **Apri / Carica** (tasto **O**, solo in Play between humans): scegli il file PGN e la partita
-  dall'elenco. La partita viene caricata **dall'inizio**, così puoi scorrerla con **→**
-  ed esplorarne le varianti.
+  dall'elenco. Le partite sono elencate **20 per pagina** come tabella allineata
+  (numero, Bianco, Nero, numero di mosse, risultato); i pulsanti `|<  <<  >>  >|`
+  sfogliano le pagine. La partita viene caricata **dall'inizio**, così puoi
+  scorrerla con **→** ed esplorarne le varianti. **Cancel** lascia intatta la
+  partita corrente.
+
+> **I dati seguono la partita.** Caricando una partita il dialogo di salvataggio
+> adotta *i suoi* White / Black / Event / Site / Result, così risalvandola non ne
+> sovrascrivi gli header con quelli della partita salvata in precedenza. Anche
+> **Date** e **Round** si conservano: aggiungere commenti o varianti non la rende
+> una partita giocata oggi. Una partita **nuova** riprende la data odierna, e il
+> setup di una posizione da zero (**U**) azzera anche giocatori e risultato della
+> partita caricata — la nuova posizione non c'entra nulla con quella aperta prima.
 
 ---
 

@@ -746,9 +746,24 @@ is not clickable for piece moves: you navigate from the panel.
     another folder (e.g. `endgames/` to save a study you just built via the
     position setup editor) and pick a file there, **the save respects the
     chosen folder** instead of always writing into `pgn/`.
+  - **Replace or append?** When the game was *loaded* from a PGN, a **Save as:**
+    selector appears with *Replace loaded game #N* (the default — the usual case
+    is adding variations to the game you just opened) and *New game (append)*.
+    Saving into a **different** file is always an append: the loaded index means
+    nothing in the destination.
 - **Open / Load** (key **O**, only in Play between humans): pick the PGN file and the game from
-  the list. The game is loaded **from the start**, so you can step through it with **→**
-  and explore its variations.
+  the list. Games are listed **20 per page** as an aligned table (number, White,
+  Black, move count, result); the `|<  <<  >>  >|` buttons page through them.
+  The game is loaded **from the start**, so you can step through it with **→**
+  and explore its variations. **Cancel** leaves the current game untouched.
+
+> **The metadata follows the game.** Loading a game adopts *its* White / Black /
+> Event / Site / Result into the Save dialog, so re-saving it does not overwrite
+> its headers with those of the previously saved game. Its **Date** and **Round**
+> are preserved too: adding comments or variations is still the same game, not
+> one played today. Starting a **new** game restores today's date, and setting up
+> a position from scratch (**U**) clears the loaded game's players and result as
+> well — the new position has nothing to do with the game that was open.
 
 ---
 
