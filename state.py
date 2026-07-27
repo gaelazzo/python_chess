@@ -23,7 +23,15 @@ playParameters = {
     "result": "",
     "event": "Play",
     "site": "Local",
-    "gameid": "",
+    # PGN Date/Round. Empty = "this is a new game" -> the save stamps today / "*".
+    # Loading a game copies its own values here so that re-saving it after adding
+    # comments or variations keeps the original date instead of restamping it.
+    "date": "",
+    "round": "",
+    # None = no game loaded / "append on save". Always None, never "": the
+    # sentinel is compared with `is None` and fed to PgnGameList.save_game,
+    # which would compare "" with an int.
+    "gameid": None,
 }
 
 positionParameters = {
@@ -39,6 +47,10 @@ positionParameters = {
     "ponderTime": 0.5,
     "useBook": False,
     "filename": "",
+    # Index of the currently loaded game inside the PGN file, or None when no
+    # game is loaded (save then appends instead of replacing). This is the copy
+    # save_load.py actually reads/writes -- see the note on playParameters.
+    "gameid": None,
 }
 
 # --- Colour / selector constants ---

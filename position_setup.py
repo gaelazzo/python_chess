@@ -132,8 +132,14 @@ def _build_game_from_board(board: chess.Board) -> chess.pgn.Game:
     g.headers["SetUp"] = "1"
     g.headers["Event"] = "Position setup"
     # Setting up a position starts a brand new game: forget which game of the
-    # PGN file was loaded, so the next save appends instead of overwriting it.
+    # PGN file was loaded, so the next save appends instead of overwriting it,
+    # and drop the headers inherited from it (players, result, date) -- this is
+    # a fresh position, not the game that happened to be open before.
     positionParameters["gameid"] = None
+    # Imported here (not at module level) to keep position_setup free of the
+    # save/menu layer, which pulls in the whole UI stack.
+    from save_load import clear_loaded_game_headers
+    clear_loaded_game_headers(event="Position setup")
     return g
 
 

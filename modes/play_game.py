@@ -25,7 +25,7 @@ from BrainMaster import AnswerData, QuestionData, give_answers, ask_for_quiz, un
 import Quiz
 import pgngamelist
 from LearningBase import LearningBase, LearnPosition, learningBases
-from save_load import save_menu, load_menu
+from save_load import save_menu, load_menu, clear_loaded_game_date
 from modes.common import show_message, setAlfa
 import notation
 from modes.board_session import BoardSession, AnalysisPolicy
@@ -384,6 +384,7 @@ def editOpeningIdeas(board):
 def playAGame():
     gs:Optional[GameState] = GameState()
     positionParameters["gameid"] = None
+    clear_loaded_game_date()   # a new game is played today, not on the loaded game's date
 
     validMoves = gs.stdValidMoves()
     elo = playParameters["elo"]

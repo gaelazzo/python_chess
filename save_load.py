@@ -8,7 +8,8 @@ from datetime import datetime
 
 import pygame as p
 import pygame_menu
-from pygame_menu.locals import ALIGN_CENTER
+import pygame_menu.font
+from pygame_menu.locals import ALIGN_CENTER, ALIGN_LEFT
 
 from app_context import app
 from state import playParameters, positionParameters, small_font_theme
@@ -19,15 +20,69 @@ from menu_helpers import addChoosePGNFile, make_updater, make_selector_updater
 import game_loop_common as glc
 
 
+# PGN headers carried around in playParameters. Date/Round are kept apart from
+# the rest because they are not editable in the Save dialog: they are simply
+# preserved from a loaded game, or defaulted for a brand-new one.
+_HEADER_KEYS = ["White", "Black", "Event", "Site", "Result"]
+
+
 def header_from_playparameters(params):
     header = []
-    for key in ["White", "Black", "Event", "Site", "Result"]:
+    for key in _HEADER_KEYS:
         val = params.get(key.lower(), "")
         if val:
             header.extend([key, val])
-    header.extend(["Date", datetime.today().strftime("%Y.%m.%d")])
-    header.extend(["Round","*"])
+    # Date/Round of a LOADED game are preserved: re-saving it after adding
+    # comments or variations is still the same game played on the same day, so
+    # restamping it with today's date would be wrong. Only a game with no date
+    # of its own (a new one) gets today / "*".
+    header.extend(["Date", params.get("date") or datetime.today().strftime("%Y.%m.%d")])
+    header.extend(["Round", params.get("round") or "*"])
     return header
+
+
+def playparameters_from_game(game) -> None:
+    """Inverse of header_from_playparameters: copy a loaded game's PGN headers
+    into playParameters, so the Save dialog proposes THAT game's White / Black /
+    Event / Site / Result instead of whatever was there from the previous save.
+    Without this, saving a loaded game silently rewrites its headers with the
+    leftover values (setHeader in save_menu overwrites them wholesale).
+
+    Date/Round come along too, so re-saving an analysed game keeps its original
+    date instead of being restamped with today's.
+    """
+    for key in _HEADER_KEYS + ["Date", "Round"]:
+        value = game.headers.get(key, "")
+        # "?" is python-chess's placeholder for an absent header -- treat it as
+        # empty so the dialog does not propose a literal "?" as the player name.
+        # Dates are "????.??.??" when unknown; partial ones ("2024.??.??") are
+        # kept as they are, they still carry the year the game was played.
+        if value in ("?", "????.??.??", None):
+            value = ""
+        playParameters[key.lower()] = value
+
+
+def clear_loaded_game_date() -> None:
+    """Forget the Date/Round adopted from a loaded game, so a NEW game gets
+    today's date instead of inheriting the date of the last game analysed.
+    Players/Event/Site are left alone: they are menu preferences (persisted in
+    state._PERSIST_SPEC), so a game played now legitimately keeps them."""
+    playParameters["date"] = ""
+    playParameters["round"] = ""
+
+
+def clear_loaded_game_headers(event: str = "", site: str = "") -> None:
+    """Full reset of the PGN headers adopted from a loaded game, for when the
+    new game has nothing to do with it (setting up a position from scratch):
+    players and result are blanked too, not just the date. `event`/`site` seed
+    those two (e.g. "Position setup")."""
+    clear_loaded_game_date()
+    playParameters["white"] = ""
+    playParameters["black"] = ""
+    playParameters["result"] = ""
+    playParameters["event"] = event
+    playParameters["site"] = site
+
 
 def save_game(gs:GameState):
     '''
@@ -52,9 +107,12 @@ def save_game(gs:GameState):
     BS.update()
     app.delay(2)
 
-def load_game(gs:GameState):
+def load_game(gs:GameState) -> bool:
     '''
     Loads a game from a selected PGN file allowing the user to choose which game to load.
+
+    Returns True if a game was actually loaded, False when the user cancelled (or
+    no PGN file was chosen).
     '''
     if positionParameters["filename"] is None:
         text = "Please select a PGN file"
@@ -62,7 +120,7 @@ def load_game(gs:GameState):
         BS.drawEndGameText(app.screen, None, text)
         BS.update()
         app.delay(2 )
-        return
+        return False
 
     # Honor the folder chosen in the file selector (e.g. openings/ or endgames/);
     # without it the list would always be read from pgn/ and look empty for a
@@ -70,15 +128,19 @@ def load_game(gs:GameState):
     folder = positionParameters.get("filename_folder") or None
     gameList = pgngamelist.PgnGameList(positionParameters["filename"], folder=folder)
     total_games = len(gameList.games)
-    games_per_page = 10
+    games_per_page = 20
     current_page = 0
     total_pages = (total_games + games_per_page - 1) // games_per_page
 
     menu_running = True
     surface = app.screen
+    # The picked index is tracked locally: positionParameters["gameid"] may still
+    # hold the game loaded/saved earlier, so testing it after the loop would treat
+    # a Cancel as "load that old game again".
+    picked = None
     def load_game_wrapper(N):
-        nonlocal menu_running
-        positionParameters["gameid"] = N
+        nonlocal menu_running, picked
+        picked = N
         menu_running = False
 
     def cancel_load():
@@ -108,23 +170,52 @@ def load_game(gs:GameState):
         refresh_menu()
 
 
-    _load_menu = pygame_menu.Menu('Select Game', app.W, app.H, 
-                             theme=small_font_theme)
+    # The game rows are a TABLE, not a list of sentences: a monospaced font plus
+    # left alignment makes the padded columns (#, White, Black, moves, result)
+    # actually line up. With the proportional default font the padding spaces are
+    # narrower than the letters and the columns drift.
+    game_list_theme = small_font_theme.copy()
+    game_list_theme.widget_font = pygame_menu.font.FONT_FIRACODE
+    game_list_theme.widget_font_size = 16
+    game_list_theme.widget_alignment = ALIGN_LEFT
+    game_list_theme.widget_margin = (0, 0)
+
+    _load_menu = pygame_menu.Menu('Select Game', app.W, app.H,
+                             theme=game_list_theme)
     frame_width = 4 * 80 + 3 * 10  # 4 buttons of 80px + 3 margins of 10px
     frame_height = 50
+
+    # Column widths, in characters (monospaced font -> characters == alignment).
+    _W_NUM, _W_NAME, _W_MOVES = 4, 22, 5
+
+    def _clip(s: str, n: int) -> str:
+        """Left-justify `s` in `n` chars, truncating long names with an ellipsis
+        so one very long player name cannot push the later columns out of line."""
+        s = s or "?"
+        return s.ljust(n) if len(s) <= n else s[:n - 1] + "…"
 
     def refresh_menu():
         _load_menu.clear()
         start = current_page * games_per_page
         end = min(start + games_per_page, total_games)
+        header = "%s %s %s %s  %s" % (
+            "".ljust(_W_NUM), _clip("White", _W_NAME), _clip("Black", _W_NAME),
+            "moves".rjust(_W_MOVES), "result")
+        _load_menu.add.label(header, font_color=(200, 200, 200), align=ALIGN_LEFT)
         for i in range(start, end):
             game = gameList.games[i]
             white = game.headers.get("White", "?")
             black = game.headers.get("Black", "?")
             result = game.headers.get("Result", "?")
             nMoves = len(list(game.mainline_moves()))
-            label = f"{i+1}. {white} vs {black} ({nMoves} moves) [{result}]"
-            _load_menu.add.button(label, load_game_wrapper, i)
+            label = "%s %s %s %s  %s" % (
+                ("%d." % (i + 1)).ljust(_W_NUM),
+                _clip(white, _W_NAME),
+                _clip(black, _W_NAME),
+                str(nMoves).rjust(_W_MOVES),
+                result,
+            )
+            _load_menu.add.button(label, load_game_wrapper, i, align=ALIGN_LEFT)
 
         if total_games > games_per_page:
             _load_menu.add.vertical_margin(10)
@@ -162,14 +253,22 @@ def load_game(gs:GameState):
         p.display.flip()
     
     
-    if positionParameters.get("gameid") is not None:
-        gameList.load_game(gs, positionParameters["gameid"])        
-        #gs.goToLastMove()
+    if picked is None:
+        return False                       # Cancel: leave the current game alone
 
-        app.main_background()
-        BS.drawEndGameText(app.screen, None, "Game selected")
-        BS.update()
-        app.delay(2)
+    if not gameList.load_game(gs, picked):
+        return False                       # index gone stale (file changed under us)
+
+    positionParameters["gameid"] = picked
+    # Adopt the loaded game's headers as the current ones (see the note there).
+    playparameters_from_game(gameList.games[picked])
+    #gs.goToLastMove()
+
+    app.main_background()
+    BS.drawEndGameText(app.screen, None, "Game selected")
+    BS.update()
+    app.delay(2)
+    return True
 
 def load_menu(GS:GameState) -> bool:
     """Returns True if a game was actually loaded (False on Cancel), so the
@@ -180,8 +279,8 @@ def load_menu(GS:GameState) -> bool:
     def load_game_wrapper():
         nonlocal menu_running, loaded
         menu_running = False
-        load_game(GS)
-        loaded = True
+        # Cancelling the game picker must not count as a load either.
+        loaded = load_game(GS)
 
     def cancel_load():
         nonlocal menu_running
@@ -215,9 +314,10 @@ def save_menu(GS:GameState) -> bool:
     # different targets, so comparing the name alone would miss the change.
     prev_pgn = (positionParameters["filename"],
                 positionParameters.get("filename_folder"))
-    # A game is "loaded" (hence replaceable) only if some gameid is set.
+    # A game is "loaded" (hence replaceable) only if some gameid is set. None is
+    # the single "nothing loaded" sentinel (see state.positionParameters).
     loaded_gameid = positionParameters.get("gameid")
-    was_loaded = loaded_gameid is not None and loaded_gameid != ""
+    was_loaded = loaded_gameid is not None
     # Replace the loaded game, or append a new one? Only meaningful when a game
     # was loaded; default to replacing it (the usual case is adding variations
     # to the game you just opened).
