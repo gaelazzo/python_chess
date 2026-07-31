@@ -1,8 +1,11 @@
-"""Guided "Improve from your Chess.com games" wizard.
+"""Guided "Improve from your online games" wizard (Chess.com and/or Lichess).
 
 High-level feature that orchestrates the existing primitives (download games ->
 build/refresh a learning base -> analyze for mistakes -> practice locally) so
 the user doesn't have to run the Tools steps by hand with non-obvious params.
+Tools > Update learning base stays the way in for anything this does not cover:
+a PGN that comes from nowhere else (over-the-board games, an import), a base
+with hand-picked parameters, an opponent's games.
 
 Both tactical and opening mistakes are found by the SAME player-aware
 `analyzer.analyzePgn`; they differ only in the learning-base preset:
@@ -27,6 +30,7 @@ import BoardScreen as BS
 import analyzer
 import UCIEngines
 import chess_com_download
+import lichess_download
 import pgngamelist
 from LearningBase import LearningBase, learningBases
 from state import positionParameters, small_font_theme, REVERSE_COLOR_MAP
@@ -52,6 +56,13 @@ PRESETS = {
 
 _FOCUS_LABEL = {"tactics": "Tactics", "openings": "Openings"}
 
+# site -> (label, download module). Both modules expose the same
+# load(user, output_file, color, max_games) contract.
+SITES = {
+    "chesscom": ("Chess.com", chess_com_download),
+    "lichess": ("Lichess", lichess_download),
+}
+
 
 def buildImproveMenu(width, height) -> pygame_menu.Menu:
     """Build the wizard menu (added as a top-level button in chessMain)."""
@@ -63,11 +74,17 @@ def buildImproveMenu(width, height) -> pygame_menu.Menu:
     add_menu_intro(menu,
         "Build a personalised training set from your own online games: "
         "download them, let the engine find your mistakes, and practise them "
-        "locally.")
+        "locally. Each account keeps its own bases, and every run only reads "
+        "the games played since the previous one.")
+    # One field per site: the same person usually has a different handle on each,
+    # and "Both" needs them both. Only the fields of the chosen site are read.
     user_w = menu.add.text_input("Chess.com user: ", default=positionParameters.get("player") or "")
+    lichess_w = menu.add.text_input("Lichess user: ", default=positionParameters.get("lichess_player") or "")
     # NOTE: we read selector values on Start click (get_value), NOT via
     # onchange: in pygame_menu, onchange only fires when the value changes, and
     # with defaults left untouched nothing would ever be set.
+    site_w = menu.add.selector("Site: ", [("Chess.com", "chesscom"), ("Lichess", "lichess"), ("Both", "both")],
+                               default=0)
     color_w = menu.add.selector("You play: ", [("White", "w"), ("Black", "b"), ("Both", None)],
                                 default=REVERSE_COLOR_MAP.get(positionParameters.get("color"), 0))
     limit_w = menu.add.selector("Games: ", [("Last 500", 500), ("Last 1000", 1000), ("Last 2000", 2000), ("All", None)],
@@ -83,8 +100,18 @@ def buildImproveMenu(width, height) -> pygame_menu.Menu:
         focus_w.get_value()[0][1],
         effort_w.get_value()[0][1],
         limit_w.get_value()[0][1],
+        lichess_w.get_value(),
+        site_w.get_value()[0][1],
     ))
     return menu
+
+
+def _accounts(user, lichess_user, site):
+    """(site_key, nick) pairs to work on, in menu order. Empty handles are
+    dropped, so "Both" with only one filled in still runs instead of failing."""
+    wanted = list(SITES) if site == "both" else [site]
+    nicks = {"chesscom": (user or "").strip(), "lichess": (lichess_user or "").strip()}
+    return [(s, nicks[s]) for s in wanted if nicks.get(s)]
 
 
 def _wait_screen(text):
@@ -109,33 +136,6 @@ def _progress_cb(label, total):
         # stop_requested() also drains events, keeping the window responsive.
         return BS.stop_requested()
     return cb
-
-
-def _count_new_games(path, player, lb: LearningBase, min_date=None):
-    """Games for `player` that analyzePgn(use_analyzed_range=True) will actually
-    process: matching player, not older than `min_date` (the "last N games"
-    bound) AND whose date is not already inside the base's per-nick analyzed
-    window. This is the right N/M denominator after an incremental download --
-    the previously-analyzed games are skipped, not redone."""
-    n = 0
-    try:
-        with open(path, encoding="utf-8") as fh:
-            while True:
-                h = chess.pgn.read_headers(fh)
-                if h is None:
-                    break
-                if not (analyzer._same_player(h.get("White"), player)
-                        or analyzer._same_player(h.get("Black"), player)):
-                    continue
-                gdate = analyzer._game_date(h)
-                if min_date is not None and gdate is not None and gdate < min_date:
-                    continue
-                if gdate is not None and lb.isInAnalyzedRange(player, gdate):
-                    continue
-                n += 1
-    except OSError:
-        return 0
-    return n
 
 
 def _limit_cutoff_date(path, player, limit):
@@ -195,11 +195,14 @@ def _ensure_base(name, prm: Preset) -> LearningBase:
     return lb
 
 
-def runImproveWizard(user, color, focus, effort, limit=None):
-    """Orchestrate the whole pipeline, then offer to practice locally."""
-    user = (user or "").strip()
-    if not user:
-        _message("Enter the Chess.com user")
+def runImproveWizard(user, color, focus, effort, limit=None, lichess_user=None, site="chesscom"):
+    """Orchestrate the whole pipeline, then offer to practice locally.
+    One account at a time, each into its own `{nick}_{focus}` bases: the handles
+    differ per site and keeping the bases apart lets an account already analyzed
+    carry on from where it was."""
+    accounts = _accounts(user, lichess_user, site)
+    if not accounts:
+        _message("Enter the user name for the site you chose")
         return
 
     app.main_menu.disable()
@@ -210,59 +213,72 @@ def runImproveWizard(user, color, focus, effort, limit=None):
         if not UCIEngines.is_engine_ready():
             _message("Configure an engine first: Tools > Setup > Choose engine", secs=3)
             return
-        pgn = f"{user}_games.pgn"             # canonical name, used everywhere
-        path = os.path.join(pgngamelist.PGN_FOLDER, pgn)
-
-        n_txt = "all" if limit is None else f"last {limit}"
-        _wait_screen(f"Downloading {user}'s games ({n_txt})...")
-        try:
-            chess_com_download.load(user, pgn, color, max_games=limit)   # writes PGN_FOLDER/{user}_games.pgn verbatim
-        except Exception as e:                          # network/user/parse
-            _message(f"Download error: {e}")
-            return
-
-        if not os.path.exists(path) or os.path.getsize(path) == 0:
-            _message(f"No games for '{user}' (user does not exist or has no games).")
-            return
 
         focuses = ["tactics", "openings"] if focus == "both" else [focus]
+        multi = len(accounts) > 1
+        results = []   # (focus, baseName, nPositions, nick)
 
-        # "Games: last N" bounds the ANALYSIS too, not just the download: the
-        # PGN keeps the whole history, so without a date cutoff every run would
-        # grind through all the old games outside the analyzed window.
-        min_date = _limit_cutoff_date(path, user, limit)
+        for site_key, nick in accounts:
+            site_label, downloader = SITES[site_key]
+            pgn = f"{nick}_games.pgn"            # canonical name, used everywhere
+            path = os.path.join(pgngamelist.PGN_FOLDER, pgn)
 
-        results = []   # (focus, baseName, nPositions)
-        for f in focuses:
-            prm = PRESETS[f][effort]
-            baseName = f"{user}_{f}"
-            lb = _ensure_base(baseName, prm)
-            # Per-base count: each focus has its own analyzed window, so a base
-            # already built skips the games it covers and only the new ones count.
-            to_do = _count_new_games(path, user, lb, min_date)
-            stopped = analyzer.analyzePgn(pgn, user, lb, progress=_progress_cb(_FOCUS_LABEL[f], to_do),
-                                          use_analyzed_range=True, min_date=min_date)
-            lb.save()
-            results.append((f, baseName, len(lb.positions)))
-            if stopped:        # user interrupted: don't roll on into the next focus
+            n_txt = "all" if limit is None else f"last {limit}"
+            _wait_screen(f"Downloading {nick}'s games from {site_label} ({n_txt})...")
+            try:
+                downloader.load(nick, pgn, color, max_games=limit)   # writes PGN_FOLDER/{nick}_games.pgn verbatim
+            except Exception as e:                          # network/user/parse
+                _message(f"{site_label} download error: {e}")
+                continue
+
+            if not os.path.exists(path) or os.path.getsize(path) == 0:
+                _message(f"No games for '{nick}' on {site_label} "
+                         f"(user does not exist or has no games).")
+                continue
+
+            # "Games: last N" bounds the ANALYSIS too, not just the download: the
+            # PGN keeps the whole history, so without a date cutoff every run would
+            # grind through all the old games outside the analyzed window.
+            min_date = _limit_cutoff_date(path, nick, limit)
+
+            stopped = False
+            for f in focuses:
+                prm = PRESETS[f][effort]
+                baseName = f"{nick}_{f}"
+                lb = _ensure_base(baseName, prm)
+                # Per-base count: each focus has its own watermark, so a base
+                # already built skips the games it covers and only the new ones count.
+                to_do = analyzer.countGamesToAnalyze(path, nick, lb, min_date)
+                label = f"{_FOCUS_LABEL[f]} - {nick}" if multi else _FOCUS_LABEL[f]
+                stopped = analyzer.analyzePgn(pgn, nick, lb, progress=_progress_cb(label, to_do),
+                                              use_analyzed_range=True, min_date=min_date)
+                lb.save()
+                results.append((f, baseName, len(lb.positions), nick))
+                if stopped:    # user interrupted: don't roll on into the next focus
+                    break
+            if stopped:        # ...nor into the next account
                 break
 
-        _show_results_and_practice(results, color)
+        _show_results_and_practice(results, color, multi)
     finally:
         p.event.clear()
         if app.main_menu is not None and not app.main_menu.is_enabled():
             app.main_menu.enable()
 
 
-def _show_results_and_practice(results, color):
-    """Summary + practice buttons; launching practice ends the wizard."""
-    nonempty = [(f, b, c) for (f, b, c) in results if c > 0]
+def _show_results_and_practice(results, color, multi=False):
+    """Summary + practice buttons; launching practice ends the wizard.
+    `multi`: several accounts were analyzed, so labels have to name the nick."""
+    nonempty = [r for r in results if r[2] > 0]
     if not nonempty:
         _message("No mistakes found to train on.")
         return
 
+    def caption(f, nick):
+        return f"{_FOCUS_LABEL[f]} - {nick}" if multi else _FOCUS_LABEL[f]
+
     menu = pygame_menu.Menu("Analysis Complete", app.W, app.H, theme=small_font_theme)
-    summary = " | ".join(f"{_FOCUS_LABEL[f]}: {c}" for (f, b, c) in results)
+    summary = " | ".join(f"{caption(f, nick)}: {c}" for (f, b, c, nick) in results)
     menu.add.label(summary)
 
     chosen = {"base": None}
@@ -271,8 +287,8 @@ def _show_results_and_practice(results, color):
         chosen["base"] = base
         menu.disable()          # exits the local loop
 
-    for (f, b, c) in nonempty:
-        menu.add.button(f"Train {_FOCUS_LABEL[f].lower()} ({c})", pick, b)
+    for (f, b, c, nick) in nonempty:
+        menu.add.button(f"Train {caption(f, nick).lower()} ({c})", pick, b)
     menu.add.button("Back to menu", menu.disable)
 
     _run_menu_loop(menu)

@@ -44,7 +44,7 @@ def test_same_player_is_case_insensitive():
     assert not _same_player(None, "bob")                     # missing header
 
 
-# --- Re-run dedup: per-nick analyzed date window (Study Advisor) -------------
+# --- Re-run dedup: per-nick "analyzed up to" watermark -----------------------
 
 def _base():
     lb = LearningBase(16, 80, 0.5, True)
@@ -52,34 +52,58 @@ def _base():
     return lb
 
 
-def test_analyzed_range_extends_and_is_inclusive_case_insensitive():
+def test_watermark_moves_forward_only_and_is_case_insensitive():
     lb = _base()
-    lb.extendAnalyzedRange("Gaelazzo", date(2024, 5, 10))
-    lb.extendAnalyzedRange("gaelazzo", date(2024, 1, 2))   # same nick, lower
-    lb.extendAnalyzedRange("gaelazzo", date(2024, 9, 1))   # same nick, upper
-    assert lb.analyzedRanges == {"gaelazzo": [date(2024, 1, 2), date(2024, 9, 1)]}
-    # inclusive on both ends, nick match is case-insensitive
-    assert lb.isInAnalyzedRange("GAELAZZO", date(2024, 5, 10)) is True
-    assert lb.isInAnalyzedRange("gaelazzo", date(2024, 1, 2)) is True   # lower bound
-    assert lb.isInAnalyzedRange("gaelazzo", date(2024, 9, 1)) is True   # upper bound
-    # outside the window -> re-analyzed
-    assert lb.isInAnalyzedRange("gaelazzo", date(2025, 1, 1)) is False  # newer
-    assert lb.isInAnalyzedRange("gaelazzo", date(2023, 1, 1)) is False  # older history
-    assert lb.isInAnalyzedRange("other", date(2024, 5, 10)) is False    # unknown nick
+    lb.noteAnalyzed("Gaelazzo", date(2024, 5, 10))
+    lb.noteAnalyzed("gaelazzo", date(2024, 1, 2))    # same nick, older -> ignored
+    assert lb.analyzedUpTo == {"gaelazzo": date(2024, 5, 10)}
+    lb.noteAnalyzed("GAELAZZO", date(2024, 9, 1))    # newer -> moves forward
+    assert lb.analyzedUpTo == {"gaelazzo": date(2024, 9, 1)}
+    assert lb.lastAnalyzed("Gaelazzo") == date(2024, 9, 1)
 
 
-def test_analyzed_range_survives_serialization_roundtrip():
+def test_already_analyzed_covers_the_watermark_day_and_everything_before():
     lb = _base()
-    lb.extendAnalyzedRange("gaelazzo", date(2024, 1, 2))
-    lb.extendAnalyzedRange("gaelazzo", date(2024, 9, 1))
+    lb.noteAnalyzed("gaelazzo", date(2024, 9, 1))
+    assert lb.isAlreadyAnalyzed("GAELAZZO", date(2024, 9, 1)) is True   # the day itself
+    assert lb.isAlreadyAnalyzed("gaelazzo", date(2024, 1, 2)) is True   # older
+    assert lb.isAlreadyAnalyzed("gaelazzo", date(2024, 9, 2)) is False  # the day after
+    assert lb.isAlreadyAnalyzed("other", date(2024, 9, 1)) is False     # unknown nick
+
+
+def test_each_nick_has_its_own_watermark():
+    # chess.com and lichess handles live in the same base without interfering
+    lb = _base()
+    lb.noteAnalyzed("hires", date(2026, 7, 6))
+    lb.noteAnalyzed("gaelazzo", date(2026, 4, 8))
+    assert lb.isAlreadyAnalyzed("hires", date(2026, 5, 1)) is True
+    assert lb.isAlreadyAnalyzed("gaelazzo", date(2026, 5, 1)) is False
+
+
+def test_watermark_survives_serialization_roundtrip():
+    lb = _base()
+    lb.noteAnalyzed("gaelazzo", date(2024, 9, 1))
     data = asdict(lb._to_dict())
-    assert data["analyzedRanges"] == {"gaelazzo": ["2024-01-02", "2024-09-01"]}
+    assert data["analyzedUpTo"] == {"gaelazzo": "2024-09-01"}
     lb2 = LearningBase._from_dict(LearningBaseData(**data))
-    assert lb2.analyzedRanges == lb.analyzedRanges
+    assert lb2.analyzedUpTo == lb.analyzedUpTo
 
 
-def test_old_base_without_analyzed_ranges_loads_empty():
+def test_legacy_analyzed_ranges_migrate_to_the_upper_bound():
+    # bases written before the watermark kept a [first, last] window: only `last`
+    # survives, so nothing between first and last is claimed as analyzed anymore
+    old = {"movesToAnalyze": 16, "blunderValue": 80, "ponderTime": 0.5,
+           "useBook": True, "filename": "old",
+           "analyzedRanges": {"hires": ["2025-11-05", "2026-07-06"]}}
+    lb = LearningBase._from_dict(LearningBaseData(**old))
+    assert lb.analyzedUpTo == {"hires": date(2026, 7, 6)}
+    assert lb.isAlreadyAnalyzed("hires", date(2026, 7, 7)) is False
+    # and it is not written back in the legacy shape
+    assert asdict(lb._to_dict())["analyzedRanges"] is None
+
+
+def test_old_base_without_any_watermark_loads_empty():
     old = {"movesToAnalyze": 16, "blunderValue": 80, "ponderTime": 0.5,
            "useBook": True, "filename": "old"}
     lb = LearningBase._from_dict(LearningBaseData(**old))
-    assert lb.analyzedRanges == {}
+    assert lb.analyzedUpTo == {}

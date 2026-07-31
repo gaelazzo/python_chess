@@ -178,14 +178,60 @@ def updatePosition(game:chess.pgn.Game, board:chess.Board,  learningBase:Learnin
    
 def analyzePgn(pgnFileName:str, playerName:str, learningBase:LearningBase, start_from:int=0, skip_player:Optional[str]=None, progress=None, eco:Optional[str]=None, use_analyzed_range:bool=False, min_date:Optional[date]=None) -> bool:
     """`eco` (e.g. "B01"): if not None, filters to only the games with that ECO header.
-    `use_analyzed_range`: when True, skip games whose date is already inside the
-    base's per-nick analyzed window and grow that window with the games processed
-    (Study Advisor re-run dedup). Off by default -> other callers are unchanged.
+    `use_analyzed_range`: when True, analyze only the games newer than the base's
+    per-nick watermark and move it forward at the end (re-run dedup). Off by
+    default -> other callers are unchanged.
     `min_date`: if not None, skip games older than this date ("last N games" bound).
     Returns True if the user interrupted the analysis (see `progress`), so a
     caller looping over focuses/nicks can stop the whole pipeline too."""
     pg = PgnAnalyzer(playerName, pgnFileName, learningBase, eco=eco, use_analyzed_range=use_analyzed_range, min_date=min_date)
     return pg.analyzeDataBase(start_from,skip_player, progress=progress)
+
+
+def pgnPath(pgnFileName:str) -> str:
+    """Absolute path of a PGN given the way the menus store it (name without
+    extension, relative to PGN_FOLDER). An already-usable path is left alone."""
+    if not pgnFileName.lower().endswith(".pgn"):
+        pgnFileName = pgnFileName + ".pgn"
+    if os.path.isabs(pgnFileName) or os.path.exists(pgnFileName):
+        return pgnFileName
+    return os.path.join(pgngamelist.PGN_FOLDER, pgnFileName)
+
+
+def countGamesToAnalyze(pgnFileName:str, playerName:str, learningBase:LearningBase,
+                        min_date:Optional[date]=None, eco:Optional[str]=None) -> int:
+    """How many games `analyzePgn(use_analyzed_range=True)` would actually
+    process: `playerName`'s games, newer than the base's watermark for that nick,
+    not older than `min_date`, matching `eco` if given.
+
+    This is the only honest N for a progress bar or a pre-flight message -- the
+    raw game count of the file also counts the games about to be skipped (a
+    merged PGN holds every nick and the whole history) and is what makes an
+    incremental update look like a 35k-game job."""
+    up_to = learningBase.lastAnalyzed(playerName)
+    eco_filter = eco.upper() if eco else None
+    n = 0
+    try:
+        with open(pgnPath(pgnFileName), encoding="utf-8") as fh:
+            while True:
+                h = chess.pgn.read_headers(fh)
+                if h is None:
+                    break
+                if not (_same_player(h.get("White"), playerName)
+                        or _same_player(h.get("Black"), playerName)):
+                    continue
+                if eco_filter is not None and (h.get("ECO") or "").strip().upper() != eco_filter:
+                    continue
+                gdate = _game_date(h)
+                if gdate is not None:
+                    if min_date is not None and gdate < min_date:
+                        continue
+                    if up_to is not None and gdate <= up_to:
+                        continue
+                n += 1
+    except OSError:
+        return 0
+    return n
 
 
 def _same_player(header_name: Optional[str], player: Optional[str]) -> bool:
@@ -220,23 +266,25 @@ class PgnAnalyzer:
             pgnfile: the name of the pgn file to analyze (with or without .pgn)
             learningBase: the learning base to update
             eco: if not None, filters to only the games with that ECO (case-insensitive)
-            use_analyzed_range: skip games already inside the base's per-nick
-                analyzed date window, and extend it with processed games
+            use_analyzed_range: analyze only the games newer than the base's
+                per-nick watermark, and move it forward at the end of the run
             min_date: if not None, skip games older than this date (lets the
                 caller bound the analysis to the most recent N games even when
                 the PGN accumulates the whole history)
         '''
-        # make_file_selector saves the filename without extension, but on disk the
-        # PGN files have it -- we append .pgn if it is missing (mirroring PgnGameList,
-        # openings.py, endgames.py).
-        if not filename.lower().endswith(".pgn"):
-            filename = filename + ".pgn"
-        pathcomplete = os.path.join(pgngamelist.PGN_FOLDER, filename)
+        pathcomplete = pgnPath(filename)
         self.pgn = open(pathcomplete, encoding='utf-8')
         self.player = playerName
         self.eco_filter = eco.upper() if eco else None
         self.use_analyzed_range = use_analyzed_range
         self.min_date = min_date
+        # Watermark FROZEN at start-of-run: the skip test must not depend on the
+        # order games happen to appear in the PGN (all.pgn merges chess.com and
+        # lichess, each with its own sort), otherwise the first recent game read
+        # would mask every older-but-new game behind it.
+        self.analyzed_up_to = (learningBase.lastAnalyzed(playerName)
+                               if use_analyzed_range and playerName is not None else None)
+        self.max_date_seen:Optional[date] = None
         self.movesToAnalyze = learningBase.movesToAnalyze
         self.engine = None
         self.blunderValue = learningBase.blunderValue
@@ -277,10 +325,13 @@ class PgnAnalyzer:
             self.analyzeGame(game, colorToAnalyze)
             if self.use_analyzed_range and self.player is not None:
                 gdate = _game_date(game.headers)
-                if gdate is not None:
-                    self.learningBase.extendAnalyzedRange(self.player, gdate)
-            # Clean stop: the current game is fully analyzed and the range
-            # extended above, so saving here loses nothing already processed.
+                if gdate is not None and (self.max_date_seen is None or gdate > self.max_date_seen):
+                    self.max_date_seen = gdate
+            # Clean stop: the current game is fully analyzed, so saving here
+            # loses no work. The watermark is NOT advanced (see below): on an
+            # interrupt we may have skipped nothing yet but read the file out of
+            # date order, and re-analyzing a few games next run is cheaper than
+            # silently declaring analyzed what we never reached.
             if stop:
                 self.learningBase.save()
                 print(f"{n_games} analyzed (stopped by user)")
@@ -292,6 +343,14 @@ class PgnAnalyzer:
 
 
         self.pgn.close()
+        # Whole file consumed: everything up to the newest game we saw is now
+        # analyzed, so the watermark jumps there in one step. We deliberately
+        # stop at the newest date PRESENT IN THE PGN rather than at yesterday:
+        # on a stale file (games not downloaded yet) claiming coverage up to
+        # yesterday would skip them forever.
+        if not stopped and self.use_analyzed_range and self.player is not None \
+                and self.max_date_seen is not None:
+            self.learningBase.noteAnalyzed(self.player, self.max_date_seen)
         self.learningBase.save()
         return stopped
 
@@ -318,12 +377,12 @@ class PgnAnalyzer:
                 gdate = _game_date(game.headers)
                 if gdate is not None and gdate < self.min_date:
                     continue
-            # Re-run dedup: skip games already inside the per-nick analyzed window
-            # (inclusive), so a rebuild neither double-counts them nor revives their
-            # "Learned" positions. Undated games fall through and are analyzed.
-            if self.use_analyzed_range:
+            # Re-run dedup: skip the games the per-nick watermark already covers,
+            # so a rebuild neither double-counts them nor revives their "Learned"
+            # positions. Undated games fall through and are analyzed.
+            if self.analyzed_up_to is not None:
                 gdate = _game_date(game.headers)
-                if gdate is not None and self.learningBase.isInAnalyzedRange(self.player, gdate):
+                if gdate is not None and gdate <= self.analyzed_up_to:
                     continue
             return game, color
 

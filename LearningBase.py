@@ -134,9 +134,14 @@ class LearningBaseData:
     ponderTime:float
     useBook:bool
     filename:Optional[str]=None
-    # Per-nick [first, last] game-date window already analyzed into this base
-    # (ISO "YYYY-MM-DD" strings). Used by the Study Advisor to skip, on a re-run,
-    # the games a previous analysis already counted. Absent in old bases -> None.
+    # Per-nick date of the last game already analyzed into this base (ISO
+    # "YYYY-MM-DD"). An update analyzes the games dated AFTER it, so the window
+    # is always [analyzedUpTo + 1 .. yesterday] and nobody has to pick a date.
+    # Absent in old bases -> None.
+    analyzedUpTo:Optional[Dict[str,str]]=None
+    # LEGACY (read-only): the former [first, last] window. Kept as a field so old
+    # base_*.json files still load; migrated to analyzedUpTo (its `last`) and
+    # never written back.
     analyzedRanges:Optional[Dict[str,List[Optional[str]]]]=None
 
 class LearningBase:
@@ -148,8 +153,8 @@ class LearningBase:
         self.blunderValue:int = blunderValue
         self.ponderTime:float = ponderTime
         self.useBook:bool = useBook
-        # nick(lowercased) -> [first_date, last_date] already analyzed (see LearningBaseData)
-        self.analyzedRanges:Dict[str,List[Optional[date]]] = {}
+        # nick(lowercased) -> date of the last game analyzed (see LearningBaseData)
+        self.analyzedUpTo:Dict[str,date] = {}
     
     def setFileName(self, filename:str):
         self.filename = filename
@@ -167,10 +172,9 @@ class LearningBase:
         if self.filename:
             data_dict.filename= self.filename
 
-        if self.analyzedRanges:
-            data_dict.analyzedRanges = {
-                nick: [d.isoformat() if d is not None else None for d in pair]
-                for nick, pair in self.analyzedRanges.items()
+        if self.analyzedUpTo:
+            data_dict.analyzedUpTo = {
+                nick: d.isoformat() for nick, d in self.analyzedUpTo.items()
             }
 
         return data_dict
@@ -190,42 +194,45 @@ class LearningBase:
         if data_dict.filename is not None:
             instance.setFileName(data_dict.filename)
 
-        ranges = getattr(data_dict, "analyzedRanges", None)
-        if ranges:
-            instance.analyzedRanges = {
-                nick: [date.fromisoformat(s) if s else None for s in pair]
-                for nick, pair in ranges.items()
+        up_to = getattr(data_dict, "analyzedUpTo", None)
+        if up_to:
+            instance.analyzedUpTo = {
+                nick: date.fromisoformat(s) for nick, s in up_to.items() if s
             }
+        else:
+            # Migration from the legacy [first, last] window: only `last` carries
+            # over. `first` is dropped on purpose -- games older than the
+            # watermark are simply out of scope, which is what made the old
+            # window silently swallow whole back-filled periods.
+            ranges = getattr(data_dict, "analyzedRanges", None)
+            if ranges:
+                instance.analyzedUpTo = {
+                    nick: date.fromisoformat(pair[1])
+                    for nick, pair in ranges.items()
+                    if pair and pair[1]
+                }
 
         return instance
 
-    def isInAnalyzedRange(self, nick: str, d: date) -> bool:
-        """True if game-date `d` falls inside the [first,last] window already
-        analyzed for `nick` (INCLUSIVE on both ends). Lets a re-run skip the games
-        a previous analysis of the same nick already counted, so it neither
-        inflates the per-position stats nor revives 'Learned' positions."""
-        pair = self.analyzedRanges.get((nick or "").lower())
-        if not pair:
-            return False
-        first, last = pair
-        if first is not None and d < first:
-            return False
-        if last is not None and d > last:
-            return False
-        return True
+    def lastAnalyzed(self, nick: str) -> Optional[date]:
+        """Date of the last game already analyzed for `nick`, None if never.
+        The next update starts the day after it (see analyzedUpTo)."""
+        return self.analyzedUpTo.get((nick or "").lower())
 
-    def extendAnalyzedRange(self, nick: str, d: date) -> None:
-        """Grow the analyzed [first,last] window for `nick` to include `d`."""
+    def isAlreadyAnalyzed(self, nick: str, d: date) -> bool:
+        """True if game-date `d` is at or before the watermark for `nick`, i.e.
+        a previous run already covered it. Forward-only by design: a re-run
+        neither inflates the per-position stats nor revives 'Learned' positions,
+        and no interval means no phantom coverage of the dates in between."""
+        last = self.lastAnalyzed(nick)
+        return last is not None and d <= last
+
+    def noteAnalyzed(self, nick: str, d: date) -> None:
+        """Move the watermark for `nick` forward to `d` (never backwards)."""
         key = (nick or "").lower()
-        pair = self.analyzedRanges.get(key)
-        if pair is None:
-            self.analyzedRanges[key] = [d, d]
-        else:
-            first, last = pair
-            self.analyzedRanges[key] = [
-                d if first is None or d < first else first,
-                d if last is None or d > last else last,
-            ]
+        last = self.analyzedUpTo.get(key)
+        if last is None or d > last:
+            self.analyzedUpTo[key] = d
 
 
     def save(self, filename:Optional[str]=None):

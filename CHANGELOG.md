@@ -7,6 +7,13 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Migliora dalle tue partite ora prende anche da Lichess.** Campi separati
+  **Utente Chess.com** e **Utente Lichess** (i nick di solito non coincidono) e
+  selettore **Sito**: *Chess.com*, *Lichess* o *Entrambi*. Chi gioca solo su
+  Lichess non deve più passare dai comandi manuali di Tools. Ogni account tiene
+  basi proprie (`<nick>_tactics`, `<nick>_openings`), così non si mescolano e
+  una base già costruita riprende da dove era arrivata; lasciando vuoto un nick
+  quel sito viene semplicemente saltato.
 - **Watch: segui una scacchiera dal vivo sullo schermo (tasto `W`)** in modalità
   analisi. Il programma legge con la computer vision una scacchiera mostrata
   **altrove** (browser, video, trainer di puzzle) e rigioca qui ogni mossa che
@@ -18,6 +25,22 @@ versionamento [semantico](https://semver.org/lang/it/).
   rispecchia se stesso. Richiede `numpy` + `Pillow`.
 
 ### Modifiche
+- **Tools → Update learning base ora è incrementale**, come già facevano gli
+  altri modi: la base ricorda, per ogni nome giocatore, la data dell'ultima
+  partita analizzata e legge solo quelle successive. Prima rianalizzava da capo
+  tutta la storia del PGN ad ogni lancio — su un file che unisce più anni e più
+  account erano decine di migliaia di partite. Se non c'è niente di nuovo lo
+  dice e si ferma **senza accendere il motore**; altrimenti annuncia quante
+  partite analizzerà e da che data, prima di cominciare.
+- **La barra N/M conta le partite da analizzare davvero**, non quelle contenute
+  nel file. Un PGN che unisce Chess.com e Lichess contiene tutti i nick e tutta
+  la storia: il vecchio conteggio faceva sembrare un aggiornamento di routine un
+  lavoro da 35.000 partite, quando quasi tutte stavano per essere saltate.
+- **Ruoli più chiari fra i due comandi**: *Migliora dalle tue partite* per le
+  partite online (le scarica e ti porta alla pratica), *Update learning base*
+  per ciò che quello non raggiunge — partite dal vivo, un PGN importato, le
+  partite di un avversario, una base con parametri scelti a mano. Ora è scritto
+  nell'introduzione del menu, che prima era l'unico comando pesante senza.
 - **Watch, salti con scacchiera capovolta**: quando la scacchiera osservata
   cambia in modo discontinuo (review scorsa a mano, collegamento a partita
   iniziata, **serie di puzzle che passa alla posizione dopo**) il ri-aggancio ora
@@ -33,6 +56,20 @@ versionamento [semantico](https://semver.org/lang/it/).
   monospaziato allineato a sinistra, invece di frasi centrate.
 
 ### Correzioni
+- **Partite date per analizzate senza esserlo.** Le basi memorizzavano un
+  *intervallo* di date `[prima, ultima]`: aggiungendo al PGN partite più vecchie
+  di quelle già analizzate, la prima di esse allargava l'intervallo all'indietro
+  e **tutto ciò che stava in mezzo veniva saltato per sempre**, pur non essendo
+  mai stato visto. Ora la base conserva una sola data per giocatore — l'ultima
+  analizzata — e legge quelle successive: niente intervallo, niente buchi. Le
+  basi esistenti si convertono da sole al primo uso.
+- **Ordine di lettura del PGN.** Il segnaposto avanzava partita per partita, per
+  cui in un file non ordinato per data (è il caso di un PGN che unisce Chess.com
+  e Lichess) la prima partita recente incontrata nascondeva tutte quelle più
+  vecchie ma non ancora analizzate. Ora avanza una volta sola a fine analisi, e
+  il risultato non dipende più dall'ordine in cui le partite compaiono nel file.
+  Interrompendo con `ESC` il segnaposto non avanza: si riprende dalle stesse
+  partite invece di perderle.
 - **Cancel nel menu di caricamento**: non carica più una partita. Annullando, il
   programma ricadeva sull'ultima partita caricata/salvata e annunciava "Game
   selected"; il falso "caricato" azzerava anche la guardia sulle modifiche PGN

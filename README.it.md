@@ -86,11 +86,14 @@ più comuni, passo per passo.*
 3. *(Facoltativo, per le lezioni)* compila **base_url** e **id studente** del servizio BrainMaster.
 
 ### Ricetta principale — *Migliora dalle tue partite* (wizard)
-*La via più rapida per allenarsi sui propri errori a partire dalle partite Chess.com:
+*La via più rapida per allenarsi sui propri errori a partire dalle tue partite online:
 il wizard orchestra tutti i passaggi delle Ricette A/B in automatico.*
 1. Menu principale → **Migliora dalle tue partite**.
 2. Compila:
-   - **Utente Chess.com**: il tuo username;
+   - **Utente Chess.com** e/o **Utente Lichess**: il tuo nick su ciascun sito (di solito
+     sono diversi, per questo c'è un campo per ognuno);
+   - **Sito**: *Chess.com*, *Lichess* o *Entrambi*. Ogni account ha basi proprie
+     (`<utente>_tactics`, `<utente>_openings`), non si mescolano mai;
    - **Giochi**: *White*, *Black* o *Both* (filtra il download per colore);
    - **Partite**: *Ultime 500/1000/2000/Tutte* (scarica solo gli archivi mensili necessari, partendo dai più recenti — utile se hai migliaia di partite);
    - **Focus**: *Tattica*, *Aperture* o *Entrambi* (preset di parametri diversi sotto il cofano);
@@ -171,7 +174,7 @@ strumenti che analizzano le tue partite, infine le utility.
 | **Study openings** | Esercitati su partite "modello": devi trovare tu la mossa migliore. |
 | **Endgame training** | Risolvi finali da un PGN di studi (cartella `endgames/`); giudice TB Syzygy (≤7 pezzi) con fallback Stockfish, errori loggati in una learning base dedicata (vedi §3.8). |
 | **BrainMaster lessons** | Lezioni guidate dal servizio BrainMaster *(appare solo se hai configurato `base_url`)*. |
-| **Improve from your games** | Wizard guidato: scarica le tue partite Chess.com → trova errori (tattica/aperture) → propone subito la pratica locale. La via più rapida per allenare i propri errori (vedi §3.1). |
+| **Improve from your games** | Wizard guidato: scarica le tue partite da Chess.com e/o Lichess → trova errori (tattica/aperture) → propone subito la pratica locale. La via più rapida per allenare i propri errori (vedi §3.1). |
 | **Suggestion for study** | Analizza un tuo file PGN (download da Chess.com/lichess) e propone un ranking di "urgenza di studio" per codice ECO. Click su una riga → analisi mirata di quella sola apertura + pratica focused (vedi §3.7). |
 | **Tools** | Creazione/aggiornamento di learning base, import PGN/Chess.com, Setup. |
 | **Quit** | Esce dal programma (anche premendo **`Q`** o chiudendo la finestra). |
@@ -183,12 +186,18 @@ strumenti che analizzano le tue partite, infine le utility.
 ### 3.1 Migliora dalle tue partite (wizard)
 
 <p align="center"><img src="docs/img/improve.png" alt="Wizard Migliora dalle tue partite" width="720"></p>
-> **Via guidata.** Da un input minimo (username Chess.com + 4 selettori) il wizard fa
+> **Via guidata.** Da un input minimo (il tuo nick + pochi selettori) il wizard fa
 > tutto: scarica le partite, crea/aggiorna le learning base, le analizza con preset
 > scelti automaticamente, e ti porta direttamente nella pratica locale.
+> Rilanciarlo costa poco: ogni base ricorda la data dell'ultima partita analizzata e
+> legge solo quello che hai giocato da allora.
 
 Parametri:
-- **Utente Chess.com** — il tuo username.
+- **Utente Chess.com** / **Utente Lichess** — il tuo nick su ciascun sito.
+- **Sito** — *Chess.com*, *Lichess* o *Entrambi*. Con *Entrambi* i due account vengono
+  elaborati uno dopo l'altro in **basi separate** (`hires_openings`, `gaelazzo_openings`, …):
+  i nick sono diversi da sito a sito, e tenere le basi separate permette a un account già
+  analizzato di riprendere da dove era arrivato. Se lasci un nick vuoto, quel sito viene saltato.
 - **Giochi** — *White* / *Black* / *Both* (filtra il download).
 - **Partite** — *Ultime 500 / 1000 / 2000 / Tutte*. Scarica solo gli archivi mensili necessari,
   partendo dai più recenti; pensato per chi ha decine di migliaia di partite (es. bullet/lampo)
@@ -787,7 +796,7 @@ aperto la scacchiera non è cliccabile per muovere i pezzi: navighi dal pannello
 | **Download Chess.com games** | Scarica le partite di un giocatore da Chess.com in un file PGN (indica file PGN, *player*, colore). **Incrementale**: se il file esiste, aggiunge solo le partite **nuove** (dedup per URL `[Link]` o composito di intestazioni); salta gli archivi mensili antecedenti l'ultima partita Chess.com già presente. Partite di altre fonti già nel file (es. lichess merged a mano) **restano intoccate**. |
 | **Download lichess games** | Stessa logica per le partite lichess (API `/api/games/user/{user}`, parametro `since` per l'incrementale). Lo **stesso file PGN può contenere partite di entrambe le fonti** (Chess.com + lichess): dedup per signature URL, append-only. |
 | **Create learning base** | Crea una nuova learning base vuota: `movesToAnalyze`, `blunderValue` (soglia errore in centipawn), `ponderTime`, `useBook`, `filename`. |
-| **Update learning base** | Analizza le partite di un *player* in un PGN e **registra gli errori** nella base scelta (correzione errori). **Barra di avanzamento** N/M aggiornata ad ogni partita. |
+| **Update learning base** | Analizza le partite di un *player* in un PGN **qualsiasi** e **registra gli errori** nella base scelta. Per le tue partite Chess.com / Lichess conviene *Improve from your games* (le scarica e ti porta alla pratica); questo comando serve per ciò che quello non copre: partite dal vivo, un PGN importato, le partite di un avversario, una base con parametri tuoi. **Incrementale**: la base conserva, per ogni nome giocatore, la data dell'ultima partita analizzata e legge solo quelle successive — se non c'è niente di nuovo te lo dice e si ferma. La **barra N/M** conta le partite da analizzare davvero, non la dimensione del file. |
 | **Reset learned positions** | Riporta nel ripasso locale tutte le posizioni "imparate" della base scelta: azzera il flag `skip` e la `serie`, **mantenendo tutto lo storico dei tentativi**. Non distruttivo e solo locale (BrainMaster mantiene il suo scheduling). Riporta quante posizioni sono state riattivate. |
 | **Unroll PGN file** | Trasforma un PGN in un insieme di **posizioni** dentro una learning base. |
 | **Unroll PGN file as lesson** | Come sopra, ma come **lezione** (per il ripasso/BrainMaster). |

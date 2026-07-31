@@ -4,7 +4,6 @@ Create/update learning bases, unroll PGNs into positions/lessons, import
 chess.com games, and register a base as a BrainMaster course. Split out of
 chessMain.py; depends only on shared state, app and the domain modules.
 """
-import os
 import pygame as p
 from app_context import app
 import BoardScreen as BS
@@ -12,22 +11,16 @@ import analyzer
 import chess_com_download
 import lichess_download
 import BrainMaster
-import pgngamelist
 from LearningBase import LearningBase, learningBases
 from state import positionParameters
 
 
-def _count_games_in_pgn(path: str) -> int:
-    """Quickly count games by counting `[Event ...]` lines. 0 on error."""
-    n = 0
-    try:
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                if line.startswith("[Event "):
-                    n += 1
-    except OSError:
-        return 0
-    return n
+def _show(text: str, secs: float = 2) -> None:
+    """Draw a full-screen message and hold it for `secs`."""
+    app.main_background()
+    BS.drawEndGameText(app.screen, None, text)
+    BS.update()
+    app.delay(secs)
 
 
 def _make_progress_cb(label: str, total: int):
@@ -71,41 +64,55 @@ def updateLearningBase():
     learningBaseName = positionParameters.get("base", None)
     player = positionParameters.get("player", None)
     if pgnFileName is None :
-        text = "Please select a PGN file"
-        app.main_background()
-        BS.drawEndGameText(app.screen, None, text)
-        BS.update()
-        app.delay(2 )
+        _show("Please select a PGN file")
         return
 
     if learningBaseName is None:
-        text = "Please select a base file"
-        app.main_background()
-        BS.drawEndGameText(app.screen, None, text)
-        BS.update()
-        app.delay(2 )
+        _show("Please select a base file")
         return
 
     if player is None or player == "":
-        text = "Please enter a player name"
-        app.main_background()
-        BS.drawEndGameText(app.screen, None, text)
-        BS.update()
-        app.delay(2 )
+        _show("Please enter a player name")
         return
 
     learningBase = learningBases.get(learningBaseName, None)
+    if learningBase is None:
+        _show(f"Base '{learningBaseName}' not found")
+        return
 
-    # Quick count for the progress bar (N/M during analysis).
-    pgn_path = os.path.join(pgngamelist.PGN_FOLDER, pgnFileName + ".pgn")
-    total = _count_games_in_pgn(pgn_path)
+    # Incremental by default, with no date to pick: the base remembers, per nick,
+    # the date of the last game it analyzed, so this run covers exactly
+    # [that date + 1 .. the newest game in the PGN]. The count below is of those
+    # games only -- counting the whole file would show the ~35k games of a merged
+    # PGN and hide the fact that almost all of them are about to be skipped.
+    last = learningBase.lastAnalyzed(player)
+    total = analyzer.countGamesToAnalyze(pgnFileName, player, learningBase)
+
+    if total == 0:
+        since = f" since {last.isoformat()}" if last else ""
+        _show(f"'{learningBaseName}' is already up to date: "
+              f"no new games for {player} in {pgnFileName}{since}.", secs=3)
+        return
+
+    # Say what is about to happen BEFORE burning engine time on it.
+    scope = f"new games since {last.isoformat()}" if last else "all games (first run)"
+    _show(f"Updating '{learningBaseName}' with {total} {scope} of {player}...", secs=2)
+
     progress = _make_progress_cb(f"Updating '{learningBaseName}'", total)
+    stopped = analyzer.analyzePgn(pgnFileName, player, learningBase, progress=progress,
+                                  use_analyzed_range=True)
 
-    analyzer.analyzePgn(pgnFileName, player, learningBase, progress=progress)
-    text = f"Learning base {learningBaseName} updated with {pgnFileName}"
-    app.main_background()
-    BS.drawEndGameText(app.screen, None, text)
-    BS.update()
+    now = learningBase.lastAnalyzed(player)
+    if stopped:
+        # The watermark did not move (see analyzer.analyzeDataBase), so the same
+        # games come back on the next run: say it instead of leaving the user to
+        # guess what was kept.
+        text = f"Stopped: '{learningBaseName}' keeps what was analyzed, will resume from the same games"
+    elif now is not None:
+        text = f"Learning base {learningBaseName} updated with {pgnFileName} (analyzed up to {now.isoformat()})"
+    else:
+        text = f"Learning base {learningBaseName} updated with {pgnFileName}"
+    _show(text, secs=3)
 
 # Bring back every "Learned" (skip=True) position in the chosen base, so it
 # re-enters local review. Non-destructive: only flips skip/serie, keeps stats.

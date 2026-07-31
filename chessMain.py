@@ -361,6 +361,16 @@ def mainMenu(width,height, test: bool = False) -> None:
         width=width
     )  
     labels = []
+    add_menu_intro(updateLearningBaseMenu,
+        "Add the games of ANY PGN to an existing base: the engine looks for your "
+        "mistakes and turns them into training positions. For your Chess.com or "
+        "Lichess games use \"Improve from your games\" instead -- it downloads "
+        "them and takes you straight to practice. This one is for what that "
+        "cannot reach: over-the-board games, an imported PGN, an opponent's "
+        "games, a base with your own parameters. Incremental -- each base "
+        "remembers, for every player name, the date of the last game it "
+        "analyzed, and only reads the games after it; if there is nothing new "
+        "it says so and stops. One run per name.")
     updateLearningBaseMenu.add.text_input('player:', default=positionParameters["player"] or "", onchange=make_updater("player",str,positionParameters))
     addChoosePGNFile(updateLearningBaseMenu)
     addChooseBaseFile(updateLearningBaseMenu)

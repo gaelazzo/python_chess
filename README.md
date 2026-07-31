@@ -85,11 +85,14 @@ On startup the **main menu** appears; navigate with the **mouse** or the arrow k
 3. *(Optional, for lessons)* fill in **base_url** and **student id** for the BrainMaster service.
 
 ### Main recipe — *Improve from your games* (wizard)
-*The fastest way to train on your own mistakes from Chess.com games:
+*The fastest way to train on your own mistakes from your online games:
 the wizard automates the steps that Recipes A/B do by hand.*
 1. Main menu → **Improve from your games**.
 2. Fill in:
-   - **Chess.com user**: your username;
+   - **Chess.com user** and/or **Lichess user**: your handle on each site (they are usually
+     different, hence one field each);
+   - **Site**: *Chess.com*, *Lichess* or *Both*. Each account gets its own bases
+     (`<user>_tactics`, `<user>_openings`), so the two never mix;
    - **Games**: *White*, *Black* or *Both* (filters the download by colour);
    - **Games (count)**: *Last 500 / 1000 / 2000 / All* (only the monthly archives needed are
      fetched, newest first — useful if you have thousands of games);
@@ -170,7 +173,7 @@ analyse your own games, then utilities.
 | **Study openings** | Practise on "model" games: you must find the best move yourself. |
 | **Endgame training** | Solve endgame studies from a PGN (folder `endgames/`); judged by Syzygy TB (≤7 pieces) with Stockfish fallback. Mistakes logged into a dedicated learning base (see §3.8). |
 | **BrainMaster lessons** | Lessons driven by the BrainMaster service *(shown only if `base_url` is configured)*. |
-| **Improve from your games** | Guided wizard: download your Chess.com games → find mistakes (tactics/openings) → jump straight into local practice. The fastest way to train on your own mistakes (see §3.1). |
+| **Improve from your games** | Guided wizard: download your Chess.com and/or Lichess games → find mistakes (tactics/openings) → jump straight into local practice. The fastest way to train on your own mistakes (see §3.1). |
 | **Suggestion for study** | Analyses one of your PGN files (Chess.com / lichess download) and proposes a "study urgency" ranking by ECO code. Click a row → focused engine analysis of that single opening + focused practice (see §3.7). |
 | **Tools** | Create/update learning bases, import PGN/Chess.com games, Setup. |
 | **Quit** | Exit the program (also with **`Q`** or by closing the window). |
@@ -183,12 +186,18 @@ analyse your own games, then utilities.
 
 <p align="center"><img src="docs/img/improve.png" alt="Improve from your games wizard" width="720"></p>
 
-> **Guided path.** From minimal input (Chess.com username + 4 selectors) the wizard does
+> **Guided path.** From minimal input (your handle + a few selectors) the wizard does
 > everything: downloads games, creates/updates learning bases, analyses them with
 > auto-chosen presets, and drops you straight into local practice.
+> Re-runs are cheap: each base remembers the date of the last game it analysed and
+> only reads what you have played since.
 
 Parameters:
-- **Chess.com user** — your username.
+- **Chess.com user** / **Lichess user** — your handle on each site.
+- **Site** — *Chess.com*, *Lichess* or *Both*. With *Both*, the two accounts are processed
+  one after the other into **separate bases** (`hires_openings`, `gaelazzo_openings`, …):
+  handles differ per site, and keeping the bases apart lets an account you have already
+  analysed carry on from where it was. Leave a handle empty and that site is skipped.
 - **Games** — *White* / *Black* / *Both* (filters the download).
 - **Games (count)** — *Last 500 / 1000 / 2000 / All*. Only the monthly archives needed are
   fetched, newest first; designed for players with tens of thousands of games (e.g. bullet/blitz)
@@ -776,7 +785,7 @@ is not clickable for piece moves: you navigate from the panel.
 | **Download Chess.com games** | Download a player's games from Chess.com into a PGN file (give the PGN file, the *player*, the colour). **Incremental**: if the file already exists, only **new** games are appended (dedup by URL `[Link]` or a composite header signature); monthly archives older than the latest Chess.com game already in the file are skipped. Games from other sources already in the file (e.g. lichess merged by hand) **are left untouched**. |
 | **Download lichess games** | Same logic for lichess games (API `/api/games/user/{user}`, `since` parameter for the incremental). The **same PGN file can hold games from both sources** (Chess.com + lichess): dedup by URL signature, append-only. |
 | **Create learning base** | Create a new, empty learning base: `movesToAnalyze`, `blunderValue` (mistake threshold in centipawns), `ponderTime`, `useBook`, `filename`. |
-| **Update learning base** | Analyse a *player*'s games in a PGN and **record the mistakes** into the chosen base (mistake correction). **Progress bar** N/M updated per game. |
+| **Update learning base** | Analyse a *player*'s games in **any** PGN and **record the mistakes** into the chosen base. For your Chess.com / Lichess games prefer *Improve from your games* (it downloads them and takes you to practice); this one is for what that cannot reach: over-the-board games, an imported PGN, an opponent's games, a base with your own parameters. **Incremental**: the base stores, per player name, the date of the last game analysed, and only the games after it are read — if there is nothing new it says so and stops. **Progress bar** N/M counts the games actually to analyse, not the size of the file. |
 | **Reset learned positions** | Bring every "Learned" position in the chosen base back into local review: clears the `skip` flag and resets `serie`, **keeping all attempt history**. Non-destructive and local only (BrainMaster keeps its own scheduling). Reports how many positions were revived. |
 | **Unroll PGN file** | Turn a PGN into a set of **positions** inside a learning base. |
 | **Unroll PGN file as lesson** | Same, but as a **lesson** (for review / BrainMaster). |
