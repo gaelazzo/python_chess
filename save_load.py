@@ -89,7 +89,9 @@ def save_game(gs:GameState):
     Saves the current game state to a file.
     The file name is taken from the positionParameters["filename"] variable.
     '''
-    if positionParameters["filename"] is None:
+    # Empty string as well as None: "filename" starts out as "" (state.py) and
+    # a missing name used to end up saving into a file literally called ".pgn".
+    if not positionParameters["filename"]:
         text = "Please select a PGN file"
         app.main_background()
         BS.drawEndGameText(app.screen, None, text)
@@ -99,9 +101,24 @@ def save_game(gs:GameState):
     # Honor the folder chosen by the user in the file selector (e.g. endgames/);
     # if none was registered we fall back to pgn/.
     folder = positionParameters.get("filename_folder") or None
-    gamelist = pgngamelist.PgnGameList(positionParameters["filename"], folder=folder)
-    positionParameters["gameid"] = gamelist.save_game(gs, positionParameters["gameid"])
-    
+    filename = positionParameters["filename"]
+    # Tell the user what is going on BEFORE touching the disk: on a big archive
+    # (pgn/all.pgn is 70 MB) even the fast path takes a moment, and a window
+    # that just stops repainting looks like a crash.
+    app.main_background()
+    BS.drawEndGameText(app.screen, None, "Saving...")
+    BS.update()
+    # Only the bytes of this game are written -- see the note in pgngamelist.
+    # Reading and re-exporting the whole file (the old PgnGameList.save_game)
+    # froze the app for minutes on a personal archive of tens of thousands of
+    # games.
+    gameid = positionParameters["gameid"]
+    if gameid is None:
+        gameid = pgngamelist.append_game(gs, filename, folder=folder)
+    else:
+        gameid = pgngamelist.replace_game(gs, gameid, filename, folder=folder)
+    positionParameters["gameid"] = gameid
+
     app.main_background()
     BS.drawEndGameText(app.screen, None, "Game saved")
     BS.update()

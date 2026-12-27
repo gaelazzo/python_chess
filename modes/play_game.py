@@ -201,7 +201,14 @@ def _choose_panel(items, title: str, row_h: int = 32, font_size: int = 18,
 def _db_stats_lines(gs) -> list:
     """Lines for the DB-stats side panel: stats of the current position in the
     reference DB. The index is already built once at startup (preloaded in
-    runMain), so the per-position lookup is O(1) -- no extra caching needed."""
+    runMain), so the per-position lookup is O(1) -- no extra caching needed.
+
+    rebuild=False below: saving a game into the reference DB itself (all.pgn is
+    both the archive and the DB) used to invalidate the index, and this panel --
+    called on every redraw -- paid for the full rebuild, freezing the board for
+    minutes right after a save. Now the index is extended over the appended
+    games, and if it ever cannot be, the panel shows the slightly older figures
+    instead of blocking."""
     import os
     import position_stats
     from config import config as _cfg
@@ -211,7 +218,7 @@ def _db_stats_lines(gs) -> list:
         return ["No reference DB", "set it in Tools > Setup"]
     if db_path not in position_stats._cache:
         return ["DB not indexed", "(restart to index it)"]
-    stats = position_stats.lookup_position(db_path, board)
+    stats = position_stats.lookup_position(db_path, board, rebuild=False)
     total = stats['total']
     if total == 0:
         return ["Position not in DB"]
