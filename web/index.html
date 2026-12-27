@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/chessboard.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/extensions/markers/markers.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/extensions/promotion-dialog/promotion-dialog.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/extensions/arrows/arrows.css">
 <style>
   :root {
     --bg: #f6f5f1; --panel: #ffffff; --ink: #22252a; --muted: #6b7078; --line: #e2e0da;
@@ -54,7 +55,17 @@
   .nota { color: var(--muted); font-size: 13px; }
   .tasti { color: var(--muted); font-size: 12px; margin-top: 8px; }
   kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 11px; background: #fff; }
-</style>
+  #motore { margin-top: 12px; }
+  #motore .testa { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  #m-eval { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 72px; }
+  #m-migliore { font-size: 20px; font-weight: 600; color: var(--accent); }
+  #m-nome { color: var(--muted); font-size: 13px; }
+  #m-righe { margin-top: 6px; font-size: 14px; }
+  #m-righe div { display: grid; grid-template-columns: 56px 40px 1fr; gap: 6px; padding: 2px 0;
+                 border-top: 1px solid var(--line); }
+  #m-righe .ev { font-weight: 600; font-variant-numeric: tabular-nums; }
+  #m-righe .dp { color: var(--muted); font-size: 12px; }
+  #m-stato { color: var(--muted); font-size: 12px; margin-top: 4px; }</style>
 </head>
 <body>
 <header>
@@ -73,9 +84,15 @@
       <button data-azione="avanti" title="Forward (&rarr;)">&#x25B6;</button>
       <button data-azione="fine" title="End (End)">&#x23ED;</button>
       <button data-azione="gira" title="Flip the board (F)">Flip</button>
+      <button id="b-motore" title="Engine on/off (E)">Engine</button>
     </div>
     <div id="messaggio"></div>
     <div class="riga" id="seguenti"></div>
+    <div class="pannello" id="motore" hidden>
+      <div class="testa"><span id="m-eval"></span><span id="m-migliore"></span><span id="m-nome"></span></div>
+      <div id="m-righe"></div>
+      <div id="m-stato"></div>
+    </div>
   </section>
 
   <section>
@@ -114,8 +131,10 @@
     </div>
     <div class="tasti">
       <kbd>&larr;</kbd> <kbd>&rarr;</kbd> back and forward &middot; <kbd>Home</kbd> <kbd>End</kbd> start and end &middot;
-      <kbd>F</kbd> flip &middot; <kbd>J</kbd> original &middot; <kbd>N</kbd> twin
+      <kbd>F</kbd> flip &middot; <kbd>E</kbd> engine &middot; <kbd>J</kbd> original &middot; <kbd>N</kbd> twin
     </div>
+    <div class="tasti">Engine: Stockfish 19 lite (<a href="engine/Copying.txt">GPL-3.0</a>,
+      <a href="https://github.com/nmrugg/stockfish.js/tree/v19.0.2">source</a>), running in your browser.</div>
   </section>
 </main>
 
@@ -127,10 +146,12 @@ import {Markers, MARKER_TYPE}
   from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/extensions/markers/Markers.js"
 import {PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE}
   from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/extensions/promotion-dialog/PromotionDialog.js"
+import {Arrows, ARROW_TYPE}
+  from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/extensions/arrows/Arrows.js"
 
 // The desktop modules, used as they are; the page only adds ponte.py.
 const RADICE = "../"
-const MODULI = ["config.py", "GameState.py", "book.py",
+const MODULI = ["config.py", "GameState.py", "book.py", "move_review.py",
                 "modes/__init__.py", "modes/board_session.py", "modes/commands.py"]
 const MEMORIA = "hireschess.partita"
 
@@ -139,7 +160,7 @@ const board = new Chessboard($("board"), {
   position: FEN.start,
   assetsUrl: "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/",
   style: {borderType: BORDER_TYPE.frame, animationDuration: 180},
-  extensions: [{class: Markers}, {class: PromotionDialog}]
+  extensions: [{class: Markers}, {class: PromotionDialog}, {class: Arrows}]
 })
 
 let ponte = null          // the Python module, once loaded
@@ -207,7 +228,112 @@ function disegna(s) {
 
   if (document.activeElement !== $("pgn-testo")) $("pgn-testo").value = s.pgn
   try { localStorage.setItem(MEMORIA, s.pgn) } catch (e) { /* private mode: nothing kept */ }
+  if (motore.acceso) analizza(s.fen, s.esito)
 }
+
+// ------------------------------------------------------------------ engine
+// Stockfish runs in a Web Worker and speaks UCI. One search at a time: a new
+// position stops the running one and starts when its "bestmove" arrives, so the
+// lines of the old position never mix with the new ones.
+const motore = {worker: null, acceso: false, cerca: false, fen: null, prossima: null, scarta: false,
+                nome: "Stockfish", linee: new Map(), cambiate: false, info: ""}
+
+function inviaUci(cmd) { motore.worker.postMessage(cmd) }
+
+function avviaMotore() {
+  motore.worker = new Worker("engine/stockfish-19-lite-single.js")
+  motore.worker.onmessage = e => rigaUci(String(e.data))
+  inviaUci("uci")
+  inviaUci("setoption name MultiPV value 3")
+  inviaUci("isready")
+}
+
+function rigaUci(riga) {
+  if (riga.startsWith("id name ")) { motore.nome = riga.slice(8); return }
+  if (riga.startsWith("bestmove")) {
+    motore.cerca = false
+    motore.scarta = false
+    if (motore.prossima) { const f = motore.prossima; motore.prossima = null; cerca(f) }
+    return
+  }
+  // while a stopped search winds down, its last lines belong to the old position
+  if (!riga.startsWith("info ") || motore.scarta || riga.includes(" currmove ")) return
+  const t = riga.split(" ")
+  const pv = t.indexOf("pv")
+  if (pv < 0) return
+  const v = k => { const i = t.indexOf(k); return i >= 0 ? t[i + 1] : null }
+  const linea = {multipv: Number(v("multipv") || 1), depth: Number(v("depth") || 0), pv: t.slice(pv + 1)}
+  const sc = t.indexOf("score")
+  if (t[sc + 1] === "mate") linea.mate = Number(t[sc + 2]); else linea.cp = Number(t[sc + 2])
+  motore.linee.set(linea.multipv, linea)
+  const nodi = Number(v("nodes") || 0), tempo = Number(v("time") || 0)
+  motore.info = `Depth ${linea.depth} · ${(nodi / 1000).toFixed(0)}k nodes · ${(tempo / 1000).toFixed(1)} s`
+  motore.cambiate = true
+}
+
+function cerca(fen) {
+  motore.fen = fen
+  motore.linee.clear()
+  motore.cambiate = true
+  motore.cerca = true
+  inviaUci("position fen " + fen)
+  inviaUci("go infinite")
+}
+
+function ferma() {
+  if (motore.cerca && !motore.scarta) { motore.scarta = true; inviaUci("stop") }
+}
+
+function analizza(fen, finita) {
+  if (fen === motore.fen && motore.cerca && !motore.scarta) return     // already on it
+  if (fen === motore.prossima) return
+  board.removeArrows()
+  if (finita) {                     // checkmate or stalemate: nothing to search
+    motore.prossima = null
+    ferma()
+    motore.fen = fen; motore.linee.clear(); motore.info = finita; motore.cambiate = true
+    return
+  }
+  if (motore.cerca) { motore.prossima = fen; ferma() }
+  else cerca(fen)
+}
+
+function accendiMotore() {
+  motore.acceso = !motore.acceso
+  $("b-motore").classList.toggle("scelto", motore.acceso)
+  $("motore").hidden = !motore.acceso
+  if (motore.acceso) {
+    if (!motore.worker) avviaMotore()
+    motore.fen = null
+    analizza(stato.fen, stato.esito)
+  } else {
+    motore.prossima = null
+    ferma()
+    board.removeArrows()
+  }
+}
+
+function disegnaMotore() {
+  if (!motore.acceso || !motore.cambiate || !ponte) return
+  motore.cambiate = false
+  const a = esegui("analisi", motore.fen, [...motore.linee.values()])
+  $("m-eval").textContent = a.eval
+  $("m-migliore").textContent = a.migliore
+  $("m-nome").textContent = motore.nome
+  const box = $("m-righe")
+  box.innerHTML = ""
+  a.righe.forEach(r => {
+    const d = document.createElement("div")
+    for (const [cls, testo] of [["ev", r.eval], ["dp", "d" + r.depth], ["pv", r.san]]) {
+      const c = document.createElement("span"); c.className = cls; c.textContent = testo; d.append(c)
+    }
+    box.append(d)
+  })
+  $("m-stato").textContent = motore.info
+  board.removeArrows()
+  if (a.unica) board.addArrow(ARROW_TYPE.info, a.unica[0], a.unica[1])
+}
+setInterval(disegnaMotore, 250)
 
 function disegnaMosse(token) {
   const box = $("mosse")
@@ -320,9 +446,11 @@ document.addEventListener("keydown", e => {
   if (!ponte || e.target.closest("textarea, input")) return
   const tasti = {ArrowLeft: "indietro", ArrowRight: "avanti", Home: "inizio", End: "fine",
                  f: "gira", F: "gira", j: "originale", J: "originale", n: "gemella", N: "gemella"}
+  if (e.key === "e" || e.key === "E") { e.preventDefault(); accendiMotore(); return }
   const a = tasti[e.key]
   if (a) { e.preventDefault(); azione(a) }
 })
+$("b-motore").onclick = () => ponte && accendiMotore()
 
 // ------------------------------------------------------------------ start
 async function avvia() {

@@ -12,10 +12,17 @@ import json
 import chess
 import chess.pgn
 
+import move_review
 from GameState import GameState, NAG_SYMBOL, NAG_CHOICES
 from modes.board_session import BoardSession, AnalysisPolicy
 
 PROMOZIONE = {"q": chess.QUEEN, "r": chess.ROOK, "b": chess.BISHOP, "n": chess.KNIGHT}
+
+# The blue "only move" arrow, with the thresholds of the desktop
+# (UCIEngines.ONLY_MOVE_MIN_DEPTH and UCIEngines.ARROW_MIN_WIN_GAP; UCIEngines
+# itself drives a native engine process and does not load in the browser).
+UNICA_PROFONDITA_MIN = 10
+UNICA_SCARTO_WIN = 5.0
 
 s = BoardSession(AnalysisPolicy())
 s.guard_transpositions = True          # as the desktop analysis board (play_game.py)
@@ -227,6 +234,71 @@ def _nuova():
     s.message = None
 
 
+# --------------------------------------------------------------------------- #
+# engine lines (the engine runs in the page; here they become text)
+# --------------------------------------------------------------------------- #
+def _cp_relativo(linea):
+    """Score from the side to move, mate as move_review.MATE_CP like
+    python-chess Score.score(mate_score=...)."""
+    if "mate" in linea:
+        m = linea["mate"]
+        return move_review.MATE_CP - m if m > 0 else -move_review.MATE_CP - m
+    return linea["cp"]
+
+
+def _valutazione(linea, segno):
+    """'+0.80', '-1.23', '+M5', '-M3' from White's point of view, as the desktop."""
+    if "mate" in linea:
+        m = linea["mate"] * segno
+        return f"{'+' if m >= 0 else '-'}M{abs(m)}"
+    return f"{linea['cp'] * segno / 100:+.2f}"
+
+
+def _variante(board, pv):
+    """The pv in SAN with move numbers ('12...Nf6 13.Bg5'); stops at the first
+    move that is not legal (a line from a position already left)."""
+    b = board.copy(stack=False)
+    out = []
+    for k, uci in enumerate(pv):
+        try:
+            m = chess.Move.from_uci(uci)
+        except ValueError:
+            break
+        if m not in b.legal_moves:
+            break
+        san = b.san(m)
+        if b.turn == chess.WHITE:
+            out.append(f"{b.fullmove_number}.{san}")
+        else:
+            out.append(f"{b.fullmove_number}...{san}" if k == 0 else san)
+        b.push(m)
+    return " ".join(out)
+
+
+def _analisi(fen, linee):
+    """The engine lines for the position `fen`: [{multipv, depth, cp | mate, pv}],
+    cp and mate from the side to move as UCI gives them."""
+    board = chess.Board(fen)
+    segno = 1 if board.turn == chess.WHITE else -1
+    linee = sorted((l for l in linee if l.get("pv")), key=lambda l: l["multipv"])
+    righe = [{"eval": _valutazione(l, segno), "depth": l.get("depth", 0), "san": _variante(board, l["pv"])}
+             for l in linee]
+    migliore = ""
+    unica = None
+    if linee:
+        try:
+            m = chess.Move.from_uci(linee[0]["pv"][0])
+            if m in board.legal_moves:
+                migliore = board.san(m)
+                if (len(linee) >= 2 and linee[0].get("depth", 0) >= UNICA_PROFONDITA_MIN
+                        and move_review.win_percent(_cp_relativo(linee[0]))
+                        - move_review.win_percent(_cp_relativo(linee[1])) >= UNICA_SCARTO_WIN):
+                    unica = [chess.square_name(m.from_square), chess.square_name(m.to_square)]
+        except ValueError:
+            pass
+    return {"eval": righe[0]["eval"] if righe else "", "migliore": migliore, "righe": righe, "unica": unica}
+
+
 AZIONI = {
     "stato": lambda: None,
     "inizia": _inizia,
@@ -248,10 +320,11 @@ AZIONI = {
     "nag": lambda n: s.gs.setMoveNag(int(n)),
     "carica_pgn": _carica_pgn,
     "nuova": _nuova,
+    "analisi": _analisi,
 }
 
 # actions that answer with a value instead of the whole state
-VALORE = {"inizia", "promozione"}
+VALORE = {"inizia", "promozione", "analisi"}
 
 
 def esegui(nome, argomenti_json="[]"):
