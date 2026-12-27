@@ -7,6 +7,14 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Versione web, prima pagina (`web/`)**: la scacchiera di analisi nel browser,
+  accanto al desktop, con la stessa logica (`GameState` e `BoardSession` girano
+  con Pyodide così come sono). Mosse col trascinamento o due clic, promozione
+  con la scelta del pezzo, elenco delle mosse con le varianti cliccabile,
+  commento e simbolo della mossa, promuovi/togli variante e tronca,
+  trasposizioni (J e N), PGN da incollare, da file, da copiare o scaricare; la
+  partita resta nel browser. Motore, libro, basi di apprendimento e BrainMaster
+  non ci sono ancora. Vedi `web/LEGGIMI.md`.
 - **Migliora dalle tue partite ora prende anche da Lichess.** Campi separati
   **Utente Chess.com** e **Utente Lichess** (i nick di solito non coincidono) e
   selettore **Sito**: *Chess.com*, *Lichess* o *Entrambi*. Chi gioca solo su

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prova di Pyodide</title>
+<style>
+body{margin:0;padding:24px max(4vw,16px);font:16px/1.5 system-ui,sans-serif;color:#1a1817;background:#fff}
+h1{font-size:28px;margin:0 0 4px}
+p{margin:.4em 0}
+#stato{font-weight:600;color:#7a4b1f}
+table{border-collapse:collapse;margin:14px 0;width:100%;max-width:900px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #ddd;vertical-align:top;font-size:15px}
+td.n{text-align:right;white-space:nowrap}
+.ok{color:#2d6a2d}.err{color:#990f3d}
+pre{background:#f6f1ea;padding:12px;border-radius:6px;overflow-x:auto;font-size:13px;max-width:900px}
+.scacchiera{font:22px/1.1 "Segoe UI Symbol",serif;letter-spacing:2px}
+</style>
+</head>
+<body>
+<h1>Prova di Pyodide</h1>
+<p>Carica Python nel browser, la libreria <code>chess</code> e i moduli di Hires Chess così come sono, e fa girare il controller delle modalità.</p>
+<p id="stato">Avvio…</p>
+<table>
+<thead><tr><th>Passo</th><th>ms</th><th>Esito</th></tr></thead>
+<tbody id="passi"></tbody>
+</table>
+<div id="dopo"></div>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
+<script>
+{
+  const BASE = "../../";
+  const MODULI = ["config.py", "GameState.py", "book.py",
+                  "modes/__init__.py", "modes/board_session.py", "modes/commands.py"];
+  const righe = document.getElementById("passi");
+  const stato = document.getElementById("stato");
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  function riga(passo, ms, esito) {
+    const tr = document.createElement("tr");
+    const ok = esito === "ok";
+    tr.innerHTML = `<td>${esc(passo)}</td><td class="n">${ms}</td><td class="${ok ? "ok" : "err"}">${esc(esito)}</td>`;
+    righe.appendChild(tr);
+  }
+
+  async function misura(nome, f) {
+    const t = performance.now();
+    stato.textContent = nome + "…";
+    try {
+      const v = await f();
+      riga(nome, (performance.now() - t).toFixed(0), "ok");
+      return v;
+    } catch (e) {
+      riga(nome, (performance.now() - t).toFixed(0), "errore: " + e.message);
+      throw e;
+    }
+  }
+
+  function scaricati() {
+    let trasferiti = 0, decompressi = 0;
+    for (const r of performance.getEntriesByType("resource")) {
+      trasferiti += r.transferSize || 0;
+      decompressi += r.decodedBodySize || 0;
+    }
+    return { trasferiti, decompressi };
+  }
+
+  function scacchiera(fen) {
+    const pezzi = {K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"};
+    return fen.split(" ")[0].split("/").map(t =>
+      t.replace(/\d/g, d => "·".repeat(+d)).split("").map(c => pezzi[c] || "·").join("")
+    ).join("\n");
+  }
+
+  async function prova() {
+    const inizio = performance.now();
+    const py = await misura("carica Pyodide", () => loadPyodide());
+    await misura("installa chess 1.11.2", async () => {
+      await py.loadPackage("micropip");
+      const mp = py.pyimport("micropip");
+      await mp.install(new URL("../wheels/chess-1.11.2-py3-none-any.whl", location.href).href);
+    });
+    await misura("copia i moduli di Hires Chess", async () => {
+      py.FS.mkdirTree("/app/modes");
+      for (const m of MODULI) {
+        const r = await fetch(BASE + m);
+        if (!r.ok) throw new Error(m + ": " + r.status);
+        py.FS.writeFile("/app/" + m, await r.text());
+      }
+      py.runPython("import sys; sys.path.insert(0, '/app')");
+    });
+    const codice = await (await fetch("prova.py")).text();
+    const json = await misura("esegue prova.py", () => py.runPythonAsync(codice));
+    const totale = performance.now() - inizio;
+    const esito = JSON.parse(json);
+    for (const p of esito.passi) riga("  · " + p.passo, p.ms, p.esito);
+
+    const b = scaricati();
+    stato.textContent = `Fatto in ${(totale / 1000).toFixed(1)} s. Scaricati ${(b.trasferiti / 1048576).toFixed(1)} MB ` +
+      `(${(b.decompressi / 1048576).toFixed(1)} MB decompressi; 0 se venivano dalla cache). Python ${esito.python}.`;
+    document.getElementById("dopo").innerHTML =
+      `<p><b>Posizione finale:</b></p><pre class="scacchiera">${esc(scacchiera(esito.fen || "8/8/8/8/8/8/8/8 w - - 0 1"))}</pre>` +
+      `<p><b>Un giro mossa + vista + indietro + vista:</b> ${esc(esito.ms_per_giro)} ms</p>` +
+      `<p><b>Avviso di trasposizione:</b> ${esc(esito.avviso_trasposizione)}</p>` +
+      `<p><b>PGN della partita di prova:</b></p><pre>${esc(esito.pgn)}</pre>` +
+      `<p><b>Vista (view_model):</b></p><pre>${esc(JSON.stringify(esito.vista, null, 2))}</pre>`;
+    // per chi la lancia senza finestra (Chrome --headless --enable-logging)
+    console.log("PROVA_ESITO " + stato.textContent + " | " +
+      [...righe.querySelectorAll("tr")].map(r => [...r.cells].map(c => c.textContent).join(" / ")).join(" || ") +
+      " | giro " + esito.ms_per_giro + " ms | " + esito.avviso_trasposizione);
+  }
+
+  prova().catch(e => { stato.textContent = "Fermato: " + e.message; console.log("PROVA_ESITO Fermato: " + e.message); });
+}
+</script>
+</body>
+</html>

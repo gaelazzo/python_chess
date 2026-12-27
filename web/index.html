@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hires Chess Trainer</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/chessboard.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/extensions/markers/markers.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/extensions/promotion-dialog/promotion-dialog.css">
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #22252a; --muted: #6b7078; --line: #e2e0da;
+    --accent: #2f6f4f; --accent-soft: #e4efe8; --warn: #8a5a00; --warn-soft: #fbf1dc;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px 6px; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header span { color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(280px, 600px) minmax(300px, 1fr);
+         gap: 20px; padding: 8px 20px 24px; align-items: start; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  #lato-board { position: relative; }
+  #board { width: 100%; }
+  #caricamento { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                 background: rgba(246, 245, 241, .82); font-size: 14px; color: var(--muted); text-align: center; padding: 20px; }
+  .riga { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+  button { font: inherit; font-size: 14px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 6px;
+           background: var(--panel); color: var(--ink); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primario { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.scelto { background: var(--accent-soft); border-color: var(--accent); }
+  .pannello { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+  .pannello h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+                 color: var(--muted); margin: 0 0 8px; }
+  #giocatori { font-weight: 600; }
+  #giocatori small { color: var(--muted); font-weight: 400; }
+  #mosse { max-height: 340px; overflow-y: auto; line-height: 1.9; }
+  #mosse .m { cursor: pointer; padding: 1px 3px; border-radius: 4px; white-space: nowrap; }
+  #mosse .m:hover { background: var(--accent-soft); }
+  #mosse .m.cur { background: var(--accent); color: #fff; }
+  #mosse .num { color: var(--muted); margin-left: 4px; }
+  #mosse .var { color: #4a5563; }
+  #mosse .var .m { font-size: 14px; }
+  #mosse .c { color: #3d6b8c; font-style: italic; margin: 0 4px; }
+  #mosse .vuoto { color: var(--muted); }
+  #messaggio { min-height: 22px; margin-top: 8px; font-size: 14px; }
+  #messaggio.pieno { background: var(--warn-soft); color: var(--warn); border-radius: 6px; padding: 5px 9px; }
+  textarea { width: 100%; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; resize: vertical; }
+  #nag button { min-width: 38px; }
+  #pgn-testo { min-height: 110px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  .nota { color: var(--muted); font-size: 13px; }
+  .tasti { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 11px; background: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hires Chess Trainer</h1>
+  <span>Analysis board &middot; runs in your browser</span>
+</header>
+<main>
+  <section>
+    <div id="lato-board">
+      <div id="board"></div>
+      <div id="caricamento">Loading the chess engine of the page&hellip;</div>
+    </div>
+    <div class="riga">
+      <button data-azione="inizio" title="Start (Home)">&#x23EE;</button>
+      <button data-azione="indietro" title="Back (&larr;)">&#x25C0;</button>
+      <button data-azione="avanti" title="Forward (&rarr;)">&#x25B6;</button>
+      <button data-azione="fine" title="End (End)">&#x23ED;</button>
+      <button data-azione="gira" title="Flip the board (F)">Flip</button>
+    </div>
+    <div id="messaggio"></div>
+    <div class="riga" id="seguenti"></div>
+  </section>
+
+  <section>
+    <div class="pannello">
+      <div id="giocatori"></div>
+      <h2 style="margin-top:10px">Moves</h2>
+      <div id="mosse"></div>
+      <div class="riga">
+        <button data-azione="promuovi" id="b-promuovi" title="Make this variation the main line">Promote variation</button>
+        <button data-azione="togli_variante" id="b-togli" title="Delete this move and what follows it">Delete move</button>
+        <button data-azione="tronca" title="Delete everything after this position">Truncate</button>
+        <button data-azione="originale" id="b-originale" title="Go to the first occurrence of this position (J)">Original</button>
+        <button data-azione="gemella" id="b-gemella" title="Next occurrence of this position (N)">Twin</button>
+      </div>
+    </div>
+
+    <div class="pannello">
+      <h2>Annotation of the current move</h2>
+      <div class="riga" id="nag" style="margin-top:0"></div>
+      <textarea id="commento" rows="2" placeholder="Comment on this move"></textarea>
+      <div class="nota" id="commento-nota"></div>
+    </div>
+
+    <div class="pannello">
+      <h2>PGN</h2>
+      <textarea id="pgn-testo" spellcheck="false"></textarea>
+      <div class="riga">
+        <button id="b-carica" class="primario">Load PGN from the box</button>
+        <button id="b-file">Open a file&hellip;</button>
+        <input type="file" id="file" accept=".pgn,text/plain" hidden>
+        <button id="b-copia">Copy</button>
+        <button id="b-scarica">Download</button>
+        <button id="b-nuova">New game</button>
+      </div>
+      <div class="nota">The game is kept in this browser and comes back when you reopen the page.</div>
+    </div>
+    <div class="tasti">
+      <kbd>&larr;</kbd> <kbd>&rarr;</kbd> back and forward &middot; <kbd>Home</kbd> <kbd>End</kbd> start and end &middot;
+      <kbd>F</kbd> flip &middot; <kbd>J</kbd> original &middot; <kbd>N</kbd> twin
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
+<script type="module">
+import {Chessboard, COLOR, INPUT_EVENT_TYPE, FEN, BORDER_TYPE}
+  from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/Chessboard.js"
+import {Markers, MARKER_TYPE}
+  from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/extensions/markers/Markers.js"
+import {PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE}
+  from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/extensions/promotion-dialog/PromotionDialog.js"
+
+// The desktop modules, used as they are; the page only adds ponte.py.
+const RADICE = "../"
+const MODULI = ["config.py", "GameState.py", "book.py",
+                "modes/__init__.py", "modes/board_session.py", "modes/commands.py"]
+const MEMORIA = "hireschess.partita"
+
+const $ = id => document.getElementById(id)
+const board = new Chessboard($("board"), {
+  position: FEN.start,
+  assetsUrl: "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/",
+  style: {borderType: BORDER_TYPE.frame, animationDuration: 180},
+  extensions: [{class: Markers}, {class: PromotionDialog}]
+})
+
+let ponte = null          // the Python module, once loaded
+let stato = null          // last state from Python
+
+function esegui(nome, ...argomenti) {
+  return JSON.parse(ponte.esegui(nome, JSON.stringify(argomenti)))
+}
+
+function azione(nome, ...argomenti) {
+  const r = esegui(nome, ...argomenti)
+  disegna(r.stato)
+  return r.ok
+}
+
+// ------------------------------------------------------------------ drawing
+function disegna(s) {
+  stato = s
+  board.setPosition(s.fen, true)
+  const verso = s.nero_sotto ? COLOR.black : COLOR.white
+  if (board.getOrientation() !== verso) board.setOrientation(verso)
+  board.removeMarkers(MARKER_TYPE.square)
+  board.removeMarkers(MARKER_TYPE.circleDanger)
+  if (s.ultima) s.ultima.forEach(q => board.addMarker(MARKER_TYPE.square, q))
+  if (s.scacco) board.addMarker(MARKER_TYPE.circleDanger, s.scacco)
+
+  const g = s.giocatori
+  const nomi = (g.White && g.White !== "?" ? g.White : "White") + " – " + (g.Black && g.Black !== "?" ? g.Black : "Black")
+  $("giocatori").innerHTML = ""
+  $("giocatori").append(nomi)
+  if (g.Result && g.Result !== "*") { const r = document.createElement("small"); r.textContent = "  " + g.Result; $("giocatori").append(r) }
+
+  disegnaMosse(s.token)
+
+  const msg = s.esito || s.messaggio || ""
+  $("messaggio").textContent = msg
+  $("messaggio").className = msg ? "pieno" : ""
+
+  const seg = $("seguenti")
+  seg.innerHTML = ""
+  if (s.seguenti.length > 1) {
+    const t = document.createElement("span"); t.className = "nota"; t.textContent = "Continuations:"
+    seg.append(t)
+    s.seguenti.forEach(m => {
+      const b = document.createElement("button")
+      b.textContent = m.san
+      if (m.i === 0) b.title = "main line"
+      b.onclick = () => azione("seguente", m.i)
+      seg.append(b)
+    })
+  }
+
+  $("b-promuovi").disabled = !s.in_variante
+  $("b-togli").disabled = s.radice
+  $("b-originale").disabled = $("b-gemella").disabled = s.gemelle === 0
+
+  const ta = $("commento")
+  if (document.activeElement !== ta) ta.value = s.commento
+  ta.disabled = s.radice
+  $("commento-nota").textContent = s.radice ? "Play or select a move to annotate it." : ""
+  document.querySelectorAll("#nag button").forEach(b => {
+    b.disabled = s.radice
+    b.classList.toggle("scelto", Number(b.dataset.nag) === s.nag)
+  })
+
+  if (document.activeElement !== $("pgn-testo")) $("pgn-testo").value = s.pgn
+  try { localStorage.setItem(MEMORIA, s.pgn) } catch (e) { /* private mode: nothing kept */ }
+}
+
+function disegnaMosse(token) {
+  const box = $("mosse")
+  box.innerHTML = ""
+  if (!token.length) {
+    const v = document.createElement("span"); v.className = "vuoto"; v.textContent = "No moves yet: move a piece on the board."
+    box.append(v); return
+  }
+  const pila = [box]
+  let corrente = null
+  for (const t of token) {
+    const qui = pila[pila.length - 1]
+    if (t.t === "(") {
+      const v = document.createElement("span"); v.className = "var"; v.append(" (")
+      qui.append(v); pila.push(v)
+    } else if (t.t === ")") {
+      if (qui.lastChild && qui.lastChild.nodeType === 3 && qui.lastChild.data === " ") qui.lastChild.remove()
+      qui.append(") "); pila.pop()
+    } else if (t.t === "c") {
+      const c = document.createElement("span"); c.className = "c"; c.textContent = t.text
+      qui.append(c)
+    } else {
+      if (t.num) { const n = document.createElement("span"); n.className = "num"; n.textContent = t.num; qui.append(n) }
+      const m = document.createElement("span")
+      m.className = "m" + (t.cur ? " cur" : "")
+      m.textContent = t.san + t.nag
+      m.onclick = () => azione("vai", t.id)
+      qui.append(m, " ")
+      if (t.cur) corrente = m
+    }
+  }
+  if (corrente) corrente.scrollIntoView({block: "nearest"})
+}
+
+// ------------------------------------------------------------------ moves on the board
+function suMossa(event) {
+  if (!ponte) return false
+  switch (event.type) {
+    case INPUT_EVENT_TYPE.moveInputStarted: {
+      const bersagli = esegui("inizia", event.squareFrom)
+      board.removeMarkers(MARKER_TYPE.dot)
+      bersagli.forEach(q => board.addMarker(MARKER_TYPE.dot, q))
+      return bersagli.length > 0
+    }
+    case INPUT_EVENT_TYPE.validateMoveInput: {
+      board.removeMarkers(MARKER_TYPE.dot)
+      if (esegui("promozione", event.squareFrom, event.squareTo)) {
+        const colore = stato.tratto === "w" ? COLOR.white : COLOR.black
+        board.showPromotionDialog(event.squareTo, colore, r => {
+          if (r.type === PROMOTION_DIALOG_RESULT_TYPE.pieceSelected) azione("gioca", event.squareFrom, event.squareTo, r.piece.charAt(1))
+          else disegna(stato)
+        })
+        return false
+      }
+      const ok = esegui("gioca", event.squareFrom, event.squareTo)
+      dopo = ok.stato
+      return ok.ok
+    }
+    case INPUT_EVENT_TYPE.moveInputCanceled:
+      board.removeMarkers(MARKER_TYPE.dot)
+      return
+    case INPUT_EVENT_TYPE.moveInputFinished:
+      if (dopo) { const s = dopo; dopo = null; disegna(s) }
+      return
+  }
+}
+let dopo = null   // state after a move made on the board, drawn when the input finishes
+
+// ------------------------------------------------------------------ controls
+document.querySelectorAll("button[data-azione]").forEach(b => b.onclick = () => ponte && azione(b.dataset.azione))
+
+$("commento").addEventListener("input", e => { if (ponte) { esegui("commento", e.target.value); salvaSoloPgn() } })
+$("commento").addEventListener("blur", () => ponte && azione("stato"))
+function salvaSoloPgn() {
+  const s = esegui("stato").stato
+  stato = s
+  if (document.activeElement !== $("pgn-testo")) $("pgn-testo").value = s.pgn
+  try { localStorage.setItem(MEMORIA, s.pgn) } catch (e) {}
+}
+
+$("b-carica").onclick = () => ponte && azione("carica_pgn", $("pgn-testo").value)
+$("b-file").onclick = () => $("file").click()
+$("file").onchange = async e => {
+  const f = e.target.files[0]
+  if (!f || !ponte) return
+  const testo = await f.text()
+  $("pgn-testo").value = testo
+  azione("carica_pgn", testo)
+  e.target.value = ""
+}
+$("b-copia").onclick = async () => {
+  try { await navigator.clipboard.writeText(stato.pgn); $("b-copia").textContent = "Copied" }
+  catch (e) { $("pgn-testo").select(); document.execCommand("copy"); $("b-copia").textContent = "Copied" }
+  setTimeout(() => $("b-copia").textContent = "Copy", 1200)
+}
+$("b-scarica").onclick = () => {
+  const a = document.createElement("a")
+  a.href = URL.createObjectURL(new Blob([stato.pgn + "\n"], {type: "application/x-chess-pgn"}))
+  a.download = "game.pgn"
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+$("b-nuova").onclick = () => {
+  if (!ponte) return
+  if (stato && stato.token.length && !confirm("Start a new game? The current one is replaced.")) return
+  azione("nuova")
+}
+
+document.addEventListener("keydown", e => {
+  if (!ponte || e.target.closest("textarea, input")) return
+  const tasti = {ArrowLeft: "indietro", ArrowRight: "avanti", Home: "inizio", End: "fine",
+                 f: "gira", F: "gira", j: "originale", J: "originale", n: "gemella", N: "gemella"}
+  const a = tasti[e.key]
+  if (a) { e.preventDefault(); azione(a) }
+})
+
+// ------------------------------------------------------------------ start
+async function avvia() {
+  const py = await loadPyodide()
+  await py.loadPackage("micropip")
+  await py.pyimport("micropip").install(new URL("wheels/chess-1.11.2-py3-none-any.whl", location.href).href)
+  py.FS.mkdirTree("/app/modes")
+  for (const nome of [...MODULI.map(m => RADICE + m), "ponte.py"]) {
+    const r = await fetch(nome)
+    if (!r.ok) throw new Error(nome + ": " + r.status)
+    py.FS.writeFile("/app/" + nome.replace(RADICE, ""), await r.text())
+  }
+  py.runPython("import sys; sys.path.insert(0, '/app')")
+  ponte = py.pyimport("ponte")
+
+  const nag = $("nag")
+  JSON.parse(ponte.scelte_nag()).filter(x => x.nag <= 7).forEach(x => {
+    const b = document.createElement("button")
+    b.dataset.nag = x.nag
+    b.textContent = x.label.split(" ")[0]
+    b.title = x.label.replace(/^\S+\s+/, "")
+    b.onclick = () => azione("nag", Number(b.dataset.nag) === stato.nag ? 0 : x.nag)
+    nag.append(b)
+  })
+
+  let salvata = null
+  try { salvata = localStorage.getItem(MEMORIA) } catch (e) {}
+  if (salvata) {
+    azione("carica_pgn", salvata)
+    azione("fine")
+  } else {
+    azione("stato")
+  }
+  board.enableMoveInput(suMossa)
+  $("caricamento").remove()
+  console.log("PAGINA_PRONTA")
+}
+
+avvia().catch(e => {
+  $("caricamento").textContent = "The page could not start: " + e.message
+  console.log("PAGINA_ERRORE " + e.message)
+})
+</script>
+</body>
+</html>
