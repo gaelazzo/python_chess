@@ -974,7 +974,8 @@ The code is organised into single-responsibility modules (a refactoring of `ches
 | `modes/board_session.py` | Shared **headless controller** (`BoardSession` + a per-mode `ModePolicy`): every mode's board interaction goes through it (`click` / `pick` / `do` / `next_move`) and is queried via `view_model()`. No pygame — so the game logic is driven and asserted in tests without a display |
 | `modes/commands.py`, `modes/pygame_input.py` | **Input port**: a `Command` stream consumed by `BoardSession.apply()`, fed by a `ScriptedInput` (tests) or `PygameInput` (mouse/keyboard) — same path for both |
 | `panels/` | Side-panel **view layer** (book / engine / pgn): each renders from a plain data slice (a list of strings), decoupled from `GameState` |
-| `GameState.py` | Game state, PGN tree, moves, annotations. Also hosts the `Voce` class (persistent TTS worker thread; voice/rate set directly on the SAPI5 COM object) |
+| `GameState.py` | Game state, PGN tree, moves, annotations. No speech: notifies `GameState.comment_listener` when a commented move is replayed |
+| `voce.py` | Desktop only: the `Voce` class (persistent TTS worker thread; voice/rate set directly on the SAPI5 COM object), connected to `GameState` on import |
 | `BoardScreen.py` | Board and panel rendering |
 | `UCIEngines.py`, `book.py` | UCI engine (single-thread polling: `start_analysis` + `poll()` per frame, no dedicated analysis worker) and opening book |
 

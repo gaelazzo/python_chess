@@ -122,11 +122,11 @@ def stop_speech_on_input(event) -> None:
     stop the in-progress TTS reading of the comments. To be called at the start
     of the for-event loop in every mode.
 
-    Lazy import of `voce` to avoid cycles with GameState.
+    Lazy import of `voce`: importing it starts the TTS worker.
     """
     if event.type in (p.KEYDOWN, p.MOUSEBUTTONDOWN):
         try:
-            from GameState import voce
+            from voce import voce
             voce.stop()
         except Exception:
             pass

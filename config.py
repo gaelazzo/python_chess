@@ -68,7 +68,7 @@ DEFAULT_CONFIG = {
     "user_prefs": {},             # last menu selections (populated by state.save_user_prefs)
     # TTS: case-insensitive substring searched in voice.name or voice.id; empty =
     # automatic selection for English. The available voices are printed
-    # to the console at startup (see GameState.Voce._select_voice).
+    # to the console at startup (see voce.Voce._select_voice).
     "tts_voice": "",
     # TTS speed in words-per-minute (Windows default ~200). 150-180 is the
     # comfortable band for technical texts; below 100 = very slow, above 250 = snappy.

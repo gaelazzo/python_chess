@@ -25,6 +25,12 @@ versionamento [semantico](https://semver.org/lang/it/).
   rispecchia se stesso. Richiede `numpy` + `Pillow`.
 
 ### Modifiche
+- **La sintesi vocale dei commenti sta in `voce.py`**, che solo il desktop
+  importa. Per chi usa il programma non cambia niente: legge gli stessi commenti
+  negli stessi momenti, con la stessa voce e la stessa velocità. `GameState`
+  non usa più `pyttsx3` né thread: quando si rigioca una mossa commentata avvisa
+  `GameState.comment_listener`, a cui `voce.py` collega la lettura. Così la
+  logica della partita si può usare anche fuori dal desktop (test, versione web).
 - **Tools → Update learning base ora è incrementale**, come già facevano gli
   altri modi: la base ricorda, per ogni nome giocatore, la data dell'ultima
   partita analizzata e legge solo quelle successive. Prima rianalizzava da capo

@@ -3,7 +3,7 @@ Main driver file
 
 """
 # --- Splash screen ----------------------------------------------------------
-# We open the pygame window BEFORE the heavy imports (GameState ->
+# We open the pygame window BEFORE the heavy imports (voce ->
 # pyttsx3 init, LearningBase -> csv reading, then book.open_book and
 # UCIEngines.engine_open in runMain): this way the user sees the logo right away
 # during the ~3-4 seconds of startup, instead of a frozen console.
@@ -84,7 +84,8 @@ from email import headerregistry
 import os.path
 import random
 from typing import Optional
-from GameState import Move,GameState,voce
+from GameState import Move,GameState
+from voce import voce   # starts the TTS worker and connects it to GameState
 import pygame as p
 import json
 import BrainMaster

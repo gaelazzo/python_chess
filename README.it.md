@@ -987,7 +987,8 @@ Il codice è organizzato in moduli a responsabilità singola (refactoring di `ch
 | `modes/board_session.py` | **Controller headless** condiviso (`BoardSession` + una `ModePolicy` per-modalità): l'interazione sulla scacchiera di ogni modalità ci passa attraverso (`click` / `pick` / `do` / `next_move`) e si interroga via `view_model()`. Niente pygame — la logica di gioco si pilota e si verifica nei test senza display |
 | `modes/commands.py`, `modes/pygame_input.py` | **Porta di input**: uno stream di `Command` consumato da `BoardSession.apply()`, alimentato da `ScriptedInput` (test) o `PygameInput` (mouse/tastiera) — stessa via per entrambi |
 | `panels/` | **View layer** dei pannelli laterali (book / engine / pgn): ciascuno disegna da una slice di dati (lista di stringhe), disaccoppiato da `GameState` |
-| `GameState.py` | Stato della partita, albero PGN, mosse, annotazioni. Contiene anche la classe `Voce` (TTS worker persistente, voce/rate SAPI5 settati direttamente sul COM object) |
+| `GameState.py` | Stato della partita, albero PGN, mosse, annotazioni. Senza voce: avvisa `GameState.comment_listener` quando si rigioca una mossa commentata |
+| `voce.py` | Solo desktop: la classe `Voce` (TTS worker persistente, voce/rate SAPI5 settati direttamente sul COM object), collegata a `GameState` all'import |
 | `BoardScreen.py` | Disegno della scacchiera e dei pannelli |
 | `UCIEngines.py`, `book.py` | Motore UCI (single-thread polling: `start_analysis` + `poll()` per frame, niente worker dedicato per l'analisi) e libro di aperture |
 
