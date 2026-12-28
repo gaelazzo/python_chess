@@ -53,7 +53,30 @@
 
     <!-- ============================================================ analysis -->
     <div class="schermo" data-modo="analisi">
-      <div class="pannello">
+      <div class="pannello" id="editor" hidden>
+        <h2>Set up a position</h2>
+        <p class="nota">Choose a piece (or the eraser) and click the squares; right click erases.
+          <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels.</p>
+        <div class="tavolozza" id="ed-pezzi"></div>
+        <div class="riga">
+          <button id="ed-tratto" title="Side to move">White to move</button>
+          <span class="spunta">Castling:
+            <label><input type="checkbox" data-arrocco="K"> O-O</label>
+            <label><input type="checkbox" data-arrocco="Q"> O-O-O</label> white,
+            <label><input type="checkbox" data-arrocco="k"> O-O</label>
+            <label><input type="checkbox" data-arrocco="q"> O-O-O</label> black</span>
+        </div>
+        <div class="riga">
+          <button id="ed-vuota">Clear</button>
+          <button id="ed-iniziale">Initial</button>
+          <button id="ed-incolla" title="A FEN from the clipboard">Paste FEN</button>
+          <button id="ed-applica" class="primario">Apply</button>
+          <button id="ed-annulla">Cancel</button>
+        </div>
+        <div class="riga"><input id="ed-fen" spellcheck="false" title="The FEN of the position: edit it and press Enter"></div>
+        <div id="ed-errore" class="esito-ko"></div>
+      </div>
+      <div class="pannello" id="a-albero">
         <div id="giocatori"></div>
         <h2 style="margin-top:10px">Moves</h2>
         <div id="mosse"></div>
@@ -125,8 +148,9 @@
           </div>
         </div>
         <div class="riga">
+          <button id="b-editor" title="Build a position on the board (U)">Set up position&hellip;</button>
           <input id="a-fen" placeholder="FEN of a position" spellcheck="false">
-          <button id="b-posiziona" title="Start from this position (U)">Set up position</button>
+          <button id="b-posiziona" title="Start from this FEN">Use FEN</button>
           <button id="b-trova" title="Go to this position, if it is in the game">Find in game</button>
         </div>
         <div class="nota">The game is kept in this browser and comes back when you reopen the page.</div>

@@ -155,7 +155,7 @@ function disegnaSeguenti(s) {
 let dopo = null   // state after a move made on the board, drawn when the input finishes
 
 function suMossa(event) {
-  if (!pronta || !stato || occupato || !SU_BOARD[modo]) return false
+  if (!pronta || !stato || occupato || editando || !SU_BOARD[modo]) return false
   const nomi = SU_BOARD[modo]
   switch (event.type) {
     case INPUT_EVENT_TYPE.moveInputStarted: {
@@ -262,6 +262,7 @@ setInterval(disegnaMotore, 250)
 // ------------------------------------------------------------------ modes
 function scegliModo(nuovo) {
   if (!pronta) return
+  if (editando) chiudiEditor()
   modo = nuovo
   document.querySelectorAll("#modi button").forEach(b => b.classList.toggle("scelto", b.dataset.modo === modo))
   document.querySelectorAll(".schermo").forEach(s => s.classList.toggle("attivo", s.dataset.modo === modo))
@@ -384,6 +385,94 @@ $("b-nuova").onclick = () => {
   if (stato && stato.token.length && !confirm("Start a new game? The current one is replaced.")) return
   azione("nuova")
 }
+// ---- the graphic editor of a position (U)
+let editando = false
+let armato = "wp"
+const GLIFI = {wk: "♔", wq: "♕", wr: "♖", wb: "♗", wn: "♘", wp: "♙", bk: "♚", bq: "♛", br: "♜", bb: "♝", bn: "♞", bp: "♟"}
+
+function disegnaEditor(e) {
+  board.setPosition(e.fen, false)
+  board.removeMarkers()
+  board.removeArrows()
+  $("ed-tratto").textContent = e.tratto === "w" ? "White to move" : "Black to move"
+  document.querySelectorAll("[data-arrocco]").forEach(c => c.checked = e.arrocchi.includes(c.dataset.arrocco))
+  if (document.activeElement !== $("ed-fen")) $("ed-fen").value = e.fen
+  $("ed-errore").textContent = e.errore || ""
+}
+function ed(nome, ...argomenti) { disegnaEditor(chiamaSubito("analisi", nome, ...argomenti)) }
+
+function apriEditor() {
+  if (!pronta || modo !== "analisi" || editando) return
+  editando = true
+  if (pannello.acceso) accendiMotore()
+  $("editor").hidden = false
+  $("a-albero").hidden = true
+  $("navigazione").hidden = $("seguenti").hidden = true
+  avviso("")
+  ed("editor_apri")
+  $("editor").scrollIntoView({block: "nearest"})
+}
+function chiudiEditor() {
+  editando = false
+  $("editor").hidden = true
+  $("a-albero").hidden = false
+  $("navigazione").hidden = $("seguenti").hidden = false
+  disegna(chiamaSubito("analisi", "stato").stato)
+}
+function applicaEditor() {
+  const r = chiamaSubito("analisi", "editor_applica")
+  if (!r.ok) {
+    if (r.editor) disegnaEditor(r.editor); else $("ed-errore").textContent = r.messaggio
+    return
+  }
+  chiudiEditor()
+  disegna(r.stato)
+}
+
+;(() => {
+  const box = $("ed-pezzi")
+  const aggiungi = (chiave, testo, titolo) => box.append(el("button", {"data-pezzo": chiave, title: titolo,
+    class: chiave === armato ? "armato" : null,
+    onclick: () => { armato = chiave; box.querySelectorAll("button").forEach(b => b.classList.toggle("armato", b.dataset.pezzo === chiave)) }},
+    el("span", {style: "font-size:30px;line-height:1"}, testo)))
+  for (const c of "wb") {
+    for (const p of "kqrbnp") aggiungi(c + p, GLIFI[c + p], (c === "w" ? "White " : "Black ") + {k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn"}[p])
+    box.append(el("span", {class: "stacco"}))
+  }
+  aggiungi("gomma", "⌫", "Eraser")
+})()
+
+// clicks on the board while editing: the board's own move input never sees them
+function casellaDi(e) {
+  const q = e.target.closest && e.target.closest("[data-square]")
+  return q ? q.dataset.square : null
+}
+$("board").addEventListener("pointerdown", e => {
+  if (!editando) return
+  e.stopPropagation()
+  e.preventDefault()
+  const q = casellaDi(e)
+  if (!q) return
+  ed("editor_metti", q, e.button === 2 || armato === "gomma" ? null : armato)
+}, true)
+$("board").addEventListener("contextmenu", e => { if (editando) e.preventDefault() })
+
+$("b-editor").onclick = apriEditor
+$("ed-tratto").onclick = () => ed("editor_tratto")
+$("ed-vuota").onclick = () => ed("editor_vuota")
+$("ed-iniziale").onclick = () => ed("editor_iniziale")
+$("ed-incolla").onclick = async () => {
+  let testo = ""
+  try { testo = await navigator.clipboard.readText() } catch (e) { testo = prompt("Paste the FEN") || "" }
+  if (!testo.trim()) { $("ed-errore").textContent = "empty clipboard"; return }
+  ed("editor_fen", testo)
+}
+$("ed-fen").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); ed("editor_fen", e.target.value) } })
+document.querySelectorAll("[data-arrocco]").forEach(c => c.onchange = () =>
+  ed("editor_arrocchi", [...document.querySelectorAll("[data-arrocco]")].filter(x => x.checked).map(x => x.dataset.arrocco).join("")))
+$("ed-applica").onclick = applicaEditor
+$("ed-annulla").onclick = chiudiEditor
+
 $("b-posiziona").onclick = () => {
   const r = chiamaSubito("analisi", "posiziona", $("a-fen").value.trim())
   if (r.ok) disegna(r.stato); else avviso(r.messaggio)
@@ -889,6 +978,12 @@ document.addEventListener("keydown", e => {
   if (!pronta || e.target.closest("textarea, input, select") || $("finestra").open || !$("lavoro").hidden) return
   if (e.ctrlKey || e.altKey || e.metaKey) return
   const k = e.key.toLowerCase()
+  if (editando) {
+    if (k === "enter") { e.preventDefault(); applicaEditor() }
+    if (k === "escape") { e.preventDefault(); chiudiEditor() }
+    return
+  }
+  if (modo === "analisi" && k === "u") { e.preventDefault(); apriEditor(); return }
   if (SU_BOARD[modo] && k === "e") { e.preventDefault(); accendiMotore(); return }
   if (SU_BOARD[modo] && k === "f") { e.preventDefault(); tasto("gira"); return }
   if (modo === "analisi") {
@@ -914,7 +1009,7 @@ document.addEventListener("keydown", e => {
     if (k === "arrowleft") $("g-indietro").onclick()
   }
 })
-$("b-motore").onclick = () => pronta && accendiMotore()
+$("b-motore").onclick = () => pronta && !editando && accendiMotore()
 
 // ================================================================== start
 avvia(t => $("caricamento").textContent = t).then(() => {

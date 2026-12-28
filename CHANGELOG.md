@@ -12,7 +12,9 @@ versionamento [semantico](https://semver.org/lang/it/).
   così come sono). Nove schermate: **Analysis** (varianti, commenti e simboli,
   trasposizioni, motore, libro, le tue partite, database e piani dei maestri di
   Lichess con le frecce, idee per struttura, lacune del repertorio, coach, salva
-  come tattica, partite dei file PGN, posizione da FEN), **Play** contro il
+  come tattica, partite dei file PGN, posizione da FEN o con l'editor grafico
+  come `position_setup.py`: tavolozza, tratto, arrocchi, controlli del
+  desktop), **Play** contro il
   motore (ELO, ELO MAX, libro di aperture), **Solve positions**, **Study
   openings**, **Endgames** (giudicati dal servizio delle tablebase di Lichess,
   fino a 7 pezzi, o dal motore), **Improve**, **Study advisor**, **Files &
@@ -20,12 +22,13 @@ versionamento [semantico](https://semver.org/lang/it/).
   carica e scarica i file) e **Setup**. Il motore è Stockfish 19 lite nel
   browser (GPL-3.0, `web/engine/`). Le cartelle `data`, `pgn`, `openings`,
   `endgames`, `books` restano nella memoria del browser; le basi del desktop si
-  portano caricandone i file. Non ci sono ancora l'editor grafico della
-  posizione, BrainMaster, Watch e la voce. Vedi `web/LEGGIMI.md`.
-- **Test della versione web**: `tests/web/` (79 test, con la suite: un motore
+  portano caricandone i file. Non ci sono BrainMaster (per ora), Watch e la
+  voce. Vedi `web/LEGGIMI.md`.
+- **Test della versione web**: `tests/web/` (80 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
-  confrontata con quella del desktop) e `web/test/prove.mjs` (12 test nella
-  pagina vera, in Chrome senza finestra).
+  confrontata con quella del desktop) e `web/test/prove.mjs` (13 test nella
+  pagina vera, in Chrome senza finestra, più 6 sulla rete vera di Lichess e
+  Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`).
 - **Migliora dalle tue partite ora prende anche da Lichess.** Campi separati
   **Utente Chess.com** e **Utente Lichess** (i nick di solito non coincidono) e
   selettore **Sito**: *Chess.com*, *Lichess* o *Entrambi*. Chi gioca solo su

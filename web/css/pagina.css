@@ -98,5 +98,11 @@ tr.cliccabile:hover { background: var(--accent-soft); }
 dialog { border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; max-width: min(720px, 92vw); }
 dialog h3 { margin: 0 0 10px; font-size: 16px; }
 dialog::backdrop { background: rgba(34, 37, 42, .35); }
+.tavolozza { display: flex; flex-wrap: wrap; gap: 4px; }
+.tavolozza button { width: 44px; height: 44px; padding: 2px; }
+.tavolozza button svg { width: 100%; height: 100%; }
+.tavolozza button.armato { background: #f3dc6b; border-color: #b39400; }
+.tavolozza .stacco { width: 10px; }
+#ed-fen { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 .esito-ok { color: var(--ok); }
 .esito-ko { color: var(--ko); }

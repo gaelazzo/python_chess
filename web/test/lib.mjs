@@ -47,6 +47,10 @@ export async function apriChrome(cartella, porta = 9333) {
   await p.cdp("Page.enable")
   await p.cdp("DOM.enable")
   await p.cdp("Emulation.setDeviceMetricsOverride", {width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false})
+  // Lichess and Chess.com refuse the headless browser's signature
+  // ("HeadlessChrome"): present it as the Chrome a user has
+  const {userAgent} = await p.cdp("Browser.getVersion")
+  await p.cdp("Emulation.setUserAgentOverride", {userAgent: userAgent.replace("HeadlessChrome", "Chrome")})
 
   p.apri = async (url, attesa = 90000) => {
     p.log.length = 0

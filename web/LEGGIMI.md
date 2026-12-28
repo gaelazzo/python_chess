@@ -12,7 +12,9 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
   (E); libro delle aperture (B), le tue partite (Y), database Lichess (D), piani dei maestri con le frecce (G, poi
   1-9), idee per la struttura di pedoni (I), lacune del repertorio (X), il coach (C), salva come tattica (K); PGN da
   incollare, da file, da copiare o scaricare; partite di un file delle cartelle (O) e salvataggio in un file (S);
-  posizione da FEN.
+  posizione da FEN o con l'editor grafico (U), come `position_setup.py`: tavolozza dei pezzi (clic destro o gomma
+  per togliere), tratto, arrocchi, scacchiera vuota o iniziale, FEN da incollare; Invio applica, Esc annulla, e una
+  posizione impossibile resta nell'editor col messaggio del desktop.
 - **Play**: partita contro il motore, colore, ELO o ELO MAX, libro di aperture che il motore segue; riprendi la
   mossa; la partita passa alla scacchiera di analisi.
 - **Solve positions**: il ripasso di una base, con le regole di `modes/replay.py` (posizioni in gioco, risposte
@@ -78,6 +80,10 @@ in 3 secondi. Con `?modo=gioco` (o `posizioni`, `aperture`, `finali`...) si apre
   file e prova ogni schermata coi clic e i tasti, fino alla ricarica della pagina (impostazioni, basi e file
   restano). Con un argomento lancia solo i test che lo contengono nel nome (`node web/test/prove.mjs finali`). Le
   fotografie dei test falliti vanno in `test/esiti/`.
+- **Rete vera** (`node web/test/prove.mjs rete`): girano solo se `HIRES_LICHESS_TOKEN` ha un token Lichess. Provano
+  il token in Setup, il database di Lichess, i piani dei maestri con le frecce, le lacune del repertorio e, con
+  `HIRES_LICHESS_USER` e `HIRES_CHESSCOM_USER`, lo scaricamento delle partite. Il token sta solo nel profilo del
+  browser dei test, che si cancella alla fine. Chrome si presenta come Chrome e non come «HeadlessChrome»: a quel
+  nome Lichess risponde che l'utente non c'è e Chess.com rifiuta la richiesta.
 
-Non c'è ancora: l'editor grafico della posizione (c'è la posizione da FEN), BrainMaster, la schermata Watch, la voce,
-l'accesso con email e password.
+Non c'è: BrainMaster (per ora), la schermata Watch, la voce, l'accesso con email e password.

@@ -457,6 +457,91 @@ def posiziona(fen):
     return {"ok": True, "stato": stato()}
 
 
+# The graphic editor (U), as position_setup.run: it starts from the current
+# position with castling, en passant and clocks cleared; a palette piece or the
+# eraser on a square; side to move, Clear, Initial, Paste FEN; Apply checks the
+# position with position_setup._validate. The castling rights, which the
+# desktop editor leaves to the FEN, can be set here (only the legal ones stay).
+editor = {"board": None, "errore": ""}
+
+PEZZI = {"p": chess.PAWN, "n": chess.KNIGHT, "b": chess.BISHOP, "r": chess.ROOK, "q": chess.QUEEN, "k": chess.KING}
+
+
+def _editor_stato():
+    b = editor["board"]
+    return {"fen": b.fen(), "tratto": "w" if b.turn else "b", "errore": editor["errore"],
+            "arrocchi": b.castling_xfen() if b.castling_rights else ""}
+
+
+def editor_apri():
+    try:
+        b = t.gs.node.board().copy() if t.gs.node is not None else chess.Board()
+    except Exception:
+        b = chess.Board()
+    b.castling_rights = 0
+    b.ep_square = None
+    b.halfmove_clock = 0
+    b.fullmove_number = 1
+    editor.update(board=b, errore="")
+    return _editor_stato()
+
+
+def editor_metti(casella, pezzo=None):
+    """pezzo: 'wq', 'bk'... or None for the eraser."""
+    b = editor["board"]
+    sq = chess.parse_square(casella)
+    if pezzo:
+        b.set_piece_at(sq, chess.Piece(PEZZI[pezzo[1]], pezzo[0] == "w"))
+    else:
+        b.remove_piece_at(sq)
+    b.castling_rights = b.clean_castling_rights()
+    editor["errore"] = ""
+    return _editor_stato()
+
+
+def editor_tratto():
+    editor["board"].turn = not editor["board"].turn
+    return _editor_stato()
+
+
+def editor_vuota():
+    editor["board"].clear()
+    return _editor_stato()
+
+
+def editor_iniziale():
+    b = chess.Board()
+    b.castling_rights = 0
+    editor.update(board=b, errore="")
+    return _editor_stato()
+
+
+def editor_fen(testo):
+    try:
+        editor["board"] = chess.Board((testo or "").strip())
+        editor["errore"] = ""
+    except ValueError as e:
+        editor["errore"] = f"invalid FEN: {e}"
+    return _editor_stato()
+
+
+def editor_arrocchi(arrocchi):
+    """arrocchi: 'KQkq' or a part of it; the ones the position does not allow drop."""
+    b = editor["board"]
+    b.set_castling_fen("".join(c for c in "KQkq" if c in (arrocchi or "")) or "-")
+    b.castling_rights = b.clean_castling_rights()
+    return _editor_stato()
+
+
+def editor_applica():
+    b = editor["board"]
+    ok, errore = position_setup._validate(b)
+    if not ok:
+        editor["errore"] = errore
+        return {"ok": False, "editor": _editor_stato()}
+    return posiziona(b.fen())
+
+
 def tattica(nome_base):
     """K: the position before the last move + that move, into a learning base
     (as add_to_base.addPositionToBaseMenu)."""
@@ -635,6 +720,14 @@ AZIONI = {
     "aggiorna_idee_da_maestri": aggiorna_idee_da_maestri,
     "lacune": lacune,
     "posiziona": posiziona,
+    "editor_apri": editor_apri,
+    "editor_metti": editor_metti,
+    "editor_tratto": editor_tratto,
+    "editor_vuota": editor_vuota,
+    "editor_iniziale": editor_iniziale,
+    "editor_fen": editor_fen,
+    "editor_arrocchi": editor_arrocchi,
+    "editor_applica": editor_applica,
     "tattica": tattica,
     "tattica_anteprima": tattica_anteprima,
     "coach": coach,

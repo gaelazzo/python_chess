@@ -122,6 +122,28 @@ prova("analisi: save into a file, set up a position", async p => {
   verifica((await messaggio(p)).length > 0, "a position without kings was accepted")
 })
 
+prova("analisi: graphic editor", async p => {
+  await p.tasto("u", "KeyU")
+  verifica(!(await p.valuta(`document.querySelector("#editor").hidden`)), "the editor did not open")
+  await p.clicSu("#ed-vuota")
+  verifica(await p.pezzo("e1") === null, "the board was not cleared")
+  await p.clicSu('#ed-pezzi [data-pezzo="wk"]'); await p.casella("g1")
+  await p.clicSu('#ed-pezzi [data-pezzo="bk"]'); await p.casella("g8")
+  await p.clicSu('#ed-pezzi [data-pezzo="wp"]'); await p.casella("a8")
+  await p.clicSu("#ed-applica")
+  verifica((await p.testo("#ed-errore")).includes("1st or 8th rank"), "a pawn on the 8th rank was accepted")
+  await p.clicSu('#ed-pezzi [data-pezzo="gomma"]'); await p.casella("a8")
+  await p.clicSu('#ed-pezzi [data-pezzo="wr"]'); await p.casella("a1")
+  await p.clicSu("#ed-tratto")
+  verifica((await p.testo("#ed-tratto")) === "Black to move", "side to move not changed")
+  await p.tasto("Enter")
+  verifica(await p.valuta(`document.querySelector("#editor").hidden`), "the editor stays open")
+  verifica((await p.valuta(`document.querySelector("#pgn-testo").value`)).includes('[FEN "6k1/8/8/8/8/8/8/R5K1 b - - 0 1"]'),
+           "position not applied")
+  await p.mossa("g8", "f7")
+  verifica((await p.testo("#mosse")) === "1...Kf7", "no move after the editor: " + await p.testo("#mosse"))
+})
+
 prova("posizioni: wrong, then right", async p => {
   await modo(p, "posizioni")
   await p.scegli("#p-base", "tattiche")
@@ -206,6 +228,82 @@ prova("impostazioni and storage survive a reload", async p => {
   await modo(p, "analisi")
 })
 
+// ------------------------------------------------------------------ with the network
+// Only with HIRES_LICHESS_TOKEN (the masters explorer wants a token): the token
+// goes into Setup of the test profile, which is deleted at the end of the run.
+const TOKEN = process.env.HIRES_LICHESS_TOKEN || ""
+const UTENTE_LICHESS = process.env.HIRES_LICHESS_USER || ""
+const UTENTE_CHESSCOM = process.env.HIRES_CHESSCOM_USER || ""
+
+if (TOKEN) {
+  prova("rete: Lichess token and your games in Setup", async p => {
+    await modo(p, "impostazioni")
+    await p.scrivi('#imp-campi [data-k="lichess_token"]', TOKEN)
+    await p.scegli('#imp-campi [data-k="reference_db"]', "/app/pgn/miepartite.pgn")
+    await p.clicSu("#imp-salva")
+    await modo(p, "analisi")
+  })
+
+  prova("rete: Lichess database (D)", async p => {
+    await p.clicSu("#b-nuova")
+    await p.mossa("e2", "e4")
+    await p.tasto("d", "KeyD")
+    await p.aspetta(`!document.querySelector("#a-info").hidden && document.querySelector("#a-info-titolo").innerText === "Lichess database"`, 30000)
+    verifica(/c5|e5/.test(await p.testo("#a-info-corpo")), "no moves from the Lichess database: " + await p.testo("#a-info-corpo"))
+  })
+
+  prova("rete: masters plans (G) and their arrows", async p => {
+    await p.mossa("c7", "c5")
+    await p.mossa("g1", "f3")
+    await p.tasto("g", "KeyG")
+    await p.aspetta(`document.querySelector("#a-info-titolo").innerText === "Masters plans" && document.querySelector("#lavoro").hidden`, 180000)
+    const testo = await p.testo("#a-info-corpo")
+    verifica(!/failed|token/i.test(testo), "plans: " + testo.slice(0, 200))
+    const piani = await p.valuta(`[...document.querySelectorAll("#a-info-corpo button")].filter(b => /^Plan \\d/.test(b.innerText)).length`)
+    verifica(piani > 0, "no plans: " + testo.slice(0, 200))
+    await p.tasto("1", "Digit1")
+    verifica(await p.valuta(`document.querySelectorAll("#board .arrow, #board [class*=arrow]").length`) > 0, "no arrows for plan 1")
+  })
+
+  prova("rete: repertoire gaps (X)", async p => {
+    await modo(p, "analisi")
+    await p.scegli("#a-cartella", "openings")
+    await p.scegli("#a-nomefile", "repertorio")
+    await p.clicSu("#b-elenco")
+    await p.clicSu("#a-partite tr:nth-child(2)")
+    await p.tasto("x", "KeyX")
+    await p.aspetta(`document.querySelector("#a-info-titolo").innerText === "Repertoire gaps" && document.querySelector("#lavoro").hidden`, 120000)
+    const t = await p.testo("#a-info-corpo")
+    verifica(/^Gap \d|No strong gaps/.test(t), "gaps: " + t)
+  })
+
+  if (UTENTE_LICHESS) prova("rete: download games from Lichess", async p => {
+    await modo(p, "file")
+    await p.scegli("#d-sito", "lichess")
+    await p.scrivi("#d-user", UTENTE_LICHESS)
+    await p.scrivi("#d-file", "lichess_prova.pgn")
+    await p.scrivi("#d-quante", "5")
+    await p.clicSu("#d-via")
+    await p.aspetta(`document.querySelector("#finestra").open`, 60000)
+    const t = await p.testo("#fi-corpo")
+    await p.clicSu("#fi-azioni button")
+    verifica(/^5 new games added/.test(t), "download: " + t)
+  })
+
+  if (UTENTE_CHESSCOM) prova("rete: download games from Chess.com", async p => {
+    await modo(p, "file")
+    await p.scegli("#d-sito", "chesscom")
+    await p.scrivi("#d-user", UTENTE_CHESSCOM)
+    await p.scrivi("#d-file", "chesscom_prova.pgn")
+    await p.scrivi("#d-quante", "3")
+    await p.clicSu("#d-via")
+    await p.aspetta(`document.querySelector("#finestra").open`, 120000)
+    const t = await p.testo("#fi-corpo")
+    await p.clicSu("#fi-azioni button")
+    verifica(/^3 new games added/.test(t), "download: " + t)
+  })
+}
+
 // ------------------------------------------------------------------ run
 const filtro = process.argv[2] || ""
 await rm(ESITI, {recursive: true, force: true})
@@ -233,6 +331,9 @@ try {
 } finally {
   p.chiudi()
   server.close()
+  // the browser profile holds what the tests wrote (and the token, if given)
+  await pausa(1000)
+  await rm(path.join(ESITI, "profilo"), {recursive: true, force: true, maxRetries: 5, retryDelay: 500}).catch(() => {})
 }
 console.log(falliti ? `${falliti} failed` : "all passed")
 process.exit(falliti ? 1 : 0)

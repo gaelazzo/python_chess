@@ -55,6 +55,31 @@ def test_set_up_position_with_the_desktops_checks():
     assert '[SetUp "1"]' in r["stato"]["pgn"]
 
 
+def test_graphic_editor_as_the_desktop():
+    analisi.carica_pgn(SCHOLAR)
+    analisi.t.fine()
+    e = analisi.editor_apri()                                 # from the current position, clocks cleared
+    assert e["fen"].startswith("r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b - - 0 1")
+    e = analisi.editor_vuota()
+    assert e["fen"].startswith("8/8/8/8/8/8/8/8 w")      # python-chess: clear() gives the move to White
+    analisi.editor_metti("e1", "wk")
+    analisi.editor_metti("e8", "bk")
+    analisi.editor_metti("a2", "wq")
+    e = analisi.editor_metti("a2")                            # the eraser
+    assert e["fen"] == "4k3/8/8/8/8/8/8/4K3 w - - 0 1"
+    assert analisi.editor_tratto()["tratto"] == "b"
+    analisi.editor_metti("a1", "wr")
+    assert analisi.editor_arrocchi("KQkq")["arrocchi"] == "Q"  # only the legal one stays
+    analisi.editor_metti("a8", "wp")
+    r = analisi.editor_applica()
+    assert not r["ok"] and r["editor"]["errore"] == "pawns on the 1st or 8th rank"
+    analisi.editor_metti("a8")
+    r = analisi.editor_applica()
+    assert r["ok"] and r["stato"]["fen"] == "4k3/8/8/8/8/8/8/R3K3 b Q - 0 1"
+    assert analisi.editor_fen("nonsense")["errore"].startswith("invalid FEN")
+    assert analisi.editor_iniziale()["fen"] == "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1"
+
+
 def test_save_as_tactic():
     assert not analisi.tattica("t")["ok"]                      # no move yet
     analisi.carica_pgn(SCHOLAR)
