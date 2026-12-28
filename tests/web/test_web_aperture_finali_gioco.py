@@ -43,40 +43,55 @@ def test_right_move_gets_a_stored_reply_and_wrong_moves_are_logged(cartelle):
     aperture.inizia("rep", salta=False, num_mosse=0)
     r = aperture.mossa("d2", "d4")
     assert r["esito"] == "sbagliata" and r["stato"]["fen"] == chess.STARTING_FEN
+    assert r["stato"]["messaggio"] == "Not the right move: saved in openings_rep, to review in Solve positions"
     lb = learningBases["openings_rep"]
     assert [p.ok for p in lb.positions.values()] == ["e2e4"]
-    aperture.mossa("d2", "d4")
     r = aperture.mossa("d2", "d4")
-    assert r["casella"] == "e2" and r["stato"]["messaggio"] == "hint: e2"
+    assert r["stato"]["messaggio"] == "Not the right move: try again"
+    r = aperture.mossa("d2", "d4")
+    assert r["casella"] == "e2" and r["stato"]["messaggio"] == "Not the right move. Hint: the piece on e2"
+    assert r["stato"]["sbagliate"] == 3 and r["stato"]["base"] == "openings_rep"
     r = aperture.mossa("e2", "e4")
     assert r["esito"] == "giusta"
     risposta = chess.Board(r["stato"]["fen"])
     assert risposta.turn == chess.WHITE                    # the computer answered
     assert r["stato"]["ultima"] in (["e7", "e5"], ["c7", "c5"])
+    assert r["stato"]["linea"] in ("1.e4 e5", "1.e4 c5") and r["stato"]["tocca"] == "White"
 
 
-def test_line_to_the_end_then_ok(cartelle):
+def test_line_to_the_end_then_complete_and_counted(cartelle):
     scrivi_pgn(cartelle / "openings", "rep.pgn", "[Event \"r\"]\n\n1. e4 e5 2. Nf3 *\n")
     aperture.inizia("rep", salta=False, num_mosse=0)
     aperture.mossa("e2", "e4")
     r = aperture.mossa("g1", "f3")
-    assert r["stato"]["finita"] and r["stato"]["messaggio"] == "Ok"
+    s = r["stato"]
+    assert s["finita"] and s["messaggio"] == "Line complete" and s["linea"] == "1.e4 e5 2.Nf3"
+    assert (s["linee"], s["al_primo"], s["sbagliate"]) == (1, 1, 0)
+    aperture.prossima()
+    aperture.mossa("d2", "d4")                             # a miss: the line is not right at the first try
+    aperture.mossa("e2", "e4")
+    s = aperture.mossa("g1", "f3")["stato"]
+    assert (s["linee"], s["al_primo"], s["sbagliate"]) == (2, 1, 1)
+    s = aperture.inizia("rep", salta=False)["stato"]       # Start: a new session
+    assert (s["linee"], s["al_primo"], s["sbagliate"]) == (0, 0, 0)
 
 
 def test_continuation_past_the_book_uses_the_engine(cartelle, motore):
     scrivi_pgn(cartelle / "openings", "rep.pgn", "[Event \"r\"]\n\n1. e4 e5 *\n")
     aperture.inizia("rep", salta=True, num_mosse=2)
     r = aperture.mossa("e2", "e4")
-    assert r["stato"]["in_continua"]
+    assert r["stato"]["in_continua"] and not r["stato"]["fuori_libro"]
     c = esegui(aperture.continua())                         # 1...e5 from the line
-    assert c["altre"] == 1
+    assert c["altre"] == 1 and c["stato"]["fuori_libro"]
     c = esegui(aperture.continua())                         # then the engine
     assert c["altre"] == 0 and c["stato"]["finita"]
     assert len(motore.chiamate) == 1 and motore.chiamate[0][1]["movetime"] == 1000
 
 
 def test_hint_and_missing_file(cartelle):
-    assert not aperture.inizia("none")["ok"]
+    r = aperture.inizia("none")
+    assert not r["ok"] and r["messaggio"] == "none has no games"
+    assert aperture.colore_del_file("") is None
     scrivi_pgn(cartelle / "openings", "rep.pgn", REPERTORIO)
     aperture.inizia("rep", salta=False)
     assert aperture.suggerimento()["stato"]["messaggio"] == "Hint: e4"

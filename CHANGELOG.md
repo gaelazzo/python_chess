@@ -72,9 +72,23 @@ versionamento [semantico](https://semver.org/lang/it/).
   giro: la posizione torna in ripasso, la base registra un tentativo sbagliato
   e la mossa giocata dopo non conta come giusta); il motore è spento mentre
   cerchi la mossa e torna dopo la risposta.
+- **Web, Study openings più chiaro.** Senza repertori un riquadro dice cos'è
+  un repertorio (la linea principale sono le tue mosse, le varianti le risposte
+  dell'avversario), con **Upload a repertoire**, che carica qui e lo sceglie, e
+  **Build it in Analysis**; la tendina dice «no repertoires yet» e Start è
+  spento. «You play: From the file» dice subito il colore letto dal file. Il
+  riquadro mostra le mosse della linea, una riga dice cosa fare («White to
+  move: play your repertoire move», «End of your line: the engine shows 2 more
+  moves», «Line complete») e i conti della sessione (linee fatte, giuste al
+  primo colpo, mosse sbagliate), con **Review my mistakes** che apre Solve
+  positions sulla base `openings_<file>`. Lead-in diventa **Exercise**: «One
+  move, somewhere in the line» o «The whole line, from move 1». Messaggi
+  chiari: la prima mossa sbagliata dice che è salvata in `openings_<file>`,
+  dopo 3 «Hint: the piece on e2»; «Line complete» al posto di «Ok». Il motore
+  è spento finché la linea non è finita.
 - **Test della versione web**: `tests/web/` (107 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
-  confrontata con quella del desktop) e `web/test/prove.mjs` (18 test nella
+  confrontata con quella del desktop) e `web/test/prove.mjs` (19 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
   finto e BrainMaster con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un

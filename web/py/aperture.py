@@ -8,6 +8,10 @@ goes into the base openings_<file> (the desktop's _log_user_move_to_base); after
 3 wrong tries the hint shows the square of the piece to move. When the line is
 solved, "Num moves to show" half-moves are played: along the line, then by the
 engine past the end of the book.
+
+The page also shows the moves of the line, says whether the continuation is
+still the stored line or the engine, and counts the lines of the session (done,
+right at the first try, wrong moves).
 """
 import os
 import random
@@ -25,12 +29,35 @@ from tavola import Tavola
 
 S = {"tavola": None, "nome": "", "colore": "w", "lista": None, "lb": None, "partita": None,
      "salta": True, "num_mosse": 4, "continua": 0, "in_continua": False, "errori": 0,
-     "fine": False, "messaggio": None}
+     "fine": False, "messaggio": None,
+     "linee": 0, "al_primo": 0, "sbagliate": 0, "errata": False}
 
 
 def colore_del_file(nome):
     """'w', 'b' or None, as the desktop detects it from the variations."""
+    if not nome:
+        return None
     return OP.detect_user_color_from_pgn(os.path.join(OP.OPENINGS_FOLDER, nome + ".pgn"))
+
+
+def _linea(gs):
+    """The moves from the start to the current one: '1.e4 e6 2.d4'."""
+    nodi = []
+    n = gs.node
+    while n is not None and n.parent is not None:
+        nodi.append(n)
+        n = n.parent
+    parti = []
+    for n in reversed(nodi):
+        b = n.parent.board()
+        san = b.san(n.move)
+        if b.turn == chess.WHITE:
+            parti.append(f"{b.fullmove_number}.{san}")
+        elif not parti:
+            parti.append(f"{b.fullmove_number}...{san}")
+        else:
+            parti.append(san)
+    return " ".join(parti)
 
 
 def stato():
@@ -38,8 +65,24 @@ def stato():
     if t is None:
         return {"attiva": False}
     t.messaggio = S["messaggio"]
+    gs = t.gs
     return t.stato(attiva=True, modo="aperture", file=S["nome"], colore=S["colore"],
-                   umano=_tocca_a_me(), finita=S["fine"], in_continua=S["in_continua"])
+                   umano=_tocca_a_me(), finita=S["fine"], in_continua=S["in_continua"],
+                   tocca="White" if gs.board().turn == chess.WHITE else "Black",
+                   linea=_linea(gs), altre=S["continua"],
+                   fuori_libro=S["in_continua"] and gs.getNextMainMove() is None,
+                   base=f"openings_{S['nome']}", linee=S["linee"], al_primo=S["al_primo"],
+                   sbagliate=S["sbagliate"])
+
+
+def _finita():
+    """The line is over: counted once."""
+    if not S["fine"]:
+        S["fine"] = True
+        S["linee"] += 1
+        if not S["errata"]:
+            S["al_primo"] += 1
+    S["messaggio"] = "Line complete"
 
 
 def _tocca_a_me():
@@ -54,15 +97,15 @@ def inizia(nome, colore=None, salta=True, num_mosse=4):
     lista = pgngamelist.PgnGameList(nome, folder=OP.OPENINGS_FOLDER)
     if lista.isEmpty():
         S["tavola"] = None
-        return {"ok": False, "messaggio": "No positions found"}
+        return {"ok": False, "messaggio": f"{nome or 'The repertoire'} has no games"}
     avviso = None
     if not colore:
         colore = colore_del_file(nome)
         if colore is None:
             colore = "w"
-            avviso = "Color not detectable from PGN -- defaulting to White"
+            avviso = "The file does not say which colour you play: you play White (change it in You play)"
     S.update(nome=nome, colore=colore, lista=lista, lb=OP._get_or_create_opening_base(nome),
-             salta=bool(salta), num_mosse=int(num_mosse or 0))
+             salta=bool(salta), num_mosse=int(num_mosse or 0), linee=0, al_primo=0, sbagliate=0)
     r = prossima()
     if avviso:
         S["messaggio"] = avviso
@@ -104,7 +147,7 @@ def prossima():
         gs.undoMove()
     t = Tavola(ModePolicy(), gs=gs)
     t.s.white_up = S["colore"] == "b"
-    S.update(tavola=t, continua=0, in_continua=False, errori=0, fine=False, messaggio=None)
+    S.update(tavola=t, continua=0, in_continua=False, errori=0, fine=False, messaggio=None, errata=False)
     _risposte()
     return {"ok": True, "stato": stato()}
 
@@ -120,8 +163,7 @@ def _risposte():
         S["continua"] = S["num_mosse"]
     S["tavola"].s.refresh()
     if S["in_continua"] and S["continua"] == 0:
-        S["fine"] = True
-        S["messaggio"] = "Ok"
+        _finita()
 
 
 def mossa(da, a, pezzo=None):
@@ -149,11 +191,16 @@ def mossa(da, a, pezzo=None):
     OP._log_user_move_to_base(S["lb"], S["partita"], prima, m.move.uci(), giusta_uci, ok=False)
     archivio.salva()
     S["errori"] += 1
-    S["messaggio"] = "Not the right move"
+    S["sbagliate"] += 1
+    S["errata"] = True
+    if S["errori"] == 1:
+        S["messaggio"] = f"Not the right move: saved in openings_{S['nome']}, to review in Solve positions"
+    else:
+        S["messaggio"] = "Not the right move: try again"
     suggerimento = None
     if S["errori"] >= 3 and giusta is not None:
         suggerimento = chess.square_name(giusta.from_square)
-        S["messaggio"] = f"hint: {suggerimento}"
+        S["messaggio"] = f"Not the right move. Hint: the piece on {suggerimento}"
     return {"ok": True, "esito": "sbagliata", "casella": suggerimento, "stato": stato()}
 
 
@@ -176,8 +223,7 @@ async def continua():
                 S["continua"] -= 1
         t.s.refresh()
     if S["continua"] == 0:
-        S["fine"] = True
-        S["messaggio"] = "Ok"
+        _finita()
     return {"ok": True, "altre": S["continua"], "stato": stato()}
 
 

@@ -56,6 +56,17 @@ prova("avvio: every screen opens", async p => {
   verifica(await p.valuta(`document.querySelector("main").classList.contains("senza-board")`), "Setup shows the board")
 })
 
+prova("aperture: without repertoires the page says what one is", async p => {
+  await modo(p, "aperture")
+  verifica(!(await p.valuta(`document.querySelector("#o-benvenuto").hidden`)), "no first-visit panel without repertoires")
+  verifica(await p.valuta(`document.querySelector("#o-file").disabled && document.querySelector("#o-via").disabled`),
+           "Start is on without repertoires")
+  verifica((await p.testo("#o-file")) === "no repertoires yet", "repertoires: " + await p.testo("#o-file"))
+  await p.clicSu("#o-analisi")
+  verifica(await p.valuta(`document.querySelector('.schermo[data-modo="analisi"]').classList.contains("attivo")`), "not sent to Analysis")
+  await aspettaMessaggio(p, /Save into the folder openings/)
+})
+
 prova("analisi: a new visitor is told where things come from", async p => {
   await modo(p, "analisi")
   verifica(!(await p.valuta(`document.querySelector("#a-benvenuto").hidden`)), "no first-visit line on an empty browser")
@@ -237,17 +248,42 @@ prova("posizioni: wrong, the solution, right until solved, start again", async p
   await p.scrivi("#p-eco", "")
 })
 
-prova("aperture: the repertoire answers, a wrong move is refused", async p => {
+prova("aperture: the repertoire answers, a wrong move is saved, the line is complete", async p => {
   await modo(p, "aperture")
-  await p.scegli("#o-file", "repertorio")
+  verifica(await p.valuta(`document.querySelector("#o-benvenuto").hidden`), "the first-visit panel stays with a repertoire")
+  verifica((await p.testo("#o-colore")).startsWith("From the file (White)"), "colour: " + await p.testo("#o-colore"))
+  // Upload a repertoire, right here: it is chosen
+  await p.valuta(`document.querySelector("#o-benvenuto").hidden = false`)
+  await p.clicSu("#o-carica")
+  await p.carica("#carica-al-volo", path.join(DATI, "repertorio.pgn"))
+  await aspettaMessaggio(p, /^Uploaded into openings: repertorio\.pgn$/)
+  verifica(await p.valuta(`document.querySelector("#o-file").value`) === "repertorio", "the uploaded repertoire is not chosen")
   await p.scegli("#o-intro", "replay")
   await p.scegli("#o-mosse", "0")
   await p.clicSu("#o-via")
+  verifica((await p.testo("#o-stato")) === "White to move: play your repertoire move", "status: " + await p.testo("#o-stato"))
+  verifica(await p.valuta(`document.querySelector("#b-motore").disabled`), "the engine can be turned on during the line")
   await p.mossa("d2", "d4")
-  await aspettaMessaggio(p, /Not the right move/)
+  await aspettaMessaggio(p, /^Not the right move: saved in openings_repertorio, to review in Solve positions$/)
   verifica(await p.pezzo("d2") === "wp", "a wrong move was played")
   await p.mossa("e2", "e4")
   await p.aspetta(`["e5","c5","e6"].some(q => document.querySelector('#board [data-piece="bp"][data-square="' + q + '"]'))`, 5000)
+  verifica(/^1\.e4 (e5|c5|e6)$/.test(await p.testo("#o-linea")), "line: " + await p.testo("#o-linea"))
+  // the rest of the line, whichever answer the computer chose
+  for (let k = 0; k < 3 && !(await p.testo("#o-stato")).startsWith("Line complete"); k++) {
+    if (await p.pezzo("c6") === "bn") await p.mossa("f1", "b5")
+    else if (await p.pezzo("e6") === "bp") await p.mossa("d2", "d4")
+    else await p.mossa("g1", "f3")
+    await pausa(300)
+  }
+  await p.aspetta(`document.querySelector("#o-stato").innerText.startsWith("Line complete")`, 5000)
+  verifica((await p.testo("#o-conti")) === "1 line done · 0 right at the first try · 1 wrong move", "counts: " + await p.testo("#o-conti"))
+  verifica(!(await p.valuta(`document.querySelector("#b-motore").disabled`)), "the engine stays off after the line")
+  // the mistakes, reviewed in Solve positions
+  await p.clicSu("#o-ripassa")
+  verifica(await p.valuta(`document.querySelector('.schermo[data-modo="posizioni"]').classList.contains("attivo")`), "not in Solve positions")
+  verifica(await p.valuta(`document.querySelector("#p-base").value`) === "openings_repertorio", "base: " + await p.valuta(`document.querySelector("#p-base").value`))
+  await p.aspetta(`document.querySelector("#p-stato").innerText === "White to move: find the best move"`)
 })
 
 prova("finali: hint, a wrong move, the hinted move", async p => {

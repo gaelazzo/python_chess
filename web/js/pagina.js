@@ -190,7 +190,7 @@ function disegnaBoard(s) {
   // on the analysis board the end of the game first; in the drills the mode's verdict
   const msg = (modo === "analisi" ? s.esito || s.messaggio : s.messaggio || s.risultato || s.esito) || ""
   let tipo = "pieno"
-  if (/^(Right|Position solved|Ok|Win|You win)/.test(msg)) tipo = "giusto"
+  if (/^(Right|Position solved|Ok|Win|You win|Line complete)/.test(msg)) tipo = "giusto"
   else if (/^(Not the right|Wrong move|Defeat|The computer wins)/.test(msg)) tipo = "sbagliato"
   avviso(msg, tipo)
   analizza(s.fen, s.esito)
@@ -1017,16 +1017,53 @@ $("l-crea").onclick = async () => {
 }
 
 // ================================================================== study openings
-APRI.aperture = () => opzioni($("o-file"), chiamaSubito("archivio", "nomi_pgn", "openings"))
-$("o-file").onchange = () => {
+function repertori(scelto) {
+  const nomi = chiamaSubito("archivio", "nomi_pgn", "openings")
+  opzioni($("o-file"), nomi, scelto, nomi.length ? null : "no repertoires yet")
+  $("o-file").disabled = $("o-via").disabled = !nomi.length
+  $("o-benvenuto").hidden = nomi.length > 0
+  coloreDelFile()
+}
+function coloreDelFile() {
   const c = chiamaSubito("aperture", "colore_del_file", $("o-file").value)
   $("o-colore").options[0].textContent = c ? `From the file (${c === "w" ? "White" : "Black"})` : "From the file"
+}
+APRI.aperture = () => {
+  repertori()
+  if (chiamaSubito("aperture", "stato").stato.attiva === false) $("o-sessione").hidden = true
+}
+$("o-file").onchange = coloreDelFile
+$("o-carica").onclick = () => caricaIn("openings", ".pgn", nomi => {
+  repertori(nomi[0].replace(/\.pgn$/i, ""))
+  avviso("Uploaded into openings: " + nomi.join(", "), "giusto")
+})
+$("o-analisi").onclick = () => {
+  scegliModo("analisi")
+  avviso("Play your lines, with the opponent's answers as variations, then Save into the folder openings", "")
+}
+// what to do now; the verdict is the message under the board
+function statoApertura(s) {
+  let testo = "", classe = ""
+  if (s.finita) { testo = "Line complete: Next (N) for another line"; classe = "fine" }
+  else if (s.umano) { testo = `${s.tocca} to move: play your repertoire move`; classe = "turno" }
+  else if (s.in_continua) testo = s.fuori_libro ? `End of your line: the engine shows ${s.altre} more moves`
+                                                : `The line goes on: ${s.altre} more moves`
+  $("o-stato").textContent = testo
+  $("o-stato").className = classe
 }
 DISEGNA.aperture = s => {
   $("o-sessione").hidden = false
   $("o-titolo").textContent = `${s.file} · you play ${s.colore === "w" ? "White" : "Black"}`
+  statoApertura(s)
+  $("o-linea").textContent = s.linea
+  const n = (k, cosa) => `${k} ${cosa}${k === 1 ? "" : "s"}`
+  $("o-conti").textContent = `${n(s.linee, "line")} done · ${s.al_primo} right at the first try · ${n(s.sbagliate, "wrong move")}`
   $("o-suggerimento").disabled = !s.umano
+  $("o-ripassa").hidden = !s.sbagliate
+  $("o-ripassa").title = `Solve positions on ${s.base}`
+  motoreSpento(!s.finita)
 }
+$("o-ripassa").onclick = () => stato && allenati(stato.base)
 async function continuaApertura(s) {
   while (modo === "aperture" && s && s.in_continua && !s.finita) {
     await pausa(600)
@@ -1040,13 +1077,17 @@ DOPO.aperture = async r => {
   else if (r.esito === "sbagliata" && r.casella) board.addMarker(MARKER_TYPE.frame, r.casella)
 }
 async function nuovaLinea(r) {
-  if (!r.ok) { avviso(r.messaggio); return }
+  if (!r.ok) {
+    avviso(r.messaggio)
+    if (chiamaSubito("aperture", "stato").stato.attiva === false) { $("o-sessione").hidden = true; stato = null; motoreSpento(false) }
+    return
+  }
   disegna(r.stato)
   occupato = true
   try { await continuaApertura(r.stato) } finally { occupato = false }
 }
 $("o-via").onclick = () => {
-  if (!$("o-file").value) { avviso("No repertoire: upload a PGN into openings in Files & bases"); return }
+  if (!$("o-file").value) { avviso("No repertoire yet: Upload a repertoire"); return }
   nuovaLinea(chiamaSubito("aperture", "inizia", $("o-file").value, $("o-colore").value || null,
                           $("o-intro").value === "skip", Number($("o-mosse").value)))
 }
