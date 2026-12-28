@@ -123,6 +123,19 @@ def test_chesscom_download_newest_first_with_limit(internet):
     assert testo.count("nov") == 3 and testo.count("oct") == 1
 
 
+@pytest.mark.parametrize("mese", [(429, ""), (500, ""), OSError("offline")])
+def test_chesscom_a_month_that_does_not_arrive_stops_without_writing(internet, mese):
+    """Skipped, the month would stay out of the file for good: the next run
+    starts from the last month saved."""
+    archivi = ["https://api.chess.com/pub/player/me/games/2026/10", "https://api.chess.com/pub/player/me/games/2026/11"]
+    internet["https://api.chess.com/pub/player/me/games/archives"] = (200, {"archives": archivi})
+    internet[archivi[1]] = (200, {"games": [{"end_time": 1700000000, "pgn": PARTITA.format(id="nov", g="01", w="me", b="x")}]})
+    internet[archivi[0]] = mese
+    with pytest.raises(RuntimeError, match="did not answer for 2026-10.*nothing saved"):
+        esegui(rete.scarica_chesscom("me", "cc.pgn"))
+    assert not os.path.exists(os.path.join(pgngamelist.PGN_FOLDER, "cc.pgn"))
+
+
 def test_chesscom_unknown_user(internet):
     internet["https://api.chess.com/pub/player/ghost/"] = (404, "")
     with pytest.raises(RuntimeError, match="not found"):

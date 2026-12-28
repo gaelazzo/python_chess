@@ -40,9 +40,21 @@ def get_player_color(pgn_text, username):
         return None
 
 
+class DownloadError(RuntimeError):
+    """chess.com did not answer for a request: the download stops and writes
+    nothing, so no month is left out of the file (the next run would skip it,
+    being older than the last game saved)."""
+
+
+def _month_label(url: str) -> str:
+    ym = _archive_yyyymm(url)
+    return f"{ym[0]}-{ym[1]:02d}" if ym else url
+
+
 def cached_json_get(url, cache_path):
     """
-    Get cached or real JSON.
+    Get cached or real JSON. A 404 gives {} (no such user); any other answer
+    that is not 200, or no answer at all, raises DownloadError.
 
     :param url: URL to get.
     :param cache_path: Path to cache JSON.
@@ -63,9 +75,19 @@ def cached_json_get(url, cache_path):
         headers = {     
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
         }
-        response = requests.get(url, headers=headers)
-        
-        json_data = response.json()
+        try:
+            response = requests.get(url, headers=headers)
+        except requests.RequestException as e:
+            raise DownloadError(f"Chess.com cannot be reached ({e}): nothing saved, try again") from e
+        if response.status_code == 404:
+            return {}
+        if response.status_code != 200:
+            raise DownloadError(f"Chess.com did not answer for {_month_label(url)} "
+                                f"({response.status_code}): nothing saved, try again")
+        try:
+            json_data = response.json()
+        except ValueError as e:
+            raise DownloadError(f"Chess.com did not answer for {_month_label(url)}: nothing saved, try again") from e
         # put in cache
         with open(file_path, 'w') as f:
             json.dump(json_data, f, indent=2)
@@ -164,7 +186,8 @@ def load(user_name: str, output_file: str, color: str, max_games: Optional[int] 
     - `max_games` now means: at most N NEW games added.
     - Append-only on the file (does not overwrite).
 
-    Returns the number of games actually added, or None on error.
+    Returns the number of games actually added, or None on error. Raises
+    DownloadError, writing nothing, when chess.com does not answer for a month.
     """
     if not user_name:
         print("No chess.com player set: fill in the 'player:' field first.")
@@ -205,6 +228,8 @@ def load(user_name: str, output_file: str, color: str, max_games: Optional[int] 
         for archive in reversed(archives):
             print(archive)
             data = cached_json_get(archive, cache_path)
+            if 'games' not in data:
+                raise DownloadError(f"Chess.com did not answer for {_month_label(archive)}: nothing saved, try again")
             for game in reversed(data.get('games', [])):
                 end_time = game.get('end_time')
                 if end_time is not None and end_time >= today_start_ts:

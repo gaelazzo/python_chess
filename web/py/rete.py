@@ -177,10 +177,17 @@ async def scarica_chesscom(user, output_file, color=None, max_games=None):
         if interrotto():
             break
         progresso(f"Chess.com: month {k + 1}/{len(archivi)}, {len(tenute)} new games")
-        stato, testo = await _testo(archivio)
-        if stato != 200:
-            continue
-        for game in reversed(json.loads(testo).get("games", [])):
+        # A month that does not arrive stops everything, writing nothing: skipped,
+        # it would stay out of the file for good (the next run starts from the
+        # last month saved). As chess_com_download.load.
+        try:
+            stato, testo = await _testo(archivio)
+            mese = json.loads(testo) if stato == 200 else {}
+        except Exception:
+            stato, mese = "no answer", {}
+        if "games" not in mese:
+            raise RuntimeError(f"Chess.com did not answer for {CC._month_label(archivio)} ({stato}): nothing saved, try again")
+        for game in reversed(mese["games"]):
             if game.get("end_time") is not None and game["end_time"] >= oggi:
                 continue
             pgn = game.get("pgn")

@@ -87,6 +87,14 @@ versionamento [semantico](https://semver.org/lang/it/).
   monospaziato allineato a sinistra, invece di frasi centrate.
 
 ### Correzioni
+- **Scaricamento da Chess.com: un mese che non arriva non lascia più un buco.**
+  Le partite si scaricano un mese alla volta; un mese a cui Chess.com non
+  rispondeva (rallentamento, errore del server, rete assente) veniva saltato in
+  silenzio, e lo scaricamento seguente, che riparte dall'ultimo mese già nel
+  file, non lo chiedeva più. Ora lo scaricamento si ferma senza scrivere niente
+  e dice «Chess.com did not answer for <mese>: nothing saved, try again», nel
+  desktop (Tools e Improve) e nel web. Test in `tests/test_chess_com_download.py`
+  e `tests/web/test_web_rete.py`.
 - **Partite date per analizzate senza esserlo.** Le basi memorizzavano un
   *intervallo* di date `[prima, ultima]`: aggiungendo al PGN partite più vecchie
   di quelle già analizzate, la prima di esse allargava l'intervallo all'indietro

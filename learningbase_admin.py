@@ -197,10 +197,15 @@ def readChessComGames():
         app.delay(2)
         return
     
-    n = chess_com_download.load(positionParameters.get("player", None), pgnFileName, positionParameters.get("color",None))
+    try:
+        n = chess_com_download.load(positionParameters.get("player", None), pgnFileName, positionParameters.get("color",None))
+        text = _download_result_text(n)
+    except chess_com_download.DownloadError as e:
+        print(e)
+        text = "Chess.com did not answer: nothing saved, try again"
 
     app.main_background()
-    BS.drawEndGameText(app.screen, None, _download_result_text(n))
+    BS.drawEndGameText(app.screen, None, text)
     BS.update()
     app.delay(2)
 
