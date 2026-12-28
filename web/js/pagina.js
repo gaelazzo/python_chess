@@ -922,30 +922,64 @@ $("p-altre").onclick = async () => {
 // ================================================================== BrainMaster lessons
 // The rules are those of the desktop (web/py/lezioni.py); the page only waits
 // for the service, which can take a moment.
+// the site's BrainMaster (web/sito.json), used when Setup has no address of its own
+async function brainmasterDelSito() {
+  try {
+    const r = await fetch("sito.json", {cache: "no-cache"})
+    if (r.ok) chiamaSubito("lezioni", "predefinito", (await r.json()).brainmaster || "")
+  } catch (e) { /* no site file: Setup only */ }
+}
 async function aggiornaCorsi() {
   opzioni($("l-base"), chiamaSubito("lezioni", "basi_con_lezioni"))
-  const url = chiamaSubito("archivio", "impostazioni").base_url
-  if (!url) { $("l-servizio").textContent = "Set the BrainMaster service URL in Setup."; opzioni($("l-corso"), []); return }
-  $("l-servizio").textContent = `BrainMaster at ${url}: asking for the courses…`
+  const sv = chiamaSubito("lezioni", "servizio")
+  $("l-amministra").hidden = !sv.admin
+  $("l-amministra-nota").hidden = sv.admin
+  $("l-benvenuto").hidden = !!sv.indirizzo
+  $("l-corso").disabled = $("l-via").disabled = $("l-aggiorna").disabled = !sv.indirizzo
+  if (!sv.indirizzo) { $("l-servizio").textContent = ""; opzioni($("l-corso"), [], null, "no service"); return }
+  const dove = sv.del_sito ? "BrainMaster" : `BrainMaster at ${sv.indirizzo}`
+  $("l-servizio").textContent = `${dove}: asking for the courses…`
   const r = await chiama("lezioni", "corsi")
   if (!r.ok) { $("l-servizio").textContent = r.messaggio; return }
   opzioni($("l-corso"), r.corsi, preferenze()["l-corso"])
-  $("l-servizio").textContent = `BrainMaster at ${url}: ${r.corsi.length} course${r.corsi.length === 1 ? "" : "s"}` +
-    (r.studente ? ` · you are ${r.studente}` : " · this browser registers at the first lesson")
+  $("l-servizio").textContent = `${dove}: ${r.corsi.length} course${r.corsi.length === 1 ? "" : "s"} · ` +
+    "your progress is kept on BrainMaster for this browser"
 }
 APRI.lezioni = () => { aggiornaCorsi().catch(e => $("l-servizio").textContent = e.message) }
+$("l-imposta").onclick = () => {
+  scegliModo("impostazioni")
+  evidenzia(document.querySelector('#imp-campi [data-k="base_url"]'))
+  avviso("Write the address of the BrainMaster service, then Save")
+}
 ricordaCampi("l-corso", "l-intro", "l-mosse")
+function statoLezione(s) {
+  const [testo, classe] = {
+    introduzione: ["The moves of the question are replayed…", ""],
+    risolvi: [`${s.tocca} to move: find the best move`, "turno"],
+    continua: ["Next (N) when you are ready", ""],
+    fine: [s.da_inviare ? "The answers are not saved yet: Send the answers" : "Lesson over: Next lesson when you are ready",
+           "fine"],
+  }[s.fase] || ["", ""]
+  $("l-stato").textContent = testo
+  $("l-stato").className = classe
+}
 DISEGNA.lezioni = s => {
   $("l-sessione").hidden = false
-  $("l-intestazione").textContent = s.fase === "fine" ? s.corso :
-    `${s.corso} · lesson ${s.lezione} · test ${s.test}` + (s.descrizione ? ` · ${s.descrizione}` : "")
-  $("l-conti").textContent = `${s.restanti} still to ask · ${s.giuste} right at the first try out of ${s.risposte} answered` +
+  const fine = s.fase === "fine"
+  $("l-intestazione").textContent = `Course ${s.corso}` + (fine ? "" : ` · lesson ${s.lezione}` + (s.descrizione ? ` · ${s.descrizione}` : ""))
+  statoLezione(s)
+  $("l-conti").textContent = fine ? "" :
+    (s.nuova ? `Question ${s.domande} of ${s.totale}` : "A missed question, again") +
+    ` · ${s.giuste} right at the first try · ${s.da_ripetere} to repeat` +
     (s.nuova_lezione ? ` · new lesson unlocked: ${s.nuova_lezione}` : "")
-  $("l-soluzione").disabled = s.fase !== "risolvi" || s.nuova
+  // the solution of a question missed before; right after the mistake the message already says it
+  $("l-soluzione").hidden = s.fase !== "risolvi" || s.nuova || /^Not the right move/.test(s.messaggio || "")
   $("l-altre").disabled = s.fase !== "continua"
-  $("l-prossima").disabled = s.fase === "risolvi" || s.fase === "introduzione" || s.fase === "fine"
-  $("l-esci").disabled = s.fase === "fine"
+  $("l-prossima").disabled = s.fase === "risolvi" || s.fase === "introduzione" || (fine && s.da_inviare)
+  $("l-prossima").textContent = fine ? "Next lesson" : "Next"
+  $("l-esci").hidden = fine
   $("l-invia").hidden = !s.da_inviare
+  motoreSpento(s.fase === "risolvi" || s.fase === "introduzione")
 }
 async function introduzioneLezione(s) {
   while (s && s.fase === "introduzione") {
@@ -990,7 +1024,8 @@ $("l-via").onclick = async () => {
 }
 $("l-aggiorna").onclick = () => APRI.lezioni()
 $("l-prossima").onclick = async () => {
-  if (!stato || stato.fase === "fine" || occupato) return
+  if (stato && stato.fase === "fine" && !occupato) { $("l-via").onclick(); return }
+  if (!stato || occupato) return
   const r = await lavoro("Next question…", () => chiama("lezioni", "prossima"))
   await nuovaDomanda(r)
 }
@@ -1503,10 +1538,10 @@ document.addEventListener("keydown", e => {
     if (k === "n") $("p-prossima").disabled || $("p-prossima").onclick()
     if (k === "+") $("p-altre").disabled || $("p-altre").onclick()
   } else if (modo === "lezioni") {
-    if (k === "h") $("l-soluzione").disabled || $("l-soluzione").onclick()
+    if (k === "h") $("l-soluzione").hidden || $("l-soluzione").onclick()
     if (k === "n") $("l-prossima").disabled || $("l-prossima").onclick()
     if (k === "+") $("l-altre").disabled || $("l-altre").onclick()
-    if (k === "q") $("l-esci").disabled || $("l-esci").onclick()
+    if (k === "q") $("l-esci").hidden || $("l-esci").onclick()
   } else if (modo === "aperture") {
     if (k === "h") $("o-suggerimento").onclick()
     if (k === "n") $("o-prossima").onclick()
@@ -1522,6 +1557,7 @@ $("b-motore").onclick = () => pronta && !editando && accendiMotore()
 // ================================================================== start
 avvia(t => $("caricamento").textContent = t).then(async () => {
   const daLichess = await ritornoDaLichess()
+  await brainmasterDelSito()
   const nag = $("nag")
   chiamaSubito("analisi", "scelte_nag").filter(x => x.nag <= 7).forEach(x => {
     const b = el("button", {"data-nag": x.nag, title: x.label.replace(/^\S+\s+/, "")}, x.label.split(" ")[0])

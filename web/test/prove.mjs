@@ -533,7 +533,12 @@ prova("brainmaster: a lesson against a fake service", async p => {
   })
   try {
     await modo(p, "lezioni")
-    verifica(/Set the BrainMaster service URL in Setup/.test(await p.testo("#l-servizio")), "no hint to Setup: " + await p.testo("#l-servizio"))
+    // no address, neither the site's nor in Setup: the page says what BrainMaster is
+    verifica(!(await p.valuta(`document.querySelector("#l-benvenuto").hidden`)) && await p.valuta(`document.querySelector("#l-via").disabled`),
+             "no first-visit panel without a service")
+    verifica(await p.valuta(`document.querySelector("#l-amministra").hidden`), "Create a course shown without the admin token")
+    await p.clicSu("#l-imposta")
+    verifica(await p.valuta(`document.activeElement.dataset.k === "base_url"`), "not sent to the address in Setup")
     await modo(p, "impostazioni")
     await p.scrivi('#imp-campi [data-k="base_url"]', BM)
     await p.clicSu("#imp-salva")
@@ -545,7 +550,11 @@ prova("brainmaster: a lesson against a fake service", async p => {
     await p.aspetta(`!document.querySelector("#l-sessione").hidden && document.querySelector("#lavoro").hidden`, 10000)
     verifica(visto.studente === "usr_finto", "suggest_action without the student: " + visto.studente)
     verifica(await p.pezzo("f3") === "wn" && await p.pezzo("b8") === "bn", "not the question's position")
-    verifica(await p.valuta(`document.querySelector("#l-soluzione").disabled`), "solution offered on a new question")
+    verifica(await p.valuta(`document.querySelector("#l-soluzione").hidden`), "solution offered on a new question")
+    verifica((await p.testo("#l-stato")) === "Black to move: find the best move", "status: " + await p.testo("#l-stato"))
+    verifica((await p.testo("#l-intestazione")) === "Course c · lesson L1 · New questions", "header: " + await p.testo("#l-intestazione"))
+    verifica((await p.testo("#l-conti")) === "Question 1 of 1 · 0 right at the first try · 0 to repeat", "counts: " + await p.testo("#l-conti"))
+    verifica(await p.valuta(`document.querySelector("#b-motore").disabled`), "the engine can be turned on while answering")
     // wrong: the right move is shown, the move is taken back, the question asked again
     await p.mossa("a7", "a6")
     await aspettaMessaggio(p, /Not the right move: the right one is Nc6/)
@@ -557,7 +566,9 @@ prova("brainmaster: a lesson against a fake service", async p => {
       await aspettaMessaggio(p, k < 2 ? /^Right/ : /^Position solved/)
     }
     await p.clicSu("#l-prossima")
-    await aspettaMessaggio(p, /^Number of correct answers: 0 over 1$/, 10000)
+    await aspettaMessaggio(p, /^Lesson over: 0 right at the first try out of 1\. Answers saved on BrainMaster$/, 10000)
+    verifica((await p.testo("#l-prossima")) === "Next lesson" && !(await p.valuta(`document.querySelector("#l-prossima").disabled`)),
+             "no Next lesson at the end")
     const r = visto.risposte || {}
     verifica(r.id_course === "c" && r.id_student === "usr_finto" && r.action === 1 && r.answers?.length === 1 &&
              r.answers[0].id_question === "111" && r.answers[0].result === 0, "answers sent: " + JSON.stringify(r))
@@ -621,10 +632,10 @@ if (BM_URL && BM_ADMIN) prova("brainmaster: create a course and take a lesson on
     await aspettaMessaggio(p, /^(Right|Position solved)/)
     await p.clicSu("#l-prossima")
     await p.aspetta(`document.querySelector("#lavoro").hidden`, 30000)
-    if (/^Number of correct answers/.test(await messaggio(p))) break
+    if (/^Lesson over/.test(await messaggio(p))) break
   }
   const fine = await messaggio(p)
-  verifica(/^Number of correct answers: \d+ over \d+$/.test(fine), "end: " + fine)
+  verifica(/^Lesson over: \d+ right at the first try out of \d+\. Answers saved on BrainMaster$/.test(fine), "end: " + fine)
   verifica(await p.valuta(`document.querySelector("#l-invia").hidden`), "the answers were not saved: " + fine)
   await modo(p, "analisi")
 })

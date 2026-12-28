@@ -65,7 +65,9 @@ def test_courses_and_registration_at_the_first_lesson(servizio, cartelle):
 def test_a_lesson_as_the_desktop(servizio):
     r = esegui(lezioni.inizia("c", num_mosse=0))
     s = r["stato"]
-    assert s["fase"] == "risolvi" and s["lezione"] == "cL1" and s["nero_sotto"] and s["tratto"] == "b"
+    assert s["fase"] == "risolvi" and s["lezione"] == "L1" and s["nero_sotto"] and s["tratto"] == "b"
+    assert s["tocca"] == "Black" and s["descrizione"] == "New questions"
+    assert (s["domande"], s["totale"], s["giuste"], s["da_ripetere"]) == (1, 2, 0, 0)
     assert not lezioni.soluzione()["ok"]          # no solution on a new question
     # D1 right at the first try
     r = lezioni.mossa("b8", "c6")
@@ -77,6 +79,7 @@ def test_a_lesson_as_the_desktop(servizio):
     assert r["esito"] == "sbagliata"
     assert r["stato"]["messaggio"] == "Not the right move: the right one is d5"
     assert lezioni.ritira()["stato"]["fen"].split()[0] == "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR"
+    assert lezioni.stato()["da_ripetere"] == 1
     assert lezioni.soluzione()["stato"]["messaggio"] == "Solution: d5"
     assert lezioni.mossa("d7", "d5")["stato"]["messaggio"] == "Right"     # 1 of 3: back in the queue
     r = esegui(lezioni.prossima())
@@ -86,7 +89,7 @@ def test_a_lesson_as_the_desktop(servizio):
     assert lezioni.mossa("d7", "d5")["stato"]["messaggio"] == "Position solved"
     r = esegui(lezioni.prossima())
     assert r["stato"]["fase"] == "fine"
-    assert r["stato"]["messaggio"] == "Number of correct answers: 1 over 2"
+    assert r["stato"]["messaggio"] == "Lesson over: 1 right at the first try out of 2. Answers saved on BrainMaster"
     inviato = corpo("give_answers")
     assert inviato["id_course"] == "c" and inviato["id_student"] == "usr_1" and inviato["action"] == 1
     risposte = {a["id_question"]: a for a in inviato["answers"]}
@@ -100,14 +103,15 @@ def test_end_lesson_sends_only_the_answers_given(servizio):
     lezioni.mossa("a7", "a6")                     # D1 wrong
     lezioni.ritira()
     r = esegui(lezioni.esci())
-    assert r["stato"]["fase"] == "fine" and r["stato"]["messaggio"] == "Number of correct answers: 0 over 1"
+    assert r["stato"]["fase"] == "fine" and r["stato"]["messaggio"] == "Lesson over: 0 right at the first try out of 1. Answers saved on BrainMaster"
     assert [a["id_question"] for a in corpo("give_answers")["answers"]] == ["111"]
 
 
 def test_end_lesson_before_any_answer_sends_nothing(servizio):
     esegui(lezioni.inizia("c"))
-    esegui(lezioni.esci())
+    r = esegui(lezioni.esci())
     assert not chiamate("give_answers")
+    assert r["stato"]["messaggio"] == "Lesson over: no question answered, nothing to save"
 
 
 def test_answers_not_saved_are_kept_to_send_again(servizio):
@@ -116,7 +120,7 @@ def test_answers_not_saved_are_kept_to_send_again(servizio):
     lezioni.mossa("b8", "c6")
     r = esegui(lezioni.esci())
     assert r["stato"]["da_inviare"]
-    assert r["stato"]["messaggio"].startswith("Number of correct answers: 1 over 1. BrainMaster could not save the answers (500)")
+    assert r["stato"]["messaggio"].startswith("Lesson over: 1 right at the first try out of 1. BrainMaster could not save the answers (500)")
     assert not esegui(lezioni.inizia("c"))["ok"]  # not a new lesson before the answers are saved
     servizio[BM + "give_answers"] = (200, {"message": "Operation successful"})
     r = esegui(lezioni.invia())
@@ -138,8 +142,18 @@ def test_nothing_to_practice_and_service_not_reachable(servizio, monkeypatch):
     assert not r["ok"] and r["messaggio"].startswith("BrainMaster cannot be reached at http://bm.test/api/")
     assert config.id_student == ""
     monkeypatch.setattr(config, "base_url", "")
-    assert esegui(lezioni.inizia("c"))["messaggio"] == "Set the BrainMaster service URL in Setup"
-    assert esegui(lezioni.corsi())["messaggio"] == "Set the BrainMaster service URL in Setup"
+    assert esegui(lezioni.inizia("c"))["messaggio"] == lezioni.NESSUN_SERVIZIO
+    assert esegui(lezioni.corsi())["messaggio"].startswith("BrainMaster is not available on this site yet")
+
+
+def test_the_site_brainmaster_is_used_without_one_in_setup(servizio, monkeypatch):
+    monkeypatch.setattr(config, "base_url", "")
+    monkeypatch.setitem(lezioni.PREDEFINITO, "url", "http://bm.test/api")
+    assert lezioni.servizio() == {"indirizzo": BM, "del_sito": True, "admin": False}
+    assert esegui(lezioni.corsi())["corsi"] == ["c", "d"]
+    monkeypatch.setattr(config, "base_url", "http://altro.test/api/")      # Setup wins
+    monkeypatch.setattr(config, "admin_token", "segreto")
+    assert lezioni.servizio() == {"indirizzo": "http://altro.test/api/", "del_sito": False, "admin": True}
 
 
 def test_a_new_lesson_is_unlocked_when_suggested(servizio, cartelle):

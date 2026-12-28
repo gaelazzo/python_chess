@@ -108,7 +108,21 @@ versionamento [semantico](https://semver.org/lang/it/).
   the engine judges». Le mosse giocate, i conti (posizioni, obiettivi
   raggiunti, mosse sbagliate), **Review my mistakes**; il motore è spento
   finché la partita non è finita.
-- **Test della versione web**: `tests/web/` (112 test, con la suite: un motore
+- **Web, BrainMaster più chiaro, col servizio del sito.** Il BrainMaster del
+  sito, pubblico e gratuito, si scrive in `web/sito.json`; la pagina lo usa
+  quando Setup non ha un indirizzo suo. Finché manca, un riquadro dice cos'è
+  BrainMaster e porta al campo di Setup. L'intestazione senza codici interni
+  («Course c · lesson L1 · New questions»: le descrizioni del servizio in
+  parole semplici), una riga di stato («Black to move: find the best move»),
+  i conti chiari («Question 2 of 3 · 1 right at the first try · 1 to
+  repeat»). A fine lezione «Lesson over: 1 right at the first try out of 2.
+  Answers saved on BrainMaster» e **Next lesson**. **Solution** compare solo
+  per una domanda sbagliata prima (subito dopo l'errore la mossa giusta è già
+  nel messaggio); il motore è spento mentre si risponde; **Exercise** diventa
+  **Start a lesson**. **Create a course** si vede solo col token di
+  amministratore in Setup. Una frase dice che i progressi restano su
+  BrainMaster per questo browser.
+- **Test della versione web**: `tests/web/` (113 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
   confrontata con quella del desktop) e `web/test/prove.mjs` (22 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org

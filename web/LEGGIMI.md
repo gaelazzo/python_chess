@@ -37,6 +37,10 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
 
 ## BrainMaster
 
+Il BrainMaster del sito, pubblico e gratuito, si scrive in `web/sito.json` (`"brainmaster": "https://.../api/"`): la
+pagina lo usa quando Setup non ha un indirizzo suo. Finché è vuoto, la schermata dice che BrainMaster non c'è ancora
+sul sito e porta al campo di Setup.
+
 Le chiamate sono quelle di `BrainMaster.py` del desktop (stessi indirizzi, stessi corpi, stesse intestazioni), fatte
 col fetch del browser. Il servizio deve permettere la pagina: nel suo `data/config.json` la voce `cors_origins` con
 l'origine della pagina (per esempio `["http://127.0.0.1:8765"]`; vedi `api.md` di BrainMaster). Senza, la pagina dice

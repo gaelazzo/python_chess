@@ -104,9 +104,9 @@ dialog::backdrop { background: rgba(34, 37, 42, .35); }
 .tavolozza button.armato { background: #f3dc6b; border-color: #b39400; }
 .tavolozza .stacco { width: 10px; }
 #ed-fen { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
-#g-stato, #p-stato, #o-stato, #e-stato { margin-top: 4px; font-size: 14px; color: var(--muted); }
-#g-stato.turno, #p-stato.turno, #o-stato.turno, #e-stato.turno { color: var(--accent); font-weight: 600; }
-#g-stato.fine, #p-stato.fine, #o-stato.fine, #e-stato.fine { color: var(--ink); font-weight: 600; }
+#g-stato, #p-stato, #o-stato, #e-stato, #l-stato { margin-top: 4px; font-size: 14px; color: var(--muted); }
+#g-stato.turno, #p-stato.turno, #o-stato.turno, #e-stato.turno, #l-stato.turno { color: var(--accent); font-weight: 600; }
+#g-stato.fine, #p-stato.fine, #o-stato.fine, #e-stato.fine, #l-stato.fine { color: var(--ink); font-weight: 600; }
 #o-linea, #e-linea { margin: 6px 0 2px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
 .benvenuto { background: var(--accent-soft); border-color: var(--accent); }
 .benvenuto p { margin: 0; }

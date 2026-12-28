@@ -35,13 +35,35 @@ import motore_web
 import rete
 from tavola import Tavola
 
+NESSUN_SERVIZIO = ("BrainMaster is not available on this site yet: if you have the address of a BrainMaster "
+                   "service, write it in Setup")
 ERRORI_PER_RISOLVERE = 3     # right answers needed after a mistake (errorsMade = 3 on the desktop)
+
+# The site's own BrainMaster (web/sito.json, set by the page at start): used
+# when Setup has no address of its own.
+PREDEFINITO = {"url": ""}
+
+# The service's descriptions of its actions (Submitter.get_action_description), in plain words
+DESCRIZIONI = {
+    "Tests available on last lesson, still never asked": "New questions of the last lesson",
+    "Tests available still never asked": "New questions",
+    "Questions mistaken one of last 3 times on last lesson": "Review: questions of the last lesson you missed recently",
+    "Questions mistaken one of last 3 times on last two lessons": "Review: questions of the last two lessons you missed recently",
+    "Questions on last lesson last time mistaken": "Review: questions of the last lesson you missed last time",
+    "Questions on last two lessons last time mistaken": "Review: questions of the last two lessons you missed last time",
+    "Question last time mistaken": "Review: questions you missed last time",
+    "Question mistaken one of last 3 times": "Review: questions you missed recently",
+    "Focused test on difficult lesson": "Focus on a difficult lesson",
+    "Random test on all questions asked in the past": "Review: past questions, at random",
+    "Test on worst error rate questions": "Review: the questions you miss most",
+    "Test on oldest last failed questions": "Review: missed questions not seen for a long time",
+}
 
 S = {
     "tavola": None, "corso": "", "azione": None, "descrizione": "", "ll": [], "pos": None,
     "risultati": {}, "risposte": set(), "errori": {}, "nuova": True, "fase": "fine",
     "intro": [], "intro_animata": False, "num_mosse": 0, "da_mostrare": 0, "messaggio": None,
-    "partenza": 0.0, "da_inviare": False, "nuova_lezione": None,
+    "partenza": 0.0, "da_inviare": False, "nuova_lezione": None, "totale": 0,
 }
 
 
@@ -53,9 +75,22 @@ class Servizio(RuntimeError):
 # the service
 # --------------------------------------------------------------------------- #
 def indirizzo():
-    """The service address of Setup, ending with '/' as the desktop expects it."""
-    url = (config.base_url or "").strip()
+    """The service address of Setup, otherwise the site's, ending with '/' as
+    the desktop expects it."""
+    url = (config.base_url or "").strip() or PREDEFINITO["url"].strip()
     return url if not url or url.endswith("/") else url + "/"
+
+
+def predefinito(url):
+    """The page tells the site's BrainMaster address (web/sito.json)."""
+    PREDEFINITO["url"] = url or ""
+    return {"ok": True, "indirizzo": indirizzo(), "del_sito": not (config.base_url or "").strip()}
+
+
+def servizio():
+    """Where BrainMaster is: the address, whether it is the site's, the admin token."""
+    return {"indirizzo": indirizzo(), "del_sito": bool(PREDEFINITO["url"]) and not (config.base_url or "").strip(),
+            "admin": bool((config.admin_token or "").strip())}
 
 
 async def _chiama(percorso, corpo=None, intestazioni=None):
@@ -105,7 +140,7 @@ async def registrati():
 async def corsi():
     """The service's courses (list_courses), for the course chooser."""
     if not indirizzo():
-        return {"ok": False, "messaggio": "Set the BrainMaster service URL in Setup"}
+        return {"ok": False, "messaggio": NESSUN_SERVIZIO}
     try:
         stato, r = await _chiama("list_courses")
     except Servizio as e:
@@ -156,13 +191,19 @@ def stato():
         return {"attiva": False}
     t.messaggio = S["messaggio"]
     pos = S["pos"] or {}
+    lezione = str(pos.get("id_lesson", ""))
+    if S["corso"] and lezione.startswith(S["corso"]) and len(lezione) > len(S["corso"]):
+        lezione = lezione[len(S["corso"]):]          # the service's id is course + lesson
     return t.stato(
-        attiva=True, modo="lezioni", fase=S["fase"], corso=S["corso"], descrizione=S["descrizione"],
-        lezione=pos.get("id_lesson", ""), test=pos.get("id_test", ""),
-        restanti=len(S["ll"]), domande=len(S["risultati"]),
+        attiva=True, modo="lezioni", fase=S["fase"], corso=S["corso"],
+        descrizione=DESCRIZIONI.get(S["descrizione"].rstrip("."), S["descrizione"]),
+        lezione=lezione, test=pos.get("id_test", ""),
+        restanti=len(S["ll"]), domande=len(S["risultati"]), totale=S["totale"],
         giuste=sum(1 for k in S["risposte"] if S["risultati"][k].result == 1),
+        da_ripetere=sum(1 for v in S["errori"].values() if v > 0),
         risposte=len(S["risposte"]), nuova=S["nuova"], da_inviare=S["da_inviare"],
         nuova_lezione=S["nuova_lezione"], umano=S["fase"] == "risolvi",
+        tocca="White" if t.gs.board().turn == chess.WHITE else "Black",
     )
 
 
@@ -171,7 +212,7 @@ async def inizia(corso, num_mosse=0, introduzione="skip"):
     service for a set of questions and show the first one."""
     corso = (corso or "").strip()
     if not indirizzo():
-        return {"ok": False, "messaggio": "Set the BrainMaster service URL in Setup"}
+        return {"ok": False, "messaggio": NESSUN_SERVIZIO}
     if not corso:
         return {"ok": False, "messaggio": "Choose a course"}
     if S["da_inviare"]:
@@ -194,7 +235,7 @@ async def inizia(corso, num_mosse=0, introduzione="skip"):
         # action 0, "No test available at the moment", comes with no questions
         return {"ok": False, "messaggio": "No test to practice right now for this course", "nuova_lezione": nuova}
     S.update(corso=corso, azione=int(r["action"]), descrizione=r.get("description") or "",
-             ll=list(domande), risultati={}, risposte=set(), errori={}, num_mosse=int(num_mosse or 0),
+             ll=list(domande), totale=len(domande), risultati={}, risposte=set(), errori={}, num_mosse=int(num_mosse or 0),
              intro_animata=(introduzione == "replay"), da_inviare=False, nuova_lezione=nuova, pos=None)
     return _mostra(S["ll"].pop(0))
 
@@ -345,8 +386,13 @@ async def _finisci():
     S["fase"] = "fine"
     S["da_inviare"] = totale > 0
     esito = await invia()
-    testo = f"Number of correct answers: {giuste} over {totale}"
-    S["messaggio"] = testo + (f". {esito['messaggio']}" if not esito["ok"] else "")
+    testo = f"Lesson over: {giuste} right at the first try out of {totale}"
+    if not totale:
+        S["messaggio"] = "Lesson over: no question answered, nothing to save"
+    elif esito["ok"]:
+        S["messaggio"] = f"{testo}. Answers saved on BrainMaster"
+    else:
+        S["messaggio"] = f"{testo}. {esito['messaggio']}"
     return {"ok": True, "stato": stato()}
 
 
@@ -386,7 +432,7 @@ async def crea_corso(base):
     position a question. What is already on the service is left as it is, so
     running it again adds only what is new."""
     if not indirizzo():
-        return {"ok": False, "messaggio": "Set the BrainMaster service URL in Setup"}
+        return {"ok": False, "messaggio": NESSUN_SERVIZIO}
     if base not in LB.learningBases:
         return {"ok": False, "messaggio": "Choose a learning base"}
     lezioni_file = os.path.join(LB.DATA_FOLDER, f"lessons_{base}.json")
@@ -447,6 +493,8 @@ def basi_con_lezioni():
 AZIONI = {
     "stato": lambda: {"ok": True, "stato": stato()},
     "corsi": corsi,
+    "predefinito": predefinito,
+    "servizio": servizio,
     "inizia": inizia,
     "passo_introduzione": passo_introduzione,
     "bersagli": lambda da: S["tavola"].bersagli(da) if S["tavola"] is not None and S["fase"] == "risolvi" else [],

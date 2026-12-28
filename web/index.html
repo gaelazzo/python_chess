@@ -321,41 +321,49 @@
 
     <!-- ============================================================ BrainMaster -->
     <div class="schermo" data-modo="lezioni">
+      <div class="pannello benvenuto" id="l-benvenuto" hidden>
+        <p><b>BrainMaster is not available on this site yet.</b> BrainMaster is a free lesson service: it unlocks
+          the lessons of a course one at a time and chooses the questions you should review, from your answers.
+          If you have the address of a BrainMaster service, write it in Setup.</p>
+        <div class="riga"><button id="l-imposta">Write the address in Setup</button></div>
+      </div>
       <div class="pannello">
         <h2>BrainMaster lessons</h2>
-        <p class="nota">Lessons planned by the BrainMaster service: it unlocks the lessons of a course one at a time
+        <p class="nota">Lessons planned by BrainMaster, free: it unlocks the lessons of a course one at a time
           and chooses the questions to review. Each question is a position: answer with the best move. A missed
           question comes back until you get it right 3 times; at the end the answers go to BrainMaster.</p>
         <div id="l-servizio" class="nota"></div>
         <div class="campi">
           <label>Course <select id="l-corso"></select></label>
-          <label>Lead-in <select id="l-intro"><option value="skip">Skip</option><option value="replay">Replay</option></select></label>
+          <label>Lead-in <select id="l-intro"><option value="skip">Skip</option><option value="replay">Replay the moves</option></select></label>
           <label>Moves to show <input type="number" id="l-mosse" min="0" max="10" value="4"></label>
         </div>
         <div class="riga">
-          <button id="l-via" class="primario">Exercise</button>
+          <button id="l-via" class="primario">Start a lesson</button>
           <button id="l-aggiorna" title="Ask BrainMaster for its courses again">Reload the courses</button>
         </div>
       </div>
       <div class="pannello" id="l-sessione" hidden>
         <div id="l-intestazione" class="nota"></div>
-        <div id="l-conti"></div>
+        <div id="l-stato"></div>
+        <div id="l-conti" class="nota"></div>
         <div class="riga">
-          <button id="l-soluzione" title="Show the solution, after a mistake (H)">Solution</button>
+          <button id="l-soluzione" title="Show the solution of a question missed before (H)">Solution</button>
           <button id="l-altre" title="Two more moves of the continuation (+)">More moves</button>
           <button id="l-prossima" class="primario" title="Next question (N)">Next</button>
           <button id="l-invia" hidden>Send the answers</button>
           <button id="l-esci" title="End the lesson: the answers given go to BrainMaster (Q)">End lesson</button>
         </div>
       </div>
-      <div class="pannello">
+      <div class="pannello" id="l-amministra">
         <h3>Create a course from a learning base</h3>
-        <p class="nota">For whoever runs the BrainMaster service: it needs the service's admin token (Setup). The
-          base needs lessons: unroll PGN files into it as lesson (Files &amp; bases). Run it again after adding
-          lessons: only what is new is added.</p>
+        <p class="nota">For whoever runs the BrainMaster service. The base needs lessons: unroll PGN files into it
+          as lesson (Files &amp; bases). Run it again after adding lessons: only what is new is added.</p>
         <div class="campi"><label>Base <select id="l-base"></select></label></div>
         <div class="riga"><button id="l-crea">Create course</button></div>
       </div>
+      <p class="nota" id="l-amministra-nota">Running a BrainMaster service? With its admin token in Setup you can
+        create courses here.</p>
     </div>
 
     <!-- ============================================================ improve -->
