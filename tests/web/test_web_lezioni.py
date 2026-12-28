@@ -128,6 +128,8 @@ def test_nothing_to_practice_and_service_not_reachable(servizio, monkeypatch):
     servizio[BM + "suggest_action"] = (400, {"error": "No suggestion available for the student usr_1 in the course c"})
     assert esegui(lezioni.inizia("c")) == {"ok": False, "messaggio": "No test to practice right now for this course",
                                            "nuova_lezione": None}
+    servizio[BM + "suggest_action"] = (200, {"action": 0, "description": "No test available at the moment.", "questions": []})
+    assert esegui(lezioni.inizia("c"))["messaggio"] == "No test to practice right now for this course"
     servizio[BM + "suggest_action"] = (401, {"error": "invalid api key"})
     assert esegui(lezioni.inizia("c"))["messaggio"] == "BrainMaster refused to suggest a test: invalid api key"
     servizio.clear()

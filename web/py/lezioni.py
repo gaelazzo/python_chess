@@ -190,8 +190,9 @@ async def inizia(corso, num_mosse=0, introduzione="skip"):
                 "nuova_lezione": nuova}
     if stato_ != 200 or not isinstance(r, dict) or r.get("action") is None:
         return {"ok": False, "messaggio": str(_errore(stato_, r, "suggest a test")), "nuova_lezione": nuova}
-    if not domande:
-        return {"ok": False, "messaggio": "No positions found", "nuova_lezione": nuova}
+    if not domande or not r.get("action"):
+        # action 0, "No test available at the moment", comes with no questions
+        return {"ok": False, "messaggio": "No test to practice right now for this course", "nuova_lezione": nuova}
     S.update(corso=corso, azione=int(r["action"]), descrizione=r.get("description") or "",
              ll=list(domande), risultati={}, risposte=set(), errori={}, num_mosse=int(num_mosse or 0),
              intro_animata=(introduzione == "replay"), da_inviare=False, nuova_lezione=nuova, pos=None)

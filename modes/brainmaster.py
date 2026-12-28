@@ -478,10 +478,12 @@ def playBrainMaster(learningBaseName:str):
         app.delay(2 )
         return
     action = suggestion.get("action")
-    if action is None:
-        # No quiz right now: the server replied {"error": ...} (HTTP 200), e.g.
-        # nothing left to review for this course. Show a clear message rather than
-        # the generic "service error" handled above.
+    if not action or not suggestion.get("questions"):
+        # No quiz right now: the server replied {"error": ...} (no data of the
+        # student in the course yet), or action 0 ("No test available at the
+        # moment") with no questions. Show a clear message rather than the
+        # generic "service error" handled above, and send no answers: the
+        # service refuses action 0.
         app.main_background()
         BS.drawEndGameText(app.screen, None,
                            "No test to practice right now for this course", size=20)

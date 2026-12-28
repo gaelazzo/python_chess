@@ -91,6 +91,16 @@ versionamento [semantico](https://semver.org/lang/it/).
   monospaziato allineato a sinistra, invece di frasi centrate.
 
 ### Correzioni
+- **BrainMaster lessons, quando il servizio non ha niente da proporre.** Uno
+  studente senza ancora dati nel corso riceve dal servizio «No suggestion
+  available» con l'errore 400, e il desktop diceva «Error accessing the
+  BrainMaster service»; quando non c'è niente da ripassare il servizio propone
+  l'azione 0 senza domande, e il desktop mostrava «No positions found» e poi
+  mandava le risposte (nessuna) con l'azione 0, che il servizio rifiuta. Ora in
+  tutti e due i casi dice «No test to practice right now for this course» e
+  non manda niente. Lo sblocco di una lezione nuova, su un PC dove il corso non
+  è stato creato (senza `lessons_<corso>.json`), si fermava con un errore: ora
+  non sblocca niente e va avanti. Anche la versione web, per l'azione 0.
 - **Scaricamento da Chess.com: un mese che non arriva non lascia più un buco.**
   Le partite si scaricano un mese alla volta; un mese a cui Chess.com non
   rispondeva (rallentamento, errore del server, rete assente) veniva saltato in

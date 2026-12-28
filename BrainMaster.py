@@ -259,19 +259,24 @@ def ask_for_quiz(id_course:str, id_student:str):
         response = requests.post(url, json=payload, headers=_student_headers())
 
         # Check the result
-        if response.status_code == 200:
-            res = response.json()
-            # The server replies 200 + {"error": ...} when there is no suggestion
-            # available (e.g. nothing left to review for this course). It's a valid
-            # outcome, not a failure: return it so the caller can tell it apart
-            # from a real service error (which yields None below).
-            if isinstance(res, dict) and "error" in res:
+        if response.status_code in (200, 400):
+            try:
+                res = response.json()
+            except ValueError:
+                res = None
+            # No suggestion is a valid outcome, not a failure: the service replies
+            # 400 {"error": "No suggestion available ..."} when the student has no
+            # data in the course yet, and 200 {"error": ...} from suggest_test.
+            # Return it so the caller can tell it apart from a real service
+            # error (which yields None below).
+            if isinstance(res, dict) and "error" in res and (
+                    response.status_code == 200 or str(res["error"]).startswith("No suggestion")):
                 print('No suggestion available:', res["error"])
                 return res
-            print(f'Quiz received: {res["action"]} {res["description"]}')
-            return res
-        else:
-            print('Error:', response.status_code, response.text)
+            if response.status_code == 200 and isinstance(res, dict):
+                print(f'Quiz received: {res["action"]} {res["description"]}')
+                return res
+        print('Error:', response.status_code, response.text)
     except Exception as e:
         print('Error in request:', str(e))
 
@@ -395,13 +400,20 @@ def unlock_new_lesson(id_course:str)->str:
         print('Error in request:', str(e))
         return None
 
+    lessons_file = os.path.join(DATA_FOLDER, f"lessons_{id_course}.json")
+    if not os.path.exists(lessons_file):
+        # The lessons of a course are known only where the course was created
+        # (Create Course for BrainMaster): elsewhere there is nothing to unlock.
+        print(f"Course: {id_course} has no {os.path.basename(lessons_file)} here: no lesson to unlock")
+        return None
+
     lesson_unlocks:Dict[str,datetime] = {}
     fname =os.path.join(DATA_FOLDER,f'unlock_{id_course}.json')
 
     if os.path.exists(fname):
         lesson_unlocks = json_helper.read_struct(fname)
 
-    quizNames = json_helper.read_struct(os.path.join(DATA_FOLDER,f"lessons_{id_course}.json"))
+    quizNames = json_helper.read_struct(lessons_file)
 
     for idtest, idlesson in quizNames.items():
         if idlesson in lesson_unlocks:
