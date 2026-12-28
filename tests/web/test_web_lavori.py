@@ -154,6 +154,26 @@ def test_improve_reports_a_site_without_games(internet):
     assert r["risultati"] == [] and "No games" in r["avvisi"][0]
 
 
+def test_stop_during_a_chesscom_download_writes_nothing(internet, cartelle, monkeypatch):
+    """Stop after the newest month: saving it would move the starting month
+    forward, and the older months would never be asked again."""
+    import rete
+    archivi = ["https://api.chess.com/pub/player/me/games/2026/10", "https://api.chess.com/pub/player/me/games/2026/11"]
+    internet["https://api.chess.com/pub/player/me/games/archives"] = (200, {"archives": archivi})
+    partita = PARTITE.split('[Event "g2"]')[0]
+    for url in archivi:
+        internet[url] = (200, {"games": [{"end_time": 1700000000, "pgn": partita.replace("g1", url[-2:])}]})
+    domande = iter([False, True, True, True])
+    monkeypatch.setattr(rete, "interrotto", lambda: next(domande))
+    r = esegui(lavori.scarica("chesscom", "me", "mine"))
+    assert not r["ok"] and r["messaggio"] == "Stopped: nothing saved"
+    assert not os.path.exists(cartelle / "pgn" / "mine.pgn")
+    domande = iter([False, True, True, True])
+    r = esegui(lavori.migliora("me", None, "tactics", "quick", None, None, "chesscom"))
+    assert r["fermato"] and r["risultati"] == [] and r["avvisi"] == ["Chess.com: Stopped: nothing saved"]
+    assert not os.path.exists(cartelle / "pgn" / "me_games.pgn")
+
+
 def test_study_advisor_and_focused_analysis(motore, cartelle):
     scrivi_pgn(cartelle / "pgn", "games.pgn", PARTITE)
     r = lavori.consiglio("me", None, "games")

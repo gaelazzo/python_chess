@@ -92,9 +92,13 @@ versionamento [semantico](https://semver.org/lang/it/).
   rispondeva (rallentamento, errore del server, rete assente) veniva saltato in
   silenzio, e lo scaricamento seguente, che riparte dall'ultimo mese già nel
   file, non lo chiedeva più. Ora lo scaricamento si ferma senza scrivere niente
-  e dice «Chess.com did not answer for <mese>: nothing saved, try again», nel
+  e dice «Chess.com did not answer for 2026-10: nothing saved, try again»
+  (col mese mancante), nel
   desktop (Tools e Improve) e nel web. Test in `tests/test_chess_com_download.py`
-  e `tests/web/test_web_rete.py`.
+  e `tests/web/test_web_rete.py`. Nel web anche **Stop** durante lo
+  scaricamento da Chess.com non salva niente («Stopped: nothing saved»): i
+  mesi recenti già presi avrebbero spostato in avanti il mese di partenza e i
+  più vecchi non sarebbero più stati chiesti (`tests/web/test_web_lavori.py`).
 - **Partite date per analizzate senza esserlo.** Le basi memorizzavano un
   *intervallo* di date `[prima, ultima]`: aggiungendo al PGN partite più vecchie
   di quelle già analizzate, la prima di esse allargava l'intervallo all'indietro

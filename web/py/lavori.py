@@ -175,6 +175,8 @@ async def scarica(sito, user, file_pgn, colore=None, quante=None):
             n = await rete.scarica_lichess(user, file_pgn, colore, quante)
         else:
             n = await rete.scarica_chesscom(user, file_pgn, colore, quante)
+    except rete.Fermato as e:
+        return {"ok": False, "messaggio": str(e)}
     except Exception as e:
         return {"ok": False, "messaggio": f"Download error: {e}"}
     archivio.salva()
@@ -204,6 +206,10 @@ async def migliora(user, color, focus, effort, limit=None, lichess_user=None, si
                 await rete.scarica_lichess(nick, pgn, color, limit)
             else:
                 await rete.scarica_chesscom(nick, pgn, color, limit)
+        except rete.Fermato as e:
+            avvisi.append(f"{site_label}: {e}")
+            stopped = True
+            break
         except Exception as e:
             avvisi.append(f"{site_label} download error: {e}")
             continue

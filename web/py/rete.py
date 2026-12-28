@@ -45,6 +45,10 @@ def progresso(testo):
         pass
 
 
+class Fermato(RuntimeError):
+    """The user pressed Stop during a download: nothing was written."""
+
+
 def interrotto():
     """True when the user pressed Stop on the page."""
     try:
@@ -174,8 +178,10 @@ async def scarica_chesscom(user, output_file, color=None, max_games=None):
     oggi = int(datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
     tenute = []
     for k, archivio in enumerate(reversed(archivi)):
+        # Stop writes nothing either: the months saved so far would move the
+        # starting month forward, and the older ones would never be asked again.
         if interrotto():
-            break
+            raise Fermato("Stopped: nothing saved")
         progresso(f"Chess.com: month {k + 1}/{len(archivi)}, {len(tenute)} new games")
         # A month that does not arrive stops everything, writing nothing: skipped,
         # it would stay out of the file for good (the next run starts from the
