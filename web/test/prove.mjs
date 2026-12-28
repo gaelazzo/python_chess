@@ -49,7 +49,7 @@ async function aspettaMessaggio(p, re, ms = 20000) {
 }
 
 prova("avvio: every screen opens", async p => {
-  for (const m of ["analisi", "gioco", "posizioni", "aperture", "finali", "migliora", "consiglio", "file", "impostazioni"]) {
+  for (const m of ["analisi", "gioco", "posizioni", "aperture", "finali", "lezioni", "migliora", "consiglio", "file", "impostazioni"]) {
     await modo(p, m)
     verifica(await p.valuta(`document.querySelector('.schermo[data-modo="${m}"]').classList.contains("attivo")`), m + " not shown")
   }
@@ -300,6 +300,128 @@ prova("lichess: refused, sign in, the token in Setup, sign out, cancel", async p
   } finally {
     await p.intercetta(null)
   }
+  await modo(p, "analisi")
+})
+
+// ------------------------------------------------------------------ BrainMaster
+// A BrainMaster answered by the test (as the service with cors_origins: the
+// preflight allows the student headers), so the screen is tried without a service.
+prova("brainmaster: a lesson against a fake service", async p => {
+  const BM = "http://bm.finto/api/"
+  const visto = {risposte: null, chiamate: []}
+  const domanda = {id_question: "111", id_test: "c-1", id_lesson: "cL1", id_type: 1, explanation: "no",
+                   question: "e2e4 e7e5 g1f3", rightAnswer: "b8c6"}
+  const testata = (req, nome) => Object.entries(req.headers).find(([k]) => k.toLowerCase() === nome)?.[1]
+  await p.intercetta("http://bm.finto/*", req => {
+    const u = new URL(req.url)
+    if (req.method === "OPTIONS") return {status: 204, headers: {"Access-Control-Allow-Headers": "Content-Type, X-Student-Id, X-Api-Key, X-Admin-Token"}}
+    const via = u.pathname.replace("/api/", "")
+    visto.chiamate.push(via)
+    if (via === "list_courses") return {body: ["c", "d"]}
+    if (via === "register") return {body: {id_student: "usr_finto", api_key: "chiave-finta"}}
+    if (via === "suggest_new_lesson") return {body: {result: false}}
+    if (via === "suggest_action") {
+      visto.studente = testata(req, "x-student-id")
+      return {body: {action: 1, description: "Tests available still never asked", questions: [domanda]}}
+    }
+    if (via === "give_answers") { visto.risposte = JSON.parse(req.postData); return {body: {message: "Operation successful"}} }
+    return {status: 404, body: {error: "not here"}}
+  })
+  try {
+    await modo(p, "lezioni")
+    verifica(/Set the BrainMaster service URL in Setup/.test(await p.testo("#l-servizio")), "no hint to Setup: " + await p.testo("#l-servizio"))
+    await modo(p, "impostazioni")
+    await p.scrivi('#imp-campi [data-k="base_url"]', BM)
+    await p.clicSu("#imp-salva")
+    await modo(p, "lezioni")
+    await p.aspetta(`/2 courses/.test(document.querySelector("#l-servizio").innerText)`, 10000)
+    await p.scegli("#l-corso", "c")
+    await p.scegli("#l-mosse", "0")
+    await p.clicSu("#l-via")
+    await p.aspetta(`!document.querySelector("#l-sessione").hidden && document.querySelector("#lavoro").hidden`, 10000)
+    verifica(visto.studente === "usr_finto", "suggest_action without the student: " + visto.studente)
+    verifica(await p.pezzo("f3") === "wn" && await p.pezzo("b8") === "bn", "not the question's position")
+    verifica(await p.valuta(`document.querySelector("#l-soluzione").disabled`), "solution offered on a new question")
+    // wrong: the right move is shown, the move is taken back, the question asked again
+    await p.mossa("a7", "a6")
+    await aspettaMessaggio(p, /Not the right move: the right one is Nc6/)
+    await p.aspetta(`!!document.querySelector('#board [data-piece="bp"][data-square="a7"]')`, 8000)
+    // right 3 times: at once, then twice more after Next
+    for (let k = 0; k < 3; k++) {
+      if (k) { await p.clicSu("#l-prossima"); await p.aspetta(`document.querySelector("#lavoro").hidden && !!document.querySelector('#board [data-piece="bn"][data-square="b8"]')`, 8000) }
+      await p.mossa("b8", "c6")
+      await aspettaMessaggio(p, k < 2 ? /^Right/ : /^Position solved/)
+    }
+    await p.clicSu("#l-prossima")
+    await aspettaMessaggio(p, /^Number of correct answers: 0 over 1$/, 10000)
+    const r = visto.risposte || {}
+    verifica(r.id_course === "c" && r.id_student === "usr_finto" && r.action === 1 && r.answers?.length === 1 &&
+             r.answers[0].id_question === "111" && r.answers[0].result === 0, "answers sent: " + JSON.stringify(r))
+    verifica(await p.valuta(`document.querySelector("#l-invia").hidden`), "the answers look not sent")
+    verifica(visto.chiamate.filter(c => c === "register").length === 1, "calls: " + visto.chiamate)
+  } finally {
+    await p.intercetta(null)
+  }
+  await modo(p, "impostazioni")
+  await p.scrivi('#imp-campi [data-k="base_url"]', "")
+  await p.clicSu("#imp-salva")
+  await modo(p, "analisi")
+})
+
+// The real service, only with HIRES_BRAINMASTER_URL (a BrainMaster started for
+// the tests, with this page in cors_origins and its own database) and
+// HIRES_BRAINMASTER_ADMIN (its admin token, to create the course).
+const BM_URL = process.env.HIRES_BRAINMASTER_URL || ""
+const BM_ADMIN = process.env.HIRES_BRAINMASTER_ADMIN || ""
+if (BM_URL && BM_ADMIN) prova("brainmaster: create a course and take a lesson on the real service", async p => {
+  // a base with a lesson: the White moves of 1.e4 e5 2.Nf3 Nc6 3.Bc4
+  await modo(p, "file")
+  await p.carica("#carica-pgn", path.join(DATI, "lezione.pgn"))
+  await p.scrivi("#f-nome", "webprova")
+  await p.clicSu("#f-crea")
+  await p.scegli("#u-pgn", "lezione")
+  await p.scegli("#u-base", "webprova")
+  await p.scegli("#u-colore", "1")
+  await p.valuta(`document.querySelector("#u-lezione").checked = true`)
+  await p.clicSu("#u-via")
+  await p.aspetta(`document.querySelector("#finestra").open`, 30000)
+  await p.clicSu("#fi-azioni button")
+  await modo(p, "impostazioni")
+  await p.scrivi('#imp-campi [data-k="base_url"]', BM_URL)
+  await p.scrivi('#imp-campi [data-k="admin_token"]', BM_ADMIN)
+  await p.clicSu("#imp-salva")
+  // the course
+  await modo(p, "lezioni")
+  await p.scegli("#l-base", "webprova")
+  await p.clicSu("#l-crea")
+  await p.aspetta(`document.querySelector("#finestra").open`, 60000)
+  const creato = await p.testo("#fi-corpo")
+  await p.clicSu("#fi-azioni button")
+  verifica(/^Base webprova added to BrainMaster: (1 lessons and 3 questions|0 lessons and 0 questions, 4 already there)$/.test(creato),
+           "course: " + creato)
+  await p.aspetta(`[...document.querySelectorAll("#l-corso option")].some(o => o.value === "webprova")`, 10000)
+  // the lesson: the first question wrong once, then every question right
+  await p.scegli("#l-corso", "webprova")
+  await p.scegli("#l-mosse", "0")
+  await p.clicSu("#l-via")
+  await p.aspetta(`document.querySelector("#lavoro").hidden && (document.querySelector("#finestra").open || !document.querySelector("#l-sessione").hidden)`, 60000)
+  verifica(!(await p.valuta(`document.querySelector("#finestra").open`)), "no lesson: " + await p.testo("#fi-corpo"))
+  verifica(/new lesson unlocked: lezione/.test(await p.testo("#l-conti")), "no lesson unlocked: " + await p.testo("#l-conti"))
+  const giusta = async () => await p.pezzo("e2") === "wp" ? ["e2", "e4"] : await p.pezzo("g1") === "wn" ? ["g1", "f3"] : ["f1", "c4"]
+  await p.mossa("a2", "a3")
+  await aspettaMessaggio(p, /Not the right move/)
+  await p.aspetta(`!!document.querySelector('#board [data-piece="wp"][data-square="a2"]')`, 8000)
+  for (let k = 0; k < 20; k++) {
+    const [da, a] = await giusta()
+    await p.mossa(da, a)
+    await aspettaMessaggio(p, /^(Right|Position solved)/)
+    await p.clicSu("#l-prossima")
+    await p.aspetta(`document.querySelector("#lavoro").hidden`, 30000)
+    if (/^Number of correct answers/.test(await messaggio(p))) break
+  }
+  const fine = await messaggio(p)
+  verifica(/^Number of correct answers: \d+ over \d+$/.test(fine), "end: " + fine)
+  verifica(await p.valuta(`document.querySelector("#l-invia").hidden`), "the answers were not saved: " + fine)
   await modo(p, "analisi")
 })
 

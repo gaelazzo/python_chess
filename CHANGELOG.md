@@ -9,7 +9,7 @@ versionamento [semantico](https://semver.org/lang/it/).
 ### Aggiunte
 - **Versione web (`web/`)**: il programma nel browser, accanto al desktop che
   resta com'è, con le stesse regole (i moduli del desktop girano con Pyodide
-  così come sono). Nove schermate: **Analysis** (varianti, commenti e simboli,
+  così come sono). Dieci schermate: **Analysis** (varianti, commenti e simboli,
   trasposizioni, motore, libro, le tue partite, database e piani dei maestri di
   Lichess con le frecce, idee per struttura, lacune del repertorio, coach, salva
   come tattica, partite dei file PGN, posizione da FEN o con l'editor grafico
@@ -17,21 +17,25 @@ versionamento [semantico](https://semver.org/lang/it/).
   desktop), **Play** contro il
   motore (ELO, ELO MAX, libro di aperture), **Solve positions**, **Study
   openings**, **Endgames** (giudicati dal servizio delle tablebase di Lichess,
-  fino a 7 pezzi, o dal motore), **Improve**, **Study advisor**, **Files &
+  fino a 7 pezzi, o dal motore), **BrainMaster** (le lezioni del servizio,
+  come `modes/brainmaster.py`, e la creazione di un corso da una base con
+  lezioni; il servizio deve ammettere la pagina in `cors_origins`), **Improve**, **Study advisor**, **Files &
   bases** (basi, aggiorna e srotola, scarica le partite da Chess.com e Lichess,
   carica e scarica i file) e **Setup**, con **Sign in with Lichess**:
   ognuno entra col proprio account e il token arriva da solo (il campo per
   incollarlo resta). Il motore è Stockfish 19 lite nel
   browser (GPL-3.0, `web/engine/`). Le cartelle `data`, `pgn`, `openings`,
   `endgames`, `books` restano nella memoria del browser; le basi del desktop si
-  portano caricandone i file. Non ci sono BrainMaster (per ora), Watch e la
-  voce. Vedi `web/LEGGIMI.md`.
-- **Test della versione web**: `tests/web/` (81 test, con la suite: un motore
+  portano caricandone i file. Non ci sono Watch e la voce. Vedi
+  `web/LEGGIMI.md`.
+- **Test della versione web**: `tests/web/` (95 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
-  confrontata con quella del desktop) e `web/test/prove.mjs` (14 test nella
+  confrontata con quella del desktop) e `web/test/prove.mjs` (15 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
-  finto, più 6 sulla rete vera di Lichess e
-  Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`).
+  finto e BrainMaster con un servizio finto, più 6 sulla rete vera di Lichess e
+  Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un
+  BrainMaster vero, solo con `HIRES_BRAINMASTER_URL` e
+  `HIRES_BRAINMASTER_ADMIN`).
 - **Migliora dalle tue partite ora prende anche da Lichess.** Campi separati
   **Utente Chess.com** e **Utente Lichess** (i nick di solito non coincidono) e
   selettore **Sito**: *Chess.com*, *Lichess* o *Entrambi*. Chi gioca solo su

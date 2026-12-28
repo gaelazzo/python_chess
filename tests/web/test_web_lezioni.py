@@ -1,0 +1,212 @@
+"""BrainMaster lessons in the page (web/py/lezioni.py), against a fake service:
+the same calls as the desktop's BrainMaster.py, and the rules of
+modes/brainmaster.playBrainMasterSet (right at the first try, or 3 times right
+after a mistake; at the end the answers given go to give_answers)."""
+import json
+import os
+
+import pytest
+
+from conftest import RICHIESTE, esegui, scrivi_pgn
+from config import config
+
+import archivio
+import lezioni
+
+BM = "http://bm.test/api/"
+
+# 1.e4 e5 2.Nf3 ?  (Nc6)   and   1.d4 ?  (d5)
+D1 = {"id_question": "111", "id_test": "c-1", "id_lesson": "cL1", "id_type": 1, "explanation": "no",
+      "question": "e2e4 e7e5 g1f3", "rightAnswer": "b8c6"}
+D2 = {"id_question": "222", "id_test": "c-1", "id_lesson": "cL1", "id_type": 1, "explanation": "no",
+      "question": "d2d4", "rightAnswer": "d7d5"}
+
+
+@pytest.fixture
+def servizio(internet, monkeypatch, cartelle):
+    for k in ("base_url", "id_student", "api_key", "admin_token"):
+        monkeypatch.setattr(config, k, "")
+    config.base_url = BM.rstrip("/")          # Setup without the final slash: still right
+    lezioni.S.update(tavola=None, fase="fine", da_inviare=False, ll=[], risultati={}, risposte=set())
+    internet.update({
+        BM + "register": (200, {"id_student": "usr_1", "api_key": "chiave"}),
+        BM + "suggest_new_lesson": (200, {"result": False}),
+        BM + "suggest_action": (200, {"action": 1, "description": "Tests available still never asked",
+                                      "questions": [D1, D2]}),
+        BM + "give_answers": (200, {"message": "Operation successful"}),
+        BM + "list_courses": (200, ["c", "d"]),
+    })
+    return internet
+
+
+def chiamate(percorso):
+    return [(u, kw) for u, kw in RICHIESTE if u == BM + percorso]
+
+
+def corpo(percorso, k=-1):
+    return json.loads(chiamate(percorso)[k][1]["body"])
+
+
+def test_courses_and_registration_at_the_first_lesson(servizio, cartelle):
+    assert esegui(lezioni.corsi()) == {"ok": True, "corsi": ["c", "d"], "studente": ""}
+    assert not chiamate("register")             # only when a lesson starts
+    r = esegui(lezioni.inizia("c"))
+    assert r["ok"] and config.id_student == "usr_1" and config.api_key == "chiave"
+    salvato = json.loads((cartelle / "data" / "config.json").read_text(encoding="utf-8"))
+    assert salvato["id_student"] == "usr_1" and salvato["api_key"] == "chiave"
+    _, kw = chiamate("suggest_action")[0]
+    assert kw["headers"]["X-Student-Id"] == "usr_1" and kw["headers"]["X-Api-Key"] == "chiave"
+    assert corpo("suggest_action") == {"id_course": "c", "id_student": "usr_1"}
+    # registered once
+    esegui(lezioni.inizia("c"))
+    assert len(chiamate("register")) == 1
+
+
+def test_a_lesson_as_the_desktop(servizio):
+    r = esegui(lezioni.inizia("c", num_mosse=0))
+    s = r["stato"]
+    assert s["fase"] == "risolvi" and s["lezione"] == "cL1" and s["nero_sotto"] and s["tratto"] == "b"
+    assert not lezioni.soluzione()["ok"]          # no solution on a new question
+    # D1 right at the first try
+    r = lezioni.mossa("b8", "c6")
+    assert r["esito"] == "giusta" and r["stato"]["messaggio"] == "Right" and r["stato"]["fase"] == "continua"
+    # D2: wrong, the right move is shown, then asked again at once
+    r = esegui(lezioni.prossima())
+    assert r["stato"]["nero_sotto"] and r["stato"]["nuova"] and r["stato"]["restanti"] == 0
+    r = lezioni.mossa("e7", "e5")
+    assert r["esito"] == "sbagliata"
+    assert r["stato"]["messaggio"] == "Not the right move: the right one is d5"
+    assert lezioni.ritira()["stato"]["fen"].split()[0] == "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR"
+    assert lezioni.soluzione()["stato"]["messaggio"] == "Solution: d5"
+    assert lezioni.mossa("d7", "d5")["stato"]["messaggio"] == "Right"     # 1 of 3: back in the queue
+    r = esegui(lezioni.prossima())
+    assert r["stato"]["test"] == "c-1" and r["stato"]["restanti"] == 0 and not r["stato"]["nuova"]
+    assert lezioni.mossa("d7", "d5")["stato"]["messaggio"] == "Right"     # 2 of 3
+    esegui(lezioni.prossima())
+    assert lezioni.mossa("d7", "d5")["stato"]["messaggio"] == "Position solved"
+    r = esegui(lezioni.prossima())
+    assert r["stato"]["fase"] == "fine"
+    assert r["stato"]["messaggio"] == "Number of correct answers: 1 over 2"
+    inviato = corpo("give_answers")
+    assert inviato["id_course"] == "c" and inviato["id_student"] == "usr_1" and inviato["action"] == 1
+    risposte = {a["id_question"]: a for a in inviato["answers"]}
+    assert risposte["111"]["result"] == 1 and risposte["222"]["result"] == 0
+    assert set(risposte["111"]) == {"adate", "id_question", "result", "timeElapsed", "notesTime"}
+    assert not r["stato"]["da_inviare"]
+
+
+def test_end_lesson_sends_only_the_answers_given(servizio):
+    esegui(lezioni.inizia("c"))
+    lezioni.mossa("a7", "a6")                     # D1 wrong
+    lezioni.ritira()
+    r = esegui(lezioni.esci())
+    assert r["stato"]["fase"] == "fine" and r["stato"]["messaggio"] == "Number of correct answers: 0 over 1"
+    assert [a["id_question"] for a in corpo("give_answers")["answers"]] == ["111"]
+
+
+def test_end_lesson_before_any_answer_sends_nothing(servizio):
+    esegui(lezioni.inizia("c"))
+    esegui(lezioni.esci())
+    assert not chiamate("give_answers")
+
+
+def test_answers_not_saved_are_kept_to_send_again(servizio):
+    servizio[BM + "give_answers"] = (500, "Internal Server Error")
+    esegui(lezioni.inizia("c"))
+    lezioni.mossa("b8", "c6")
+    r = esegui(lezioni.esci())
+    assert r["stato"]["da_inviare"]
+    assert r["stato"]["messaggio"].startswith("Number of correct answers: 1 over 1. BrainMaster could not save the answers (500)")
+    assert not esegui(lezioni.inizia("c"))["ok"]  # not a new lesson before the answers are saved
+    servizio[BM + "give_answers"] = (200, {"message": "Operation successful"})
+    r = esegui(lezioni.invia())
+    assert r["ok"] and not r["stato"]["da_inviare"] and r["stato"]["messaggio"] == "Answers saved on BrainMaster (1)"
+    assert corpo("give_answers", 0) == corpo("give_answers", 1)
+
+
+def test_nothing_to_practice_and_service_not_reachable(servizio, monkeypatch):
+    servizio[BM + "suggest_action"] = (400, {"error": "No suggestion available for the student usr_1 in the course c"})
+    assert esegui(lezioni.inizia("c")) == {"ok": False, "messaggio": "No test to practice right now for this course",
+                                           "nuova_lezione": None}
+    servizio[BM + "suggest_action"] = (401, {"error": "invalid api key"})
+    assert esegui(lezioni.inizia("c"))["messaggio"] == "BrainMaster refused to suggest a test: invalid api key"
+    servizio.clear()
+    monkeypatch.setattr(config, "id_student", "")
+    r = esegui(lezioni.inizia("c"))
+    assert not r["ok"] and r["messaggio"].startswith("BrainMaster cannot be reached at http://bm.test/api/")
+    assert config.id_student == ""
+    monkeypatch.setattr(config, "base_url", "")
+    assert esegui(lezioni.inizia("c"))["messaggio"] == "Set the BrainMaster service URL in Setup"
+    assert esegui(lezioni.corsi())["messaggio"] == "Set the BrainMaster service URL in Setup"
+
+
+def test_a_new_lesson_is_unlocked_when_suggested(servizio, cartelle):
+    servizio[BM + "suggest_new_lesson"] = (200, {"result": True})
+    servizio[BM + "unlock_lesson"] = (200, {"message": "Ok"})
+    (cartelle / "data" / "lessons_c.json").write_text(json.dumps({"1": "Italian", "2": "Spanish"}), encoding="utf-8")
+    r = esegui(lezioni.inizia("c"))
+    assert r["stato"]["nuova_lezione"] == "Italian"
+    assert corpo("unlock_lesson") == {"id_lesson": "cItalian", "id_student": "usr_1", "id_course": "c"}
+    esegui(lezioni.esci())
+    esegui(lezioni.inizia("c"))
+    assert corpo("unlock_lesson")["id_lesson"] == "cSpanish"
+    sbloccate = json.loads((cartelle / "data" / "unlock_c.json").read_text(encoding="utf-8"))
+    assert list(sbloccate) == ["Italian", "Spanish"]
+    # a browser without the course's lessons has nothing to unlock
+    os.remove(cartelle / "data" / "lessons_c.json")
+    esegui(lezioni.esci())
+    n = len(chiamate("unlock_lesson"))
+    assert esegui(lezioni.inizia("c"))["ok"] and len(chiamate("unlock_lesson")) == n
+
+
+def test_create_course_as_the_desktop(servizio, cartelle):
+    scrivi_pgn(cartelle / "pgn", "Italian.pgn", '[Event "r"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 *\n')
+    archivio.crea_base("c")
+    assert lezioni.basi_con_lezioni() == []
+    assert "unroll a PGN into it as lesson" in esegui(lezioni.crea_corso("c"))["messaggio"]
+    archivio.srotola("Italian", "c", True, come_lezione=True)
+    assert lezioni.basi_con_lezioni() == ["c"]
+    config.admin_token = "segreto"
+    servizio[BM + "create_course"] = (200, {"message": "Ok"})
+    servizio[BM + "create_lesson"] = (200, {"message": "Ok"})
+    servizio[BM + "add_question_OpenAnswer"] = (200, {"msg": "OK"})
+    r = esegui(lezioni.crea_corso("c"))
+    assert r == {"ok": True, "messaggio": "Base c added to BrainMaster: 1 lessons and 3 questions"}
+    assert corpo("create_course") == {"id_course": "c", "description": "Chess course"}
+    assert corpo("create_lesson") == {"id_lesson": "cItalian", "id_course": "c", "title": "Italian", "description": "Italian"}
+    domanda = corpo("add_question_OpenAnswer", 0)
+    assert domanda["id_course"] == "c" and domanda["id_lesson"] == "cItalian" and domanda["id_test"].startswith("c-")
+    assert {corpo("add_question_OpenAnswer", k)["rightAnswer"] for k in range(3)} == {"e2e4", "g1f3", "f1c4"}
+    assert all(kw["headers"]["X-Admin-Token"] == "segreto" for u, kw in RICHIESTE if u.startswith(BM))
+    # again: everything is already there
+    servizio[BM + "create_course"] = (400, {"error": "A course with a same id already exists"})
+    servizio[BM + "create_lesson"] = (400, {"error": "lesson cItalian already exists"})
+    servizio[BM + "add_question_OpenAnswer"] = (400, {"error": "question 1 already exists"})
+    assert esegui(lezioni.crea_corso("c"))["messaggio"] == "Base c added to BrainMaster: 0 lessons and 0 questions, 4 already there"
+    # without the right admin token
+    servizio[BM + "create_course"] = (403, {"error": "admin token required"})
+    r = esegui(lezioni.crea_corso("c"))
+    assert r == {"ok": False, "messaggio": "BrainMaster refused to create the course: admin token required "
+                                          "(0 lessons and 0 questions added)"}
+
+
+def test_stop_during_create_course(servizio, cartelle, pagina):
+    scrivi_pgn(cartelle / "pgn", "Italian.pgn", '[Event "r"]\n\n1. e4 e5 2. Nf3 *\n')
+    archivio.crea_base("c")
+    archivio.srotola("Italian", "c", True, come_lezione=True)
+    for p in ("create_course", "create_lesson", "add_question_OpenAnswer"):
+        servizio[BM + p] = (200, {"message": "Ok"})
+    pagina.ferma = True
+    r = esegui(lezioni.crea_corso("c"))
+    assert r["messaggio"] == "Stopped: 1 lessons and 0 questions added; run it again to add the rest"
+
+
+def test_a_new_service_url_forgets_the_old_registration(servizio, monkeypatch):
+    for k in archivio.IMPOSTAZIONI:
+        monkeypatch.setattr(config, k, getattr(config, k))
+    monkeypatch.setattr(config, "api_key", "chiave")
+    config.id_student = "usr_1"
+    archivio.imposta({"base_url": config.base_url, "coach_lang": "it"})
+    assert config.id_student == "usr_1" and config.api_key == "chiave"
+    archivio.imposta({"base_url": "http://altro.test/api/"})
+    assert config.id_student == "" and config.api_key == ""

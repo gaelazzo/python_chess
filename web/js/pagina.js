@@ -31,6 +31,7 @@ const SU_BOARD = {
   posizioni: {bersagli: "bersagli", mossa: "mossa"},
   aperture: {bersagli: "bersagli", mossa: "mossa"},
   finali: {bersagli: "bersagli", mossa: "mossa"},
+  lezioni: {bersagli: "bersagli", mossa: "mossa"},
 }
 
 let pronta = false
@@ -729,6 +730,103 @@ $("p-altre").onclick = async () => {
   try { await continuazione() } finally { occupato = false }
 }
 
+// ================================================================== BrainMaster lessons
+// The rules are those of the desktop (web/py/lezioni.py); the page only waits
+// for the service, which can take a moment.
+async function aggiornaCorsi() {
+  opzioni($("l-base"), chiamaSubito("lezioni", "basi_con_lezioni"))
+  const url = chiamaSubito("archivio", "impostazioni").base_url
+  if (!url) { $("l-servizio").textContent = "Set the BrainMaster service URL in Setup."; opzioni($("l-corso"), []); return }
+  $("l-servizio").textContent = `BrainMaster at ${url}: asking for the courses…`
+  const r = await chiama("lezioni", "corsi")
+  if (!r.ok) { $("l-servizio").textContent = r.messaggio; return }
+  opzioni($("l-corso"), r.corsi, preferenze()["l-corso"])
+  $("l-servizio").textContent = `BrainMaster at ${url}: ${r.corsi.length} course${r.corsi.length === 1 ? "" : "s"}` +
+    (r.studente ? ` · you are ${r.studente}` : " · this browser registers at the first lesson")
+}
+APRI.lezioni = () => { aggiornaCorsi().catch(e => $("l-servizio").textContent = e.message) }
+ricordaCampi("l-corso", "l-intro", "l-mosse")
+DISEGNA.lezioni = s => {
+  $("l-sessione").hidden = false
+  $("l-intestazione").textContent = s.fase === "fine" ? s.corso :
+    `${s.corso} · lesson ${s.lezione} · test ${s.test}` + (s.descrizione ? ` · ${s.descrizione}` : "")
+  $("l-conti").textContent = `${s.restanti} still to ask · ${s.giuste} right at the first try out of ${s.risposte} answered` +
+    (s.nuova_lezione ? ` · new lesson unlocked: ${s.nuova_lezione}` : "")
+  $("l-soluzione").disabled = s.fase !== "risolvi" || s.nuova
+  $("l-altre").disabled = s.fase !== "continua"
+  $("l-prossima").disabled = s.fase === "risolvi" || s.fase === "introduzione" || s.fase === "fine"
+  $("l-esci").disabled = s.fase === "fine"
+  $("l-invia").hidden = !s.da_inviare
+}
+async function introduzioneLezione(s) {
+  while (s && s.fase === "introduzione") {
+    await pausa(600)
+    if (modo !== "lezioni") return
+    s = chiamaSubito("lezioni", "passo_introduzione").stato
+    disegna(s)
+  }
+}
+async function continuazioneLezione() {
+  while (modo === "lezioni") {
+    const r = await chiama("lezioni", "continua")
+    disegna(r.stato)
+    if (!r.altre) break
+    await pausa(500)
+  }
+}
+DOPO.lezioni = async r => {
+  if (r.esito === "giusta") { await pausa(400); await continuazioneLezione() }
+  else if (r.esito === "sbagliata") { await pausa(2500); disegna(chiamaSubito("lezioni", "ritira").stato) }
+}
+async function nuovaDomanda(r) {
+  if (!r) return
+  if (!r.ok) { if (r.messaggio) finestra("BrainMaster", r.messaggio); else if (r.stato) disegna(r.stato); return }
+  disegna(r.stato)
+  occupato = true
+  try { await introduzioneLezione(r.stato) } finally { occupato = false }
+}
+$("l-via").onclick = async () => {
+  if (occupato) return
+  const s = chiamaSubito("lezioni", "stato").stato
+  if (s.attiva !== false && s.fase !== "fine") {
+    if (!confirm("End this lesson and start a new one? The answers given go to BrainMaster.")) return
+    const fine = await lavoro("Sending the answers to BrainMaster…", () => chiama("lezioni", "esci"))
+    if (fine) disegna(fine.stato)
+    if (!fine || fine.stato.da_inviare) return
+  }
+  const r = await lavoro("Asking BrainMaster for a lesson…", () => chiama("lezioni", "inizia", $("l-corso").value,
+                                                                          Number($("l-mosse").value), $("l-intro").value))
+  if (r && r.nuova_lezione && !r.ok) avviso(`New lesson unlocked: ${r.nuova_lezione}`)
+  await nuovaDomanda(r)
+}
+$("l-aggiorna").onclick = () => APRI.lezioni()
+$("l-prossima").onclick = async () => {
+  if (!stato || stato.fase === "fine" || occupato) return
+  const r = await lavoro("Next question…", () => chiama("lezioni", "prossima"))
+  await nuovaDomanda(r)
+}
+$("l-soluzione").onclick = () => azione("soluzione")
+$("l-altre").onclick = async () => {
+  azione("altre_mosse")
+  occupato = true
+  try { await continuazioneLezione() } finally { occupato = false }
+}
+$("l-esci").onclick = async () => {
+  if (!stato || stato.fase === "fine" || occupato) return
+  const r = await lavoro("Sending the answers to BrainMaster…", () => chiama("lezioni", "esci"))
+  if (r) disegna(r.stato)
+}
+$("l-invia").onclick = async () => {
+  const r = await lavoro("Sending the answers to BrainMaster…", () => chiama("lezioni", "invia"))
+  if (r) disegna(r.stato)
+}
+$("l-crea").onclick = async () => {
+  const base = $("l-base").value
+  if (!base) { finestra("Create a course", "No learning base has lessons: unroll a PGN into a base as lesson first (Files & bases)."); return }
+  const r = await lavoro("Creating the course on BrainMaster…", () => chiama("lezioni", "crea_corso", base))
+  if (r) { finestra("Create a course", r.messaggio); if (r.ok) aggiornaCorsi() }
+}
+
 // ================================================================== study openings
 APRI.aperture = () => opzioni($("o-file"), chiamaSubito("archivio", "nomi_pgn", "openings"))
 $("o-file").onchange = () => {
@@ -949,6 +1047,8 @@ const CAMPI = [
   ["coach_use_llm", "Coach: explain with Claude", "si"],
   ["anthropic_api_key", "Coach: Anthropic API key", "segreto"],
   ["coach_lang", "Coach: language (en, it, …)", "testo"],
+  ["base_url", "BrainMaster service URL (e.g. http://localhost:5000/api/)", "testo"],
+  ["admin_token", "BrainMaster admin token (only to create courses)", "segreto"],
 ]
 APRI.impostazioni = () => {
   const v = chiamaSubito("archivio", "impostazioni")
@@ -1092,6 +1192,11 @@ document.addEventListener("keydown", e => {
     if (k === "h") $("p-soluzione").disabled || $("p-soluzione").onclick()
     if (k === "n") $("p-prossima").disabled || $("p-prossima").onclick()
     if (k === "+") $("p-altre").disabled || $("p-altre").onclick()
+  } else if (modo === "lezioni") {
+    if (k === "h") $("l-soluzione").disabled || $("l-soluzione").onclick()
+    if (k === "n") $("l-prossima").disabled || $("l-prossima").onclick()
+    if (k === "+") $("l-altre").disabled || $("l-altre").onclick()
+    if (k === "q") $("l-esci").disabled || $("l-esci").onclick()
   } else if (modo === "aperture") {
     if (k === "h") $("o-suggerimento").onclick()
     if (k === "n") $("o-prossima").onclick()

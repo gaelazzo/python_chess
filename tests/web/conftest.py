@@ -205,6 +205,8 @@ def cartelle(tmp_path, monkeypatch):
     monkeypatch.setattr(LearningBase, "DATA_FOLDER", str(tmp_path / "data"))
     monkeypatch.setattr(analyzer, "DATA_FOLDER", str(tmp_path / "data"), raising=False)
     monkeypatch.setattr(analyzer, "folder", str(tmp_path / "data"), raising=False)
+    import Quiz
+    monkeypatch.setattr(Quiz, "folder", str(tmp_path / "data"))
     monkeypatch.setattr(pgngamelist, "PGN_FOLDER", str(tmp_path / "pgn"))
     monkeypatch.setattr(OP, "OPENINGS_FOLDER", str(tmp_path / "openings"))
     monkeypatch.setattr(EG, "ENDGAMES_FOLDER", str(tmp_path / "endgames"))

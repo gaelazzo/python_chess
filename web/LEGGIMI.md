@@ -25,12 +25,31 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
   pagina chiede al servizio delle tablebase di Lichess (fino a 7 pezzi): le risposte vanno in una tabella con
   l'interfaccia di quella di python-chess e il giudizio è la funzione del desktop. Senza risposta giudica il motore,
   con la regola del desktop.
+- **BrainMaster**: le lezioni del servizio BrainMaster, come `modes/brainmaster.py` (vedi sotto), e la creazione di
+  un corso da una base con lezioni, come Tools → Create Course for BrainMaster.
 - **Improve** e **Study advisor**: le procedure del desktop (`modes/improve.py`, `modes/study_advisor.py`), con le
   stesse impostazioni e gli stessi nomi delle basi.
 - **Files & bases**: le basi (crea, ripristina le imparate, togli, allena), gli strumenti (aggiorna una base con un
   PGN, srotola un PGN, scarica le partite da Chess.com o Lichess), i file delle cartelle da caricare, scaricare,
   togliere. Le basi del desktop si portano caricando `base_<nome>.json` e `<nome>.csv` in `data`.
-- **Setup**: libro, partite di riferimento, accesso a Lichess, le regole del ripasso, i piani, il coach con Claude.
+- **Setup**: libro, partite di riferimento, accesso a Lichess, le regole del ripasso, i piani, il coach con Claude,
+  l'indirizzo di BrainMaster e il suo token di amministratore.
+
+## BrainMaster
+
+Le chiamate sono quelle di `BrainMaster.py` del desktop (stessi indirizzi, stessi corpi, stesse intestazioni), fatte
+col fetch del browser. Il servizio deve permettere la pagina: nel suo `data/config.json` la voce `cors_origins` con
+l'origine della pagina (per esempio `["http://127.0.0.1:8765"]`; vedi `api.md` di BrainMaster). Senza, la pagina dice
+che il servizio non si raggiunge.
+
+Alla prima lezione il browser si registra (id e chiave in `config.json`, come il desktop); quando il servizio lo
+suggerisce si sblocca la lezione seguente del corso; il servizio sceglie le domande. Ogni domanda si risolve giusta al
+primo colpo, o giusta 3 volte dopo un errore: l'errore mostra la mossa giusta e la richiede subito, poi la domanda
+torna in coda. Alla fine, o con **End lesson** (Q), le risposte date vanno al servizio; se non le prende restano da
+mandare (**Send the answers**). Due differenze dal desktop: Next si preme dopo aver risposto, e una domanda lasciata
+senza risposta non si manda come giusta. Cambiando l'indirizzo in Setup, id e chiave del servizio vecchio si
+dimenticano. Le lezioni da sbloccare stanno in `lessons_<corso>.json`, che c'è solo dove il corso è stato creato:
+altrove non si sblocca niente (il desktop lì si fermerebbe con un errore).
 
 ## Accesso a Lichess
 
@@ -63,7 +82,8 @@ Tutto resta nel browser: le cartelle `data`, `pgn`, `openings`, `endgames`, `boo
     desktop che vogliono un motore con le ricerche fatte prima.
   - `rete.py`: Lichess (explorer con la cache del desktop, tablebase, partite), Chess.com, Claude.
   - `archivio.py`: cartelle, basi, impostazioni.
-  - `analisi.py`, `gioco.py`, `posizioni.py`, `aperture.py`, `finali.py`, `lavori.py`: le schermate.
+  - `analisi.py`, `gioco.py`, `posizioni.py`, `aperture.py`, `finali.py`, `lezioni.py` (BrainMaster), `lavori.py`:
+    le schermate.
 - `engine/`: Stockfish.js 19.0.2 «lite single-threaded» (circa 1,9 MB), GPL-3.0, vedi `engine/LEGGIMI.md`; il resto
   resta MIT.
 - `wheels/chess-1.11.2-py3-none-any.whl`: la stessa versione di `chess` del desktop (su PyPI c'è solo come
@@ -91,10 +111,15 @@ in 3 secondi. Con `?modo=gioco` (o `posizioni`, `aperture`, `finali`...) si apre
   restano). Con un argomento lancia solo i test che lo contengono nel nome (`node web/test/prove.mjs finali`). Le
   fotografie dei test falliti vanno in `test/esiti/`. L'accesso a Lichess si prova con lichess.org finto (il test
   risponde al posto suo): rifiuto e bottone nel pannello, accesso, utente in Setup, uscita con la revoca, rinuncia.
+  BrainMaster si prova con un servizio finto: registrazione, domanda sbagliata e poi giusta 3 volte, risposte mandate.
+- **BrainMaster vero** (`node web/test/prove.mjs brainmaster`): gira solo con `HIRES_BRAINMASTER_URL` (un BrainMaster
+  avviato per le prove, col suo database e con `http://127.0.0.1:8799` in `cors_origins`) e `HIRES_BRAINMASTER_ADMIN`
+  (il suo token di amministratore). Crea una base da `test/dati/lezione.pgn` srotolata come lezione, ne fa un corso,
+  fa la lezione (la prima risposta sbagliata, poi tutte giuste) e controlla che le risposte siano state salvate.
 - **Rete vera** (`node web/test/prove.mjs rete`): girano solo se `HIRES_LICHESS_TOKEN` ha un token Lichess. Provano
   il token in Setup, il database di Lichess, i piani dei maestri con le frecce, le lacune del repertorio e, con
   `HIRES_LICHESS_USER` e `HIRES_CHESSCOM_USER`, lo scaricamento delle partite. Il token sta solo nel profilo del
   browser dei test, che si cancella alla fine. Chrome si presenta come Chrome e non come «HeadlessChrome»: a quel
   nome Lichess risponde che l'utente non c'è e Chess.com rifiuta la richiesta.
 
-Non c'è: BrainMaster (per ora), la schermata Watch, la voce, l'accesso con email e password.
+Non c'è: la schermata Watch, la voce, l'accesso con email e password.

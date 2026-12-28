@@ -159,7 +159,7 @@ IMPOSTAZIONI = {
     "plan_depth": int, "plan_min_share": float, "plan_min_games": int, "plan_max_branch": int,
     "plan_min_support": float, "plan_max_shown": int, "lichess_cache_days": int,
     "engine_usebook": bool, "coach_use_llm": bool, "anthropic_api_key": str, "coach_lang": str,
-    "base_url": str, "id_student": str,
+    "base_url": str, "id_student": str, "admin_token": str,
 }
 
 
@@ -169,12 +169,18 @@ def impostazioni():
 
 def imposta(valori):
     vecchio_libro = config.book
+    vecchio_servizio = config.base_url
     for k, v in (valori or {}).items():
         if k in IMPOSTAZIONI:
             try:
                 setattr(config, k, IMPOSTAZIONI[k](v) if v is not None else None)
             except (TypeError, ValueError):
                 pass
+    if (config.base_url or "") != (vecchio_servizio or ""):
+        # the id and key were given by the old BrainMaster service: the new one
+        # gives its own at the first lesson
+        config.id_student = ""
+        config.api_key = ""
     config_mod.save_config()
     if config.book != vecchio_libro:
         apri_libro()

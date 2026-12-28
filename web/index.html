@@ -19,6 +19,7 @@
     <button data-modo="posizioni" title="Review the positions of a learning base">Solve positions</button>
     <button data-modo="aperture" title="Play your repertoire against the PGN">Study openings</button>
     <button data-modo="finali" title="Endgame positions judged by the tablebase">Endgames</button>
+    <button data-modo="lezioni" title="Lessons planned by the BrainMaster service">BrainMaster</button>
     <button data-modo="migliora" title="Build training from your online games">Improve</button>
     <button data-modo="consiglio" title="Which openings to study first">Study advisor</button>
     <button data-modo="file" title="Your files, learning bases and tools">Files &amp; bases</button>
@@ -253,6 +254,45 @@
           <button id="e-suggerimento" title="Show the correct move (H)">Hint</button>
           <button id="e-prossima" class="primario" title="Next endgame (N)">Next</button>
         </div>
+      </div>
+    </div>
+
+    <!-- ============================================================ BrainMaster -->
+    <div class="schermo" data-modo="lezioni">
+      <div class="pannello">
+        <h2>BrainMaster lessons</h2>
+        <p class="nota">Lessons planned by the BrainMaster service: it unlocks the lessons of a course one at a time
+          and chooses the questions to review. Each question is a position: answer with the best move. A missed
+          question comes back until you get it right 3 times; at the end the answers go to BrainMaster.</p>
+        <div id="l-servizio" class="nota"></div>
+        <div class="campi">
+          <label>Course <select id="l-corso"></select></label>
+          <label>Lead-in <select id="l-intro"><option value="skip">Skip</option><option value="replay">Replay</option></select></label>
+          <label>Moves to show <input type="number" id="l-mosse" min="0" max="10" value="4"></label>
+        </div>
+        <div class="riga">
+          <button id="l-via" class="primario">Exercise</button>
+          <button id="l-aggiorna" title="Ask BrainMaster for its courses again">Reload the courses</button>
+        </div>
+      </div>
+      <div class="pannello" id="l-sessione" hidden>
+        <div id="l-intestazione" class="nota"></div>
+        <div id="l-conti"></div>
+        <div class="riga">
+          <button id="l-soluzione" title="Show the solution, after a mistake (H)">Solution</button>
+          <button id="l-altre" title="Two more moves of the continuation (+)">More moves</button>
+          <button id="l-prossima" class="primario" title="Next question (N)">Next</button>
+          <button id="l-invia" hidden>Send the answers</button>
+          <button id="l-esci" title="End the lesson: the answers given go to BrainMaster (Q)">End lesson</button>
+        </div>
+      </div>
+      <div class="pannello">
+        <h3>Create a course from a learning base</h3>
+        <p class="nota">For whoever runs the BrainMaster service: it needs the service's admin token (Setup). The
+          base needs lessons: unroll PGN files into it as lesson (Files &amp; bases). Run it again after adding
+          lessons: only what is new is added.</p>
+        <div class="campi"><label>Base <select id="l-base"></select></label></div>
+        <div class="riga"><button id="l-crea">Create course</button></div>
       </div>
     </div>
 
