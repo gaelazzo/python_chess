@@ -1,0 +1,230 @@
+"""The analysis board of the page (web/py/analisi.py), the folders and settings
+(web/py/archivio.py), the page's door into Python (web/py/pagina.py) and the
+stand-ins for the desktop-only modules (web/py/finti.py)."""
+import asyncio
+import json
+import os
+import sys
+
+import chess
+import pytest
+
+from config import config
+from LearningBase import LearningBase, learningBases
+
+import analisi
+import archivio
+from conftest import esegui, scrivi_pgn
+
+SCHOLAR = '[Event "s"]\n[White "A"]\n[Black "B"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0\n'
+
+
+@pytest.fixture(autouse=True)
+def nuova():
+    analisi.nuova()
+    yield
+    analisi.nuova()
+
+
+# ================================================================== analysis
+def test_load_pgn_and_refuse_garbage():
+    assert analisi.carica_pgn(SCHOLAR)["ok"]
+    assert analisi.stato()["giocatori"]["White"] == "A"
+    r = analisi.carica_pgn("this is not a game")
+    assert not r["ok"] and r["stato"]["messaggio"] == "No moves found in the PGN"
+    assert analisi.stato()["giocatori"]["White"] == "A"      # the open game stays
+
+
+def test_engine_lines_are_shown_from_whites_point_of_view():
+    b = chess.Board()
+    b.push_uci("e2e4")
+    r = analisi.linee_motore(b.fen(), [{"multipv": 1, "depth": 20, "cp": -40, "pv": ["e7e5", "g1f3"]},
+                                       {"multipv": 2, "depth": 20, "cp": -300, "pv": ["f7f6"]}])
+    assert r["eval"] == "+0.40" and r["migliore"] == "e5"
+    assert r["righe"][0]["san"] == "1...e5 2.Nf3"
+    assert r["unica"] == ["e7", "e5"]                         # only good move: the blue arrow
+    r = analisi.linee_motore(chess.Board().fen(), [{"multipv": 1, "depth": 5, "mate": 2, "pv": ["e2e4"]}])
+    assert r["eval"] == "+M2" and r["unica"] is None
+
+
+def test_set_up_position_with_the_desktops_checks():
+    assert analisi.posiziona("8/8/8/8/8/8/8/K7 w - - 0 1")["ok"] is False   # no black king
+    assert not analisi.posiziona("nonsense")["ok"]
+    r = analisi.posiziona("4k3/8/8/8/8/8/8/4K2R w K - 0 1")
+    assert r["ok"] and r["stato"]["fen"] == "4k3/8/8/8/8/8/8/4K2R w K - 0 1"
+    assert '[SetUp "1"]' in r["stato"]["pgn"]
+
+
+def test_save_as_tactic():
+    assert not analisi.tattica("t")["ok"]                      # no move yet
+    analisi.carica_pgn(SCHOLAR)
+    analisi.t.fine()
+    assert analisi.tattica_anteprima()["san"] == "Qxf7#"
+    r = analisi.tattica("mie")
+    assert r["ok"] and "Qxf7#" in r["messaggio"]
+    lb = learningBases["mie"]
+    assert [p.ok for p in lb.positions.values()] == ["h5f7"]
+
+
+def test_files_list_open_save_and_replace(cartelle):
+    scrivi_pgn(cartelle / "pgn", "lib.pgn", SCHOLAR + "\n" + SCHOLAR.replace('"A"', '"C"'))
+    r = analisi.partite("pgn", "lib")
+    assert r["totale"] == 2 and r["partite"][1]["white"] == "C" and r["partite"][0]["mosse"] == 4
+    s = analisi.apri("pgn", "lib", 1)["stato"]
+    assert s["giocatori"]["White"] == "C" and s["caricata"] == {"cartella": "pgn", "file": "lib", "indice": 1}
+    analisi.t.fine()
+    analisi.t.gs.setMoveComment("mate")
+    r = analisi.salva_pgn("pgn", "lib", {"White": "C", "Black": "B", "Result": "1-0"})
+    assert r["messaggio"] == "Game #2 replaced in lib.pgn"
+    assert analisi.partite("pgn", "lib")["totale"] == 2
+    r = analisi.salva_pgn("pgn", "lib", {"White": "D"}, sostituisci=False)
+    assert r["messaggio"] == "Saved as game #3 of lib.pgn"
+    analisi.apri("pgn", "lib", 1)
+    assert "{ mate }" in analisi.stato()["pgn"]
+    assert not analisi.salva_pgn("pgn", " ", {})["ok"]
+
+
+def test_book_without_a_book():
+    assert analisi.libro()["mosse"] is None
+
+
+def test_personal_stats_from_the_reference_db(cartelle, monkeypatch):
+    p = scrivi_pgn(cartelle / "pgn", "mine.pgn", SCHOLAR + "\n" + SCHOLAR.replace("2. Qh5", "2. Nf3").replace("4. Qxf7# 1-0", "1/2-1/2"))
+    monkeypatch.setattr(config, "reference_db", p)
+    assert not analisi.statistiche()["pronte"]
+    r = esegui(analisi.indicizza())
+    assert r["ok"] and r["messaggio"] == "2 games indexed"
+    analisi.carica_pgn('[Event "x"]\n\n1. e4 e5 *\n')
+    analisi.t.fine()
+    s = analisi.statistiche()
+    assert s["totale"] == 2 and sorted(m["san"] for m in s["mosse"]) == ["Nf3", "Qh5"]
+    assert esegui(analisi.indicizza())["messaggio"] == "Indexed"      # from the cache now
+
+
+def test_ideas_are_saved_per_structure():
+    analisi.carica_pgn('[Event "x"]\n\n1. d4 d5 2. c4 e6 *\n')
+    analisi.t.fine()
+    analisi.salva_idee("minority attack / Bd3", "e5 break")
+    i = analisi.idee()
+    assert i["plans_white"] == "minority attack / Bd3" and i["plans_black"] == "e5 break"
+
+
+def test_coach_with_the_offline_template(motore, monkeypatch):
+    monkeypatch.setattr(config, "coach_use_llm", False)
+    assert not esegui(analisi.coach())["ok"]
+    analisi.carica_pgn(SCHOLAR)
+    analisi.t.fine()
+    r = esegui(analisi.coach())
+    assert r["ok"] and r["titolo"] == "Coach - Qxf7#" and r["testo"]
+
+
+def test_lichess_db_and_plans_need_the_network(internet, monkeypatch):
+    import lichess_plans as LP
+    internet[LP.LICHESS_DB_URL] = (200, {"white": 6, "draws": 2, "black": 2,
+                                         "moves": [{"uci": "e2e4", "san": "e4", "white": 6, "draws": 2, "black": 2}]})
+    r = esegui(analisi.db_lichess())
+    assert r["ok"] and "e4" in r["testo"]
+    monkeypatch.setattr(LP, "resolve_token", lambda *a: None)
+    assert esegui(analisi.piani())["testo"] == "Set the Lichess token in Setup first"
+
+
+def test_gaps_need_a_reference_db(monkeypatch):
+    monkeypatch.setattr(config, "reference_db", "")
+    r = esegui(analisi.lacune())
+    assert not r["ok"] and "reference DB" in r["messaggio"]
+
+
+# ================================================================== folders and settings
+def test_learning_bases_create_list_reset_delete(cartelle):
+    assert not archivio.crea_base("")["ok"]
+    assert not archivio.crea_base("a/b")["ok"]
+    assert archivio.crea_base("mia", 20, 100, 0.3, True)["ok"]
+    assert not archivio.crea_base("mia")["ok"]
+    b = archivio.basi()[0]
+    assert (b["nome"], b["posizioni"], b["movesToAnalyze"], b["useBook"]) == ("mia", 0, 20, True)
+    assert os.path.exists(cartelle / "data" / "base_mia.json")
+    assert "No learned" in archivio.ripristina_imparate("mia")["messaggio"]
+    assert archivio.togli_base("mia")
+    assert archivio.basi() == [] and not os.path.exists(cartelle / "data" / "base_mia.json")
+
+
+def test_files_of_a_folder_and_bases_reloaded_after_an_upload(cartelle):
+    scrivi_pgn(cartelle / "pgn", "b.pgn", SCHOLAR)
+    scrivi_pgn(cartelle / "pgn", "A.pgn", SCHOLAR)
+    scrivi_pgn(cartelle / "pgn", "b.pgn.idx", "x")
+    assert [f["nome"] for f in archivio.file("pgn")] == ["A.pgn", "b.pgn"]
+    assert archivio.nomi_pgn("pgn") == ["A", "b"]
+    archivio.togli("pgn", "b.pgn")
+    assert archivio.nomi_pgn("pgn") == ["A"] and not os.path.exists(cartelle / "pgn" / "b.pgn.idx")
+    # a base copied from the desktop into data/ appears
+    lb = LearningBase(16, 80, 0.5, False)
+    lb.setFileName("copiata")
+    lb.save()
+    assert "copiata" in archivio.ricarica_basi()
+    os.remove(cartelle / "data" / "base_copiata.json")
+    assert "copiata" not in archivio.ricarica_basi()
+
+
+def test_unroll_pgn(cartelle):
+    scrivi_pgn(cartelle / "pgn", "rep.pgn", '[Event "r"]\n\n1. e4 e5 (1... c5 2. Nf3) 2. Nf3 *\n')
+    archivio.crea_base("rep")
+    r = archivio.srotola("rep", "rep", True)
+    # White moves at the start, after 1...e5 and after 1...c5
+    assert r["ok"] and r["messaggio"] == "3 positions added to rep"
+    assert not archivio.srotola("rep", "none", True)["ok"]
+
+
+def test_settings_round_trip(cartelle, monkeypatch):
+    for k in archivio.IMPOSTAZIONI:
+        monkeypatch.setattr(config, k, getattr(config, k))
+    v = archivio.imposta({"correctsToSolve": "4", "plan_min_share": "0.2", "engine_usebook": True,
+                          "lichess_token": "t", "nonsense": 1, "maxErrorsToConsider": "x"})
+    assert v["correctsToSolve"] == 4 and v["plan_min_share"] == 0.2 and v["engine_usebook"] is True
+    assert "nonsense" not in v
+    salvato = json.load(open(cartelle / "data" / "config.json", encoding="utf-8"))
+    assert salvato["correctsToSolve"] == 4 and salvato["lichess_token"] == "t"
+
+
+def test_book_opens_when_chosen(cartelle, monkeypatch):
+    import book
+    monkeypatch.setattr(config, "book", "")
+    assert not archivio.apri_libro()
+    monkeypatch.setattr(config, "book", "missing.bin")
+    assert not archivio.apri_libro()
+
+
+# ================================================================== the page's door
+def test_door_answers_json_and_errors(monkeypatch):
+    import finti
+    monkeypatch.setattr(finti, "install", lambda: None)       # pygame is real here: keep it
+    sys.modules.pop("pagina", None)
+    import pagina
+    pagina.avvia()
+    r = json.loads(pagina.chiama("analisi", "gioca", json.dumps(["e2", "e4"])))
+    assert r["ok"] and r["stato"]["ultima"] == ["e2", "e4"]
+    r = json.loads(pagina.chiama("archivio", "crea_base", json.dumps({"nome": "x"})))
+    assert r["ok"]
+    assert "KeyError" in json.loads(pagina.chiama("analisi", "nessuna"))["errore"]
+    assert "TypeError" in json.loads(pagina.chiama("analisi", "vai", "[]"))["errore"]
+
+    async def asincrona():
+        f = pagina.chiama("gioco", "risposta", "[]")
+        assert not isinstance(f, str)
+        return json.loads(await f)
+    assert asyncio.run(asincrona())["ok"]
+
+
+def test_stand_ins_cover_the_desktop_only_modules():
+    import finti
+    trova = finti._Finder()
+    assert trova.find_spec("pygame_gui.windows.ui_file_dialog") is not None
+    assert trova.find_spec("BoardScreen") is not None
+    assert trova.find_spec("chess") is None
+    assert trova.find_spec("position_setup") is None          # imported for real: its checks are used
+    m = trova.create_module(trova.find_spec("pygame"))
+    x = m.display.set_mode((1, 1))
+    assert not x and list(x) == [] and (x | 3) == 0
+
+    class Figlia(m.sprite.Sprite):
+        pass
+    assert Figlia()

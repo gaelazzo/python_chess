@@ -1,27 +1,63 @@
 # Hires Chess Trainer nel browser
 
-La versione web è una nuova interfaccia accanto a quella desktop, che resta com'è e completa. La logica della partita
-è la stessa: `GameState.py` e `modes/board_session.py` girano nel browser con Pyodide, così come sono.
+La versione web è una nuova interfaccia accanto a quella desktop, che resta com'è e completa. Le regole sono le
+stesse: i moduli del desktop (`GameState`, `modes/board_session`, `analyzer`, `LearningBase`, le modalità in
+`modes/`, `lichess_plans`, `repertoire_gaps`...) girano nel browser con Pyodide, così come sono. La pagina aggiunge
+solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la rete, i file.
+
+## Le schermate
+
+- **Analysis**: la scacchiera di analisi del desktop. Mosse e varianti cliccabili, commento e simbolo della mossa,
+  promuovi o togli una variante, tronca; trasposizioni (Original, Twin, tasti J e N); blocco del verso (L); motore
+  (E); libro delle aperture (B), le tue partite (Y), database Lichess (D), piani dei maestri con le frecce (G, poi
+  1-9), idee per la struttura di pedoni (I), lacune del repertorio (X), il coach (C), salva come tattica (K); PGN da
+  incollare, da file, da copiare o scaricare; partite di un file delle cartelle (O) e salvataggio in un file (S);
+  posizione da FEN.
+- **Play**: partita contro il motore, colore, ELO o ELO MAX, libro di aperture che il motore segue; riprendi la
+  mossa; la partita passa alla scacchiera di analisi.
+- **Solve positions**: il ripasso di una base, con le regole di `modes/replay.py` (posizioni in gioco, risposte
+  giuste di fila per uscire, posizioni imparate), filtro ECO, ordine, introduzione Skip o Replay, mosse da mostrare.
+- **Study openings**: il repertorio contro il PGN, come `modes/openings.py`; gli errori nella base
+  `openings_<file>`.
+- **Endgames**: i finali di un file, come `modes/endgames.py`. Il desktop legge le tablebase Syzygy dal disco, la
+  pagina chiede al servizio delle tablebase di Lichess (fino a 7 pezzi): le risposte vanno in una tabella con
+  l'interfaccia di quella di python-chess e il giudizio è la funzione del desktop. Senza risposta giudica il motore,
+  con la regola del desktop.
+- **Improve** e **Study advisor**: le procedure del desktop (`modes/improve.py`, `modes/study_advisor.py`), con le
+  stesse impostazioni e gli stessi nomi delle basi.
+- **Files & bases**: le basi (crea, ripristina le imparate, togli, allena), gli strumenti (aggiorna una base con un
+  PGN, srotola un PGN, scarica le partite da Chess.com o Lichess), i file delle cartelle da caricare, scaricare,
+  togliere. Le basi del desktop si portano caricando `base_<nome>.json` e `<nome>.csv` in `data`.
+- **Setup**: libro, partite di riferimento, token Lichess, le regole del ripasso, i piani, il coach con Claude.
+
+Tutto resta nel browser: le cartelle `data`, `pgn`, `openings`, `endgames`, `books` sono nella memoria del browser
+(IndexedDB) e `config.json` è `data/config.json`, lo stesso file del desktop.
 
 ## Cosa c'è
 
-- `index.html`: la pagina. Scacchiera [cm-chessboard](https://github.com/shaack/cm-chessboard) 8.15.8 (MIT) dal
-  CDN, con i segni sulle caselle e la finestra della promozione; elenco delle mosse con le varianti, cliccabile;
-  commento e simbolo (!, ?, !? ...) della mossa; avanti, indietro, inizio, fine, gira; promuovi o togli una
-  variante, tronca; trasposizioni (Original, Twin, tasti J e N, come il desktop); PGN da incollare, da file, da
-  copiare o scaricare. La partita resta nel browser (localStorage) e torna riaprendo la pagina.
-- `ponte.py`: il collegamento fra la pagina e `BoardSession`. La pagina manda il nome di un'azione e ridisegna dallo
-  stato che riceve; caselle come «e4» diventano le (riga, colonna) di `BoardSession`, l'albero della partita una
-  lista di mosse, commenti e parentesi.
-- Il motore (bottone Engine o tasto E, come il desktop): Stockfish 19 lite in un Web Worker, nel browser di chi usa
-  la pagina, 3 linee. In testa la valutazione dal punto di vista del Bianco e la mossa migliore, poi le linee con
-  la profondità; la freccia blu quando la mossa migliore è l'unica buona (stesse soglie del desktop, da
-  `move_review.py`). Una posizione nuova ferma la ricerca in corso; nelle posizioni finite non cerca.
-- `engine/`: Stockfish.js 19.0.2, versione «lite single-threaded» (circa 1,9 MB): non chiede intestazioni speciali
-  al server. È GPL-3.0, vedi `engine/LEGGIMI.md`; il resto resta MIT.
+- `index.html`, `css/pagina.css`: la pagina. Scacchiera [cm-chessboard](https://github.com/shaack/cm-chessboard)
+  8.15.8 (MIT) dal CDN.
+- `js/avvio.js`: avvia Pyodide, installa `chess`, monta le cartelle sulla memoria del browser, copia i moduli del
+  desktop (da `../`) e quelli della pagina (`py/`).
+- `js/motore.js`: Stockfish in due Web Worker, uno per il pannello di analisi (3 linee), uno per le ricerche che
+  chiedono le modalità (la mossa del computer, il giudizio di una mossa, l'analisi delle tue partite), in coda.
+- `js/pagina.js`: le schermate. Ogni regola è in Python: la pagina disegna quello che Python risponde.
+- `py/`: il Python della pagina.
+  - `pagina.py`: l'unica porta fra la pagina e Python (`chiama(modulo, azione, argomenti)`).
+  - `finti.py`: moduli vuoti al posto di quelli che esistono solo sul desktop (pygame, la finestra, la voce), così i
+    moduli delle modalità si importano e se ne usa la logica.
+  - `tavola.py`: una `BoardSession` del desktop vista dalla pagina (caselle, mosse, l'albero come elenco).
+  - `motore_web.py`: il motore della pagina con i valori di python-chess; `Registrato` risponde alle funzioni del
+    desktop che vogliono un motore con le ricerche fatte prima.
+  - `rete.py`: Lichess (explorer con la cache del desktop, tablebase, partite), Chess.com, Claude.
+  - `archivio.py`: cartelle, basi, impostazioni.
+  - `analisi.py`, `gioco.py`, `posizioni.py`, `aperture.py`, `finali.py`, `lavori.py`: le schermate.
+- `engine/`: Stockfish.js 19.0.2 «lite single-threaded» (circa 1,9 MB), GPL-3.0, vedi `engine/LEGGIMI.md`; il resto
+  resta MIT.
 - `wheels/chess-1.11.2-py3-none-any.whl`: la stessa versione di `chess` del desktop (su PyPI c'è solo come
   sorgente; costruito con `pip wheel chess==1.11.2 --no-deps`).
 - `prova/`: la prova di fattibilità di Pyodide.
+- `test/`: i test nel browser.
 
 ## Provarla sul PC
 
@@ -29,7 +65,19 @@ Dalla radice del repository:
 
     python -m http.server 8765 --bind 127.0.0.1
 
-poi `http://127.0.0.1:8765/web/`. La pagina legge i moduli del desktop da `../`. La prima apertura scarica circa
-5 MB (Pyodide e `chess`); poi sono in cache e la pagina è pronta in 2-3 secondi.
+poi `http://127.0.0.1:8765/web/`. La prima apertura scarica circa 5 MB (Pyodide e `chess`); poi la pagina è pronta
+in 3 secondi. Con `?modo=gioco` (o `posizioni`, `aperture`, `finali`...) si apre su quella schermata.
 
-Non c'è ancora: libro delle aperture, basi di apprendimento, BrainMaster, accesso con email e password.
+## I test
+
+- **Python** (`tests/web/`, con gli altri test del progetto: `python -m pytest`): ogni modulo di `py/`, con un
+  motore finto deterministico e la rete finta. L'analisi delle partite è confrontata con quella del desktop sulle
+  stesse risposte del motore: stessa base, stessa data dell'ultima partita analizzata.
+- **Browser** (`node web/test/prove.mjs`, Node 22 o più e Chrome; `CHROME=<percorso>` se non lo trova): la pagina
+  vera in Chrome senza finestra, su una memoria del browser vuota. Carica i PGN di `test/dati` dalla schermata dei
+  file e prova ogni schermata coi clic e i tasti, fino alla ricarica della pagina (impostazioni, basi e file
+  restano). Con un argomento lancia solo i test che lo contengono nel nome (`node web/test/prove.mjs finali`). Le
+  fotografie dei test falliti vanno in `test/esiti/`.
+
+Non c'è ancora: l'editor grafico della posizione (c'è la posizione da FEN), BrainMaster, la schermata Watch, la voce,
+l'accesso con email e password.

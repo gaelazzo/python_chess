@@ -1,0 +1,939 @@
+// The page: one board shared by the modes, one screen per mode on the right.
+// Every rule lives in Python (web/py, on top of the desktop modules); this file
+// draws what Python answers and sends it the user's clicks.
+import {Chessboard, COLOR, INPUT_EVENT_TYPE, FEN, BORDER_TYPE}
+  from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/Chessboard.js"
+import {Markers, MARKER_TYPE}
+  from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/extensions/markers/Markers.js"
+import {PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE}
+  from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/extensions/promotion-dialog/PromotionDialog.js"
+import {Arrows, ARROW_TYPE}
+  from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/extensions/arrows/Arrows.js"
+import {avvia, chiama, chiamaSubito, leggiFile, scriviFile, archivio, CARTELLE} from "./avvio.js"
+import {pannello, analizza, accendi} from "./motore.js"
+
+const $ = id => document.getElementById(id)
+const MEMORIA = "hireschess.partita"
+const PREFERENZE = "hireschess.preferenze"
+const pausa = ms => new Promise(ok => setTimeout(ok, ms))
+
+const board = new Chessboard($("board"), {
+  position: FEN.start,
+  assetsUrl: "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/",
+  style: {borderType: BORDER_TYPE.frame, animationDuration: 180},
+  extensions: [{class: Markers}, {class: PromotionDialog}, {class: Arrows}]
+})
+
+// the modes with a board, and the names of their move actions
+const SU_BOARD = {
+  analisi: {bersagli: "inizia", mossa: "gioca"},
+  gioco: {bersagli: "bersagli", mossa: "mossa"},
+  posizioni: {bersagli: "bersagli", mossa: "mossa"},
+  aperture: {bersagli: "bersagli", mossa: "mossa"},
+  finali: {bersagli: "bersagli", mossa: "mossa"},
+}
+
+let pronta = false
+let modo = "analisi"
+let stato = null              // last state of the board, from Python
+let occupato = false          // an async step of a mode is running: the board waits
+let frecceMotore = true
+
+// ------------------------------------------------------------------ helpers
+function el(tag, attributi = {}, ...figli) {
+  const e = document.createElement(tag)
+  for (const [k, v] of Object.entries(attributi)) {
+    if (k === "class") e.className = v
+    else if (k.startsWith("on")) e[k] = v
+    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v)
+  }
+  for (const f of figli.flat()) if (f !== null && f !== undefined) e.append(f)
+  return e
+}
+
+function opzioni(select, valori, scelto, vuota) {
+  const prima = scelto ?? select.value
+  select.innerHTML = ""
+  if (vuota) select.append(el("option", {value: ""}, vuota))
+  for (const v of valori) {
+    const [valore, testo] = Array.isArray(v) ? v : [v, v]
+    select.append(el("option", {value: valore}, testo))
+  }
+  if ([...select.options].some(o => o.value === prima)) select.value = prima
+}
+
+function avviso(testo, tipo = "pieno") {
+  $("messaggio").textContent = testo || ""
+  $("messaggio").className = testo ? tipo : ""
+}
+
+function finestra(titolo, corpo, azioni = []) {
+  $("fi-titolo").textContent = titolo
+  const c = $("fi-corpo")
+  c.innerHTML = ""
+  c.append(typeof corpo === "string" ? el("pre", {class: "testo"}, corpo) : corpo)
+  const a = $("fi-azioni")
+  a.innerHTML = ""
+  for (const [testo, fn] of azioni) a.append(el("button", {onclick: async () => { $("finestra").close(); await fn() }}, testo))
+  a.append(el("button", {class: "primario", onclick: () => $("finestra").close()}, "Close"))
+  $("finestra").showModal()
+}
+
+function preferenze() {
+  try { return JSON.parse(localStorage.getItem(PREFERENZE) || "{}") } catch (e) { return {} }
+}
+function ricorda(chiave, valore) {
+  const p = preferenze(); p[chiave] = valore
+  try { localStorage.setItem(PREFERENZE, JSON.stringify(p)) } catch (e) {}
+}
+// form fields keep their last value between visits
+function ricordaCampi(...ids) {
+  const p = preferenze()
+  for (const id of ids) {
+    const e = $(id)
+    if (p[id] !== undefined) { if (e.type === "checkbox") e.checked = p[id]; else e.value = p[id] }
+    e.addEventListener("change", () => ricorda(id, e.type === "checkbox" ? e.checked : e.value))
+  }
+}
+
+// ------------------------------------------------------------------ long jobs
+let fermato = false
+globalThis.pagina = {
+  progresso(testo) { $("lavoro-testo").textContent = testo },
+  fermato() { return fermato },
+}
+$("lavoro-ferma").onclick = () => { fermato = true; $("lavoro-testo").textContent = "Stopping after this step…" }
+
+async function lavoro(testo, fn) {
+  fermato = false
+  $("lavoro-testo").textContent = testo
+  $("lavoro").hidden = false
+  try { return await fn() }
+  catch (e) { finestra("Something went wrong", e.message); return null }
+  finally { $("lavoro").hidden = true; archivio.salva() }
+}
+
+// ------------------------------------------------------------------ the board
+function disegnaBoard(s) {
+  stato = s
+  if (!s || !s.fen) return
+  board.setPosition(s.fen, true)
+  const verso = s.nero_sotto ? COLOR.black : COLOR.white
+  if (board.getOrientation() !== verso) board.setOrientation(verso)
+  board.removeMarkers(MARKER_TYPE.square)
+  board.removeMarkers(MARKER_TYPE.circleDanger)
+  board.removeMarkers(MARKER_TYPE.frame)
+  if (s.ultima) s.ultima.forEach(q => board.addMarker(MARKER_TYPE.square, q))
+  if (s.scacco) board.addMarker(MARKER_TYPE.circleDanger, s.scacco)
+  // on the analysis board the end of the game first; in the drills the mode's verdict
+  const msg = (modo === "analisi" ? s.esito || s.messaggio : s.messaggio || s.risultato || s.esito) || ""
+  let tipo = "pieno"
+  if (/^(Right|Position solved|Ok|Win|You win)/.test(msg)) tipo = "giusto"
+  else if (/^(Not the right|Wrong move|Defeat|The computer wins)/.test(msg)) tipo = "sbagliato"
+  avviso(msg, tipo)
+  analizza(s.fen, s.esito)
+  if (!pannello.acceso) board.removeArrows()
+}
+
+function disegna(s) {
+  if (!s) return
+  if (s.attiva === false) { stato = null; return }
+  disegnaBoard(s)
+  const f = DISEGNA[modo]
+  if (f) f(s)
+}
+
+function disegnaSeguenti(s) {
+  const seg = $("seguenti")
+  seg.innerHTML = ""
+  if (modo !== "analisi" || !s.seguenti || s.seguenti.length < 2) return
+  seg.append(el("span", {class: "nota"}, "Continuations:"))
+  s.seguenti.forEach(m => seg.append(el("button", {title: m.i === 0 ? "main line" : null,
+                                                    onclick: () => azione("seguente", m.i)}, m.san)))
+}
+
+let dopo = null   // state after a move made on the board, drawn when the input finishes
+
+function suMossa(event) {
+  if (!pronta || !stato || occupato || !SU_BOARD[modo]) return false
+  const nomi = SU_BOARD[modo]
+  switch (event.type) {
+    case INPUT_EVENT_TYPE.moveInputStarted: {
+      const bersagli = chiamaSubito(modo, nomi.bersagli, event.squareFrom)
+      board.removeMarkers(MARKER_TYPE.dot)
+      if (!Array.isArray(bersagli)) return false
+      bersagli.forEach(q => board.addMarker(MARKER_TYPE.dot, q))
+      return bersagli.length > 0
+    }
+    case INPUT_EVENT_TYPE.validateMoveInput: {
+      board.removeMarkers(MARKER_TYPE.dot)
+      const da = event.squareFrom, a = event.squareTo
+      if (chiamaSubito(modo, "promozione", da, a)) {
+        const colore = stato.tratto === "w" ? COLOR.white : COLOR.black
+        board.showPromotionDialog(a, colore, r => {
+          if (r.type === PROMOTION_DIALOG_RESULT_TYPE.pieceSelected) muovi(da, a, r.piece.charAt(1))
+          else disegna(stato)
+        })
+        return false
+      }
+      const r = chiamaSubito(modo, nomi.mossa, da, a)
+      if (r.promessa) {             // an async judge (endgames): the board waits for it
+        muovi(da, a, null, r.promessa)
+        return false
+      }
+      dopo = r
+      return r.ok
+    }
+    case INPUT_EVENT_TYPE.moveInputCanceled:
+      board.removeMarkers(MARKER_TYPE.dot)
+      return
+    case INPUT_EVENT_TYPE.moveInputFinished:
+      if (dopo) { const r = dopo; dopo = null; disegna(r.stato); dopoMossa(r) }
+      return
+  }
+}
+
+// a move with a promotion or an async judge: no board animation, the state is drawn
+async function muovi(da, a, pezzo, promessa) {
+  occupato = true
+  try {
+    let r
+    if (promessa) {
+      try { r = JSON.parse(await promessa) } finally { promessa.destroy && promessa.destroy() }
+      if (r.errore) throw new Error(r.errore)
+    } else {
+      r = await chiama(modo, SU_BOARD[modo].mossa, da, a, pezzo)
+    }
+    disegna(r.stato)
+    occupato = false
+    await dopoMossa(r)
+  } catch (e) {
+    avviso(e.message)
+  } finally {
+    occupato = false
+  }
+}
+
+async function dopoMossa(r) {
+  const f = DOPO[modo]
+  if (f && r) {
+    occupato = true
+    try { await f(r) } catch (e) { avviso(e.message) } finally { occupato = false }
+  }
+}
+
+// a sync action of the current mode, then redraw
+function azione(nome, ...argomenti) {
+  if (!pronta) return
+  const r = chiamaSubito(modo, nome, ...argomenti)
+  if (r && r.stato) disegna(r.stato)
+  return r
+}
+
+// ------------------------------------------------------------------ engine panel
+function accendiMotore() {
+  if (!stato) return
+  accendi(!pannello.acceso, stato.fen, stato.esito)
+  $("b-motore").classList.toggle("scelto", pannello.acceso)
+  $("motore").hidden = !pannello.acceso
+  if (!pannello.acceso) board.removeArrows()
+}
+
+function disegnaMotore() {
+  if (!pannello.acceso || !pannello.cambiate || !pronta || !pannello.fen) return
+  pannello.cambiate = false
+  const a = chiamaSubito("analisi", "linee_motore", pannello.fen, [...pannello.linee.values()])
+  $("m-eval").textContent = a.eval
+  $("m-migliore").textContent = a.migliore
+  $("m-nome").textContent = pannello.nome
+  const box = $("m-righe")
+  box.innerHTML = ""
+  a.righe.forEach(r => box.append(el("div", {}, el("span", {class: "ev"}, r.eval),
+                                                el("span", {class: "dp"}, "d" + r.depth),
+                                                el("span", {class: "pv"}, r.san))))
+  $("m-stato").textContent = pannello.info
+  if (frecceMotore) {
+    board.removeArrows()
+    if (a.unica) board.addArrow(ARROW_TYPE.info, a.unica[0], a.unica[1])
+  }
+}
+setInterval(disegnaMotore, 250)
+
+// ------------------------------------------------------------------ modes
+function scegliModo(nuovo) {
+  if (!pronta) return
+  modo = nuovo
+  document.querySelectorAll("#modi button").forEach(b => b.classList.toggle("scelto", b.dataset.modo === modo))
+  document.querySelectorAll(".schermo").forEach(s => s.classList.toggle("attivo", s.dataset.modo === modo))
+  $("main").classList.toggle("senza-board", !SU_BOARD[modo])
+  $("navigazione").querySelectorAll("[data-tasto]").forEach(b => b.hidden = modo !== "analisi" && b.dataset.tasto !== "gira")
+  $("seguenti").innerHTML = ""
+  avviso("")
+  frecceMotore = true
+  board.removeArrows()
+  const apri = APRI[modo]
+  if (apri) apri()
+  if (SU_BOARD[modo]) {
+    const r = chiamaSubito(modo, "stato")
+    if (r.stato && r.stato.attiva !== false) disegna(r.stato)
+    else { stato = null; board.setPosition(FEN.start, false); board.removeMarkers() }
+  }
+  ricorda("modo", modo)
+}
+document.querySelectorAll("#modi button").forEach(b => b.onclick = () => scegliModo(b.dataset.modo))
+document.querySelector("main").id = "main"
+
+const DISEGNA = {}
+const DOPO = {}
+const APRI = {}
+
+// ================================================================== analysis
+function disegnaMosse(token) {
+  const box = $("mosse")
+  box.innerHTML = ""
+  if (!token.length) { box.append(el("span", {class: "vuoto"}, "No moves yet: move a piece on the board.")); return }
+  const pila = [box]
+  let corrente = null
+  for (const t of token) {
+    const qui = pila[pila.length - 1]
+    if (t.t === "(") {
+      const v = el("span", {class: "var"}, " (")
+      qui.append(v); pila.push(v)
+    } else if (t.t === ")") {
+      if (qui.lastChild && qui.lastChild.nodeType === 3 && qui.lastChild.data === " ") qui.lastChild.remove()
+      qui.append(") "); pila.pop()
+    } else if (t.t === "c") {
+      qui.append(el("span", {class: "c"}, t.text))
+    } else {
+      if (t.num) qui.append(el("span", {class: "num"}, t.num))
+      const m = el("span", {class: "m" + (t.cur ? " cur" : ""), onclick: () => azione("vai", t.id)}, t.san + t.nag)
+      qui.append(m, " ")
+      if (t.cur) corrente = m
+    }
+  }
+  if (corrente) corrente.scrollIntoView({block: "nearest"})
+}
+
+DISEGNA.analisi = s => {
+  const g = s.giocatori
+  const nomi = (g.White && g.White !== "?" ? g.White : "White") + " – " + (g.Black && g.Black !== "?" ? g.Black : "Black")
+  $("giocatori").innerHTML = ""
+  $("giocatori").append(nomi)
+  if (g.Result && g.Result !== "*") $("giocatori").append(el("small", {}, "  " + g.Result))
+  if (s.caricata) $("giocatori").append(el("small", {}, `  · game ${s.caricata.indice + 1} of ${s.caricata.file}.pgn`))
+  disegnaMosse(s.token)
+  disegnaSeguenti(s)
+  $("b-promuovi").disabled = !s.in_variante
+  $("b-togli-linea").disabled = !s.in_variante
+  $("b-togli").disabled = s.radice
+  $("b-originale").disabled = $("b-gemella").disabled = s.gemelle === 0
+  $("b-blocca").textContent = s.bloccata ? "Unlock" : "Lock"
+  const ta = $("commento")
+  if (document.activeElement !== ta) ta.value = s.commento
+  ta.disabled = s.radice
+  $("commento-nota").textContent = s.radice ? "Play or select a move to annotate it." : ""
+  document.querySelectorAll("#nag button").forEach(b => {
+    b.disabled = s.radice
+    b.classList.toggle("scelto", Number(b.dataset.nag) === s.nag)
+  })
+  if (document.activeElement !== $("pgn-testo")) $("pgn-testo").value = s.pgn
+  try { localStorage.setItem(MEMORIA, s.pgn) } catch (e) { /* private mode: nothing kept */ }
+  if (infoAperta && infoAperta !== "lacune" && infoAperta !== "piani") aggiornaInfo()
+}
+
+document.querySelectorAll("button[data-a]").forEach(b => b.onclick = () => azione(b.dataset.a))
+document.querySelectorAll("button[data-tasto]").forEach(b => b.onclick = () => tasto(b.dataset.tasto))
+
+function tasto(nome) {
+  if (!pronta || !stato || !SU_BOARD[modo]) return
+  if (nome === "gira" || modo === "analisi") azione(nome)
+}
+
+$("commento").addEventListener("input", e => {
+  if (!pronta) return
+  const r = chiamaSubito("analisi", "commento", e.target.value)
+  stato = r.stato
+  if (document.activeElement !== $("pgn-testo")) $("pgn-testo").value = r.stato.pgn
+  try { localStorage.setItem(MEMORIA, r.stato.pgn) } catch (e) {}
+})
+$("commento").addEventListener("blur", () => pronta && modo === "analisi" && azione("stato"))
+
+$("b-carica").onclick = () => azione("carica_pgn", $("pgn-testo").value)
+$("b-file").onclick = () => $("file").click()
+$("file").onchange = async e => {
+  const f = e.target.files[0]
+  if (!f || !pronta) return
+  const testo = await f.text()
+  $("pgn-testo").value = testo
+  azione("carica_pgn", testo)
+  e.target.value = ""
+}
+$("b-copia").onclick = async () => {
+  try { await navigator.clipboard.writeText(stato.pgn) }
+  catch (e) { $("pgn-testo").select(); document.execCommand("copy") }
+  $("b-copia").textContent = "Copied"
+  setTimeout(() => $("b-copia").textContent = "Copy", 1200)
+}
+function scaricaTesto(nome, testo) {
+  const a = el("a", {href: URL.createObjectURL(new Blob([testo], {type: "application/x-chess-pgn"})), download: nome})
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+$("b-scarica").onclick = () => scaricaTesto("game.pgn", stato.pgn + "\n")
+$("b-nuova").onclick = () => {
+  if (stato && stato.token.length && !confirm("Start a new game? The current one is replaced.")) return
+  azione("nuova")
+}
+$("b-posiziona").onclick = () => {
+  const r = chiamaSubito("analisi", "posiziona", $("a-fen").value.trim())
+  if (r.ok) disegna(r.stato); else avviso(r.messaggio)
+}
+$("b-trova").onclick = () => azione("trova_fen", $("a-fen").value.trim())
+
+// ---- PGN files of a folder (O) and save (S)
+function aggiornaNomiFile() {
+  const nomi = chiamaSubito("archivio", "nomi_pgn", $("a-cartella").value)
+  opzioni($("a-nomefile"), nomi)
+  $("s-file-nomi").innerHTML = ""
+  nomi.forEach(n => $("s-file-nomi").append(el("option", {value: n})))
+}
+$("a-cartella").onchange = () => { aggiornaNomiFile(); $("a-partite").hidden = true }
+
+let paginaPartite = 0
+function elencoPartite(da = 0) {
+  const nome = $("a-nomefile").value
+  if (!nome) { avviso("No PGN file in this folder: upload one in Files & bases"); return }
+  const r = chiamaSubito("analisi", "partite", $("a-cartella").value, nome, da, 20)
+  paginaPartite = da
+  const box = $("a-partite")
+  box.innerHTML = ""
+  box.hidden = false
+  const tab = el("table", {}, el("tr", {}, el("th", {class: "n"}, "#"), el("th", {}, "White"), el("th", {}, "Black"),
+                                     el("th", {}, "Result"), el("th", {}, "Date"), el("th", {class: "n"}, "Moves")))
+  r.partite.forEach(p => tab.append(el("tr", {class: "cliccabile", onclick: () => {
+    const x = chiamaSubito("analisi", "apri", $("a-cartella").value, nome, p.i)
+    if (x.ok) { disegna(x.stato); box.hidden = true }
+  }}, el("td", {class: "n"}, p.i + 1), el("td", {}, p.white), el("td", {}, p.black), el("td", {}, p.result),
+      el("td", {}, p.date), el("td", {class: "n"}, p.mosse))))
+  box.append(tab)
+  const nav = el("div", {class: "riga"},
+    el("button", {disabled: da === 0, onclick: () => elencoPartite(Math.max(0, da - 20))}, "Previous"),
+    el("span", {class: "nota"}, `${r.totale ? da + 1 : 0}–${Math.min(da + 20, r.totale)} of ${r.totale}`),
+    el("button", {disabled: da + 20 >= r.totale, onclick: () => elencoPartite(da + 20)}, "Next"),
+    el("button", {onclick: () => box.hidden = true}, "Close"))
+  box.append(nav)
+}
+$("b-elenco").onclick = () => elencoPartite(0)
+
+$("b-salva").onclick = () => {
+  const box = $("a-salva")
+  if (!box.hidden) { box.hidden = true; return }
+  const h = chiamaSubito("analisi", "intestazioni")
+  document.querySelectorAll("#a-salva [data-h]").forEach(i => i.value = h[i.dataset.h] || (i.tagName === "SELECT" ? "*" : ""))
+  $("s-file").value = (stato.caricata && stato.caricata.cartella === $("a-cartella").value) ? stato.caricata.file : ($("a-nomefile").value || "")
+  $("s-nuova").checked = false
+  box.hidden = false
+}
+$("b-salva-ok").onclick = () => {
+  const valori = {}
+  document.querySelectorAll("#a-salva [data-h]").forEach(i => valori[i.dataset.h] = i.value.trim())
+  const r = chiamaSubito("analisi", "salva_pgn", $("a-cartella").value, $("s-file").value, valori, !$("s-nuova").checked)
+  if (r.ok) { disegna(r.stato); $("a-salva").hidden = true; aggiornaNomiFile(); $("a-nomefile").value = r.stato.caricata.file }
+  avviso(r.messaggio)
+}
+
+// ---- study tools: book, your games, Lichess, plans, ideas, gaps, coach, tactic
+let infoAperta = null
+function info(titolo, ...corpo) {
+  $("a-info").hidden = false
+  $("a-info-titolo").textContent = titolo
+  const c = $("a-info-corpo")
+  c.innerHTML = ""
+  c.append(...corpo)
+}
+function chiudiInfo() { infoAperta = null; $("a-info").hidden = true; frecceMotore = true }
+
+function aggiornaInfo() {
+  if (infoAperta === "libro") {
+    const r = chiamaSubito("analisi", "libro")
+    if (r.mosse === null) return info("Opening book", el("p", {class: "nota"}, "No book: choose a Polyglot book (.bin) in Setup."))
+    if (!r.mosse.length) return info(`Book: ${r.libro}`, el("p", {class: "nota"}, "Out of book."))
+    const tab = el("table", {}, el("tr", {}, el("th", {}, "Move"), el("th", {class: "n"}, "Weight"), el("th", {class: "n"}, "Share")))
+    r.mosse.forEach(m => tab.append(el("tr", {}, el("td", {}, m.san), el("td", {class: "n"}, m.peso), el("td", {class: "n"}, m.quota + "%"))))
+    info(`Book: ${r.libro}`, tab)
+  } else if (infoAperta === "statistiche") {
+    const r = chiamaSubito("analisi", "statistiche")
+    if (!r.pronte) return info("Your games", el("p", {class: "nota"}, r.righe.join(" — ")),
+                               el("button", {onclick: () => strumento("indicizza")}, "Index your games now"))
+    const pct = (x, n) => n ? Math.round(100 * x / n) + "%" : "–"
+    const tab = el("table", {}, el("tr", {}, el("th", {}, "Move"), el("th", {class: "n"}, "Games"), el("th", {class: "n"}, "White wins"),
+                                       el("th", {class: "n"}, "Draws"), el("th", {class: "n"}, "Black wins")))
+    r.mosse.forEach(m => tab.append(el("tr", {}, el("td", {}, m.san), el("td", {class: "n"}, m.n), el("td", {class: "n"}, pct(m.w, m.n)),
+                                         el("td", {class: "n"}, pct(m.d, m.n)), el("td", {class: "n"}, pct(m.l, m.n)))))
+    info(`Your games (${r.db})`, el("p", {}, `${r.totale} games reach this position: White ${pct(r.w, r.totale)}, draws ${pct(r.d, r.totale)}, Black ${pct(r.l, r.totale)}`),
+         r.mosse.length ? tab : el("p", {class: "nota"}, "No continuation in your games."))
+  } else if (infoAperta === "idee") {
+    const r = chiamaSubito("analisi", "idee")
+    const pw = el("input", {value: r.plans_white, style: "flex:1"}), pb = el("input", {value: r.plans_black, style: "flex:1"})
+    info(`Ideas: ${r.struttura}`,
+         r.maestri ? el("p", {class: "nota"}, r.maestri) : "",
+         el("div", {class: "campi"}, el("label", {class: "lungo"}, "White plans", pw), el("label", {class: "lungo"}, "Black plans", pb)),
+         el("p", {class: "nota"}, "Separate the plans with /"),
+         el("div", {class: "riga"}, el("button", {class: "primario", onclick: () => {
+           chiamaSubito("analisi", "salva_idee", pw.value, pb.value); avviso("Ideas saved for this structure"); aggiornaInfo()
+         }}, "Save ideas")),
+         r.righe && r.righe.length ? el("pre", {class: "testo"}, r.righe.join("\n")) : "")
+  }
+}
+
+async function strumento(nome) {
+  if (!pronta || modo !== "analisi") return
+  if (infoAperta === nome && ["libro", "statistiche", "idee"].includes(nome)) { chiudiInfo(); return }
+  if (["libro", "statistiche", "idee"].includes(nome)) { infoAperta = nome; aggiornaInfo(); return }
+  if (nome === "indicizza") {
+    const r = await lavoro("Indexing your games…", () => chiama("analisi", "indicizza"))
+    if (r) { avviso(r.messaggio); infoAperta = "statistiche"; aggiornaInfo() }
+    return
+  }
+  if (nome === "db_lichess") {
+    const r = await lavoro("Asking the Lichess database…", () => chiama("analisi", "db_lichess"))
+    if (r) { infoAperta = nome; info("Lichess database", el("pre", {class: "testo"}, r.testo)) }
+    return
+  }
+  if (nome === "piani") {
+    const r = await lavoro("Asking the Lichess masters…", () => chiama("analisi", "piani"))
+    if (!r) return
+    infoAperta = nome
+    const bottoni = []
+    for (let i = 1; i <= r.piani; i++) bottoni.push(el("button", {onclick: () => frecce(i)}, `Plan ${i}`))
+    if (r.piani) bottoni.push(el("button", {onclick: () => frecce(0)}, "No arrows"))
+    if (r.da_aggiornare) bottoni.push(el("button", {onclick: () => { chiamaSubito("analisi", "aggiorna_idee_da_maestri"); avviso("Your ideas were updated from the masters") }}, "Update my ideas from masters"))
+    info("Masters plans", el("pre", {class: "testo"}, r.testo + (r.salvato ? "\n\n(saved to your ideas for this structure)" : "")),
+         el("div", {class: "riga"}, ...bottoni))
+    return
+  }
+  if (nome === "lacune") {
+    const r = await lavoro("Looking for gaps in this repertoire…", () => chiama("analisi", "lacune", infoAperta !== "lacune"))
+    if (!r) return
+    infoAperta = "lacune"
+    if (r.stato) disegna(r.stato)
+    info("Repertoire gaps", el("p", {}, r.messaggio),
+         el("div", {class: "riga"}, el("button", {onclick: () => strumento("lacune")}, "Next gap (X)"),
+            el("button", {onclick: async () => { infoAperta = null; await strumento("lacune") }}, "Search again")))
+    return
+  }
+  if (nome === "coach") {
+    const r = await lavoro("The coach is looking at the move…", () => chiama("analisi", "coach"))
+    if (r) finestra(r.titolo, r.testo)
+    return
+  }
+  if (nome === "tattica") {
+    const a = chiamaSubito("analisi", "tattica_anteprima")
+    if (!a) { avviso("Play the correct move first"); return }
+    const basi = chiamaSubito("archivio", "basi").map(b => b.nome)
+    const sel = el("input", {list: "tattica-basi", value: preferenze().tattica || ""})
+    const lista = el("datalist", {id: "tattica-basi"}, ...basi.map(b => el("option", {value: b})))
+    finestra("Save as tactic", el("div", {},
+      el("p", {}, `The position before ${a.san}, with ${a.san} as the right move, goes into a learning base.`),
+      el("div", {class: "campi"}, el("label", {}, "Base", sel), lista)),
+      [["Save", () => { ricorda("tattica", sel.value); const r = chiamaSubito("analisi", "tattica", sel.value); avviso(r.messaggio) }]])
+  }
+}
+document.querySelectorAll("button[data-strumento]").forEach(b => b.onclick = () => strumento(b.dataset.strumento))
+
+function frecce(n) {
+  board.removeArrows()
+  frecceMotore = n === 0
+  for (const [da, a, bianco] of chiamaSubito("analisi", "frecce_piano", n))
+    board.addArrow(bianco ? ARROW_TYPE.success : ARROW_TYPE.danger, da, a)
+}
+
+APRI.analisi = () => aggiornaNomiFile()
+
+// ================================================================== play
+$("g-elo").oninput = () => $("g-elo-v").textContent = $("g-elo").value
+APRI.gioco = () => opzioni($("g-apertura"), chiamaSubito("archivio", "nomi_pgn", "openings"), null, "None (engine only)")
+
+DISEGNA.gioco = s => {
+  $("g-partita").hidden = false
+  const forza = s.elo ? `ELO ${s.elo}` : "ELO MAX"
+  $("g-titolo").textContent = `You play ${s.colore === "w" ? "White" : "Black"} · ${forza}` + (s.apertura ? ` · book ${s.apertura}` : "")
+  const box = $("g-mosse")
+  box.innerHTML = ""
+  for (const t of s.token) if (t.t === "m") {
+    if (t.num) box.append(el("span", {class: "num"}, t.num))
+    box.append(el("span", {class: "m" + (t.cur ? " cur" : "")}, t.san), " ")
+  }
+}
+DOPO.gioco = async r => {
+  if (!r.ok) return
+  await pausa(150)
+  const x = await chiama("gioco", "risposta")
+  disegna(x.stato)
+}
+$("g-via").onclick = async () => {
+  const r = chiamaSubito("gioco", "inizia", $("g-colore").value, Number($("g-elo").value), $("g-max").checked, $("g-apertura").value || null)
+  disegna(r.stato)
+  await dopoMossa({ok: true})
+}
+$("g-indietro").onclick = () => azione("indietro")
+$("g-analizza").onclick = () => {
+  const testo = chiamaSubito("gioco", "pgn")
+  scegliModo("analisi")
+  azione("carica_pgn", testo)
+}
+
+// ================================================================== solve positions
+APRI.posizioni = () => {
+  opzioni($("p-base"), chiamaSubito("archivio", "basi").map(b => [b.nome, `${b.nome} (${b.da_ripassare} to review)`]))
+  const imp = chiamaSubito("archivio", "impostazioni")
+  $("p-volte").textContent = imp.correctsToSolve
+}
+DISEGNA.posizioni = s => {
+  $("p-sessione").hidden = false
+  $("p-intestazione").textContent = s.intestazione
+  $("p-conti").textContent = s.fase === "fine" ? "" :
+    `${s.base}: ${s.restanti} still to see · ${s.in_ripasso} in review · ${s.risolte} right, ${s.sbagliate} wrong`
+  $("p-soluzione").disabled = s.fase !== "risolvi"
+  $("p-altre").disabled = s.fase !== "continua"
+  $("p-prossima").disabled = s.fase === "risolvi" || s.fase === "introduzione"
+  $("p-prossima").textContent = s.fase === "fine" ? "Done" : "Next"
+}
+async function introduzione(s) {
+  while (s && s.fase === "introduzione") {
+    await pausa(600)
+    if (modo !== "posizioni") return
+    s = chiamaSubito("posizioni", "passo_introduzione").stato
+    disegna(s)
+  }
+}
+async function continuazione() {
+  while (modo === "posizioni") {
+    const r = await chiama("posizioni", "continua")
+    disegna(r.stato)
+    if (!r.altre) break
+    await pausa(500)
+  }
+}
+DOPO.posizioni = async r => {
+  if (r.esito === "giusta") { await pausa(400); await continuazione() }
+  else if (r.esito === "sbagliata") { await pausa(1000); disegna(chiamaSubito("posizioni", "ritira").stato) }
+}
+async function nuovaPosizione(r) {
+  if (!r.ok) { avviso(r.messaggio); return }
+  disegna(r.stato)
+  occupato = true
+  try { await introduzione(r.stato) } finally { occupato = false }
+}
+$("p-via").onclick = () => nuovaPosizione(chiamaSubito("posizioni", "inizia", $("p-base").value, $("p-eco").value,
+                                                       $("p-ordine").value, $("p-intro").value, Number($("p-mosse").value)))
+$("p-prossima").onclick = () => { if (stato && stato.fase !== "fine") nuovaPosizione(chiamaSubito("posizioni", "prossima")) }
+$("p-soluzione").onclick = () => azione("soluzione")
+$("p-altre").onclick = async () => {
+  azione("altre_mosse")
+  occupato = true
+  try { await continuazione() } finally { occupato = false }
+}
+
+// ================================================================== study openings
+APRI.aperture = () => opzioni($("o-file"), chiamaSubito("archivio", "nomi_pgn", "openings"))
+$("o-file").onchange = () => {
+  const c = chiamaSubito("aperture", "colore_del_file", $("o-file").value)
+  $("o-colore").options[0].textContent = c ? `From the file (${c === "w" ? "White" : "Black"})` : "From the file"
+}
+DISEGNA.aperture = s => {
+  $("o-sessione").hidden = false
+  $("o-titolo").textContent = `${s.file} · you play ${s.colore === "w" ? "White" : "Black"}`
+  $("o-suggerimento").disabled = !s.umano
+}
+async function continuaApertura(s) {
+  while (modo === "aperture" && s && s.in_continua && !s.finita) {
+    await pausa(600)
+    const r = await chiama("aperture", "continua")
+    s = r.stato
+    disegna(s)
+  }
+}
+DOPO.aperture = async r => {
+  if (r.esito === "giusta") await continuaApertura(r.stato)
+  else if (r.esito === "sbagliata" && r.casella) board.addMarker(MARKER_TYPE.frame, r.casella)
+}
+async function nuovaLinea(r) {
+  if (!r.ok) { avviso(r.messaggio); return }
+  disegna(r.stato)
+  occupato = true
+  try { await continuaApertura(r.stato) } finally { occupato = false }
+}
+$("o-via").onclick = () => {
+  if (!$("o-file").value) { avviso("No repertoire: upload a PGN into openings in Files & bases"); return }
+  nuovaLinea(chiamaSubito("aperture", "inizia", $("o-file").value, $("o-colore").value || null,
+                          $("o-intro").value === "skip", Number($("o-mosse").value)))
+}
+$("o-prossima").onclick = () => stato && nuovaLinea(chiamaSubito("aperture", "prossima"))
+$("o-suggerimento").onclick = () => azione("suggerimento")
+
+// ================================================================== endgames
+APRI.finali = () => opzioni($("e-file"), chiamaSubito("archivio", "nomi_pgn", "endgames"))
+DISEGNA.finali = s => {
+  $("e-sessione").hidden = false
+  $("e-titolo").textContent = `${s.file}: ${s.titolo} (${s.numero}/${s.totale}) · you play ${s.colore === "w" ? "White" : "Black"}`
+  const wdl = {2: "win", 1: "win, but the 50-move rule can save the defender", 0: "draw",
+               "-1": "loss, but the 50-move rule can save you", "-2": "loss"}
+  $("e-info").textContent = `${s.pezzi} pieces · ` + (s.wdl === null || s.wdl === undefined ? "outside the tablebase: judged by the engine"
+                                                        : "tablebase: " + wdl[s.wdl] + " for the side to move")
+  $("e-suggerimento").disabled = !s.umano
+}
+async function rispostaFinale(s) {
+  while (modo === "finali" && s && !s.finita && !s.umano) {
+    await pausa(350)
+    const r = await chiama("finali", "risposta")
+    s = r.stato
+    disegna(s)
+  }
+}
+DOPO.finali = async r => { if (r.esito === "giusta") await rispostaFinale(r.stato) }
+async function nuovoFinale(promessa) {
+  occupato = true
+  try {
+    const r = await promessa
+    if (!r.ok) { avviso(r.messaggio); return }
+    disegna(r.stato)
+    await rispostaFinale(r.stato)
+  } catch (e) { avviso(e.message) } finally { occupato = false }
+}
+$("e-via").onclick = () => {
+  if (!$("e-file").value) { avviso("No endgames: upload a PGN into endgames in Files & bases"); return }
+  nuovoFinale(chiama("finali", "inizia", $("e-file").value))
+}
+$("e-prossima").onclick = () => stato && nuovoFinale(chiama("finali", "prossima"))
+$("e-suggerimento").onclick = async () => {
+  occupato = true
+  try { disegna((await chiama("finali", "suggerimento")).stato) } finally { occupato = false }
+}
+
+// ================================================================== improve
+ricordaCampi("i-chesscom", "i-lichess", "i-sito", "i-colore", "i-quante", "i-focus", "i-sforzo",
+             "c-user", "c-colore", "t-player", "d-user", "d-sito", "p-ordine", "p-intro", "p-mosse", "o-intro", "o-mosse",
+             "g-colore", "g-elo", "g-max")
+$("g-elo-v").textContent = $("g-elo").value
+$("i-via").onclick = async () => {
+  const q = $("i-quante").value
+  const r = await lavoro("Starting…", () => chiama("lavori", "migliora", $("i-chesscom").value, $("i-colore").value || null,
+    $("i-focus").value, $("i-sforzo").value, q ? Number(q) : null, $("i-lichess").value, $("i-sito").value))
+  const box = $("i-esito")
+  box.innerHTML = ""
+  if (!r) return
+  if (!r.ok) { box.append(el("p", {class: "esito-ko"}, r.messaggio)); return }
+  r.avvisi.forEach(a => box.append(el("p", {class: "esito-ko"}, a)))
+  if (r.fermato) box.append(el("p", {class: "nota"}, "Stopped: what was analysed is kept; the next run goes on from there."))
+  if (!r.risultati.some(x => x.posizioni)) { box.append(el("p", {}, "No mistakes found to train on.")); return }
+  box.append(el("h3", {}, "Analysis complete"))
+  r.risultati.forEach(x => box.append(el("div", {class: "riga"},
+    el("span", {}, `${x.etichetta}: ${x.posizioni} positions`),
+    x.posizioni ? el("button", {class: "primario", onclick: () => allenati(x.base)}, `Train ${x.etichetta.toLowerCase()}`) : "")))
+}
+
+function allenati(base) {
+  scegliModo("posizioni")
+  $("p-base").value = base
+  $("p-eco").value = ""
+  $("p-via").onclick()
+}
+
+// ================================================================== study advisor
+APRI.consiglio = () => opzioni($("c-pgn"), chiamaSubito("archivio", "nomi_pgn", "pgn"), preferenze()["c-pgn"])
+$("c-pgn").addEventListener("change", () => ricorda("c-pgn", $("c-pgn").value))
+$("c-via").onclick = async () => {
+  const user = $("c-user").value.trim(), colore = $("c-colore").value || null, pgn = $("c-pgn").value
+  const r = await lavoro("Reading your games…", () => chiama("lavori", "consiglio", user, colore, pgn))
+  const box = $("c-esito")
+  box.innerHTML = ""
+  if (!r) return
+  if (!r.ok) { box.append(el("p", {class: "esito-ko"}, r.messaggio)); return }
+  if (!r.righe.length) { box.append(el("p", {}, `No games by '${user}' found in ${pgn}.pgn`)); return }
+  const massimo = Math.max(...r.righe.map(x => x.deficit), 1)
+  const tab = el("table", {}, el("tr", {}, el("th", {}, "ECO"), el("th", {class: "n"}, "Games"), el("th", {class: "n"}, "W/D/L"),
+                                     el("th", {class: "n"}, "Win %"), el("th", {}, "Points lost"), el("th", {}, "")))
+  r.righe.forEach(x => tab.append(el("tr", {class: "cliccabile", title: "Analyse these games and practise their mistakes",
+    onclick: async () => {
+      const y = await lavoro(`Analysing your ${x.eco} games…`, () => chiama("lavori", "consiglio_apertura", x.eco, user, colore, pgn))
+      if (!y) return
+      if (!y.ok) { finestra(x.eco, y.messaggio); return }
+      allenati(y.base)
+    }},
+    el("td", {}, x.eco), el("td", {class: "n"}, x.partite), el("td", {class: "n"}, `${x.w}/${x.d}/${x.l}`),
+    el("td", {class: "n"}, x.win + "%"),
+    el("td", {}, el("div", {class: "barra", style: `width:${Math.max(2, 100 * x.deficit / massimo)}%`, title: x.deficit})),
+    el("td", {}, el("button", {class: "piccolo"}, "Practise")))))
+  box.append(el("p", {class: "nota"}, `${r.righe.reduce((a, x) => a + x.partite, 0)} games, ${r.righe.length} ECO codes, the costliest first.`), tab)
+}
+
+// ================================================================== files & bases
+function aggiornaFile() {
+  const basi = chiamaSubito("archivio", "basi")
+  const tb = el("table", {}, el("tr", {}, el("th", {}, "Base"), el("th", {class: "n"}, "Positions"), el("th", {class: "n"}, "To review"),
+                                    el("th", {class: "n"}, "Learned"), el("th", {}, "Analysis"), el("th", {}, "")))
+  basi.forEach(b => tb.append(el("tr", {},
+    el("td", {}, b.nome), el("td", {class: "n"}, b.posizioni), el("td", {class: "n"}, b.da_ripassare), el("td", {class: "n"}, b.imparate),
+    el("td", {class: "nota"}, `${b.movesToAnalyze} moves, ${b.blunderValue} cp, ${b.ponderTime} s${b.useBook ? ", book" : ""}`),
+    el("td", {},
+       el("button", {class: "piccolo", onclick: () => allenati(b.nome)}, "Train"), " ",
+       el("button", {class: "piccolo", disabled: !b.imparate, onclick: () => { avviso(chiamaSubito("archivio", "ripristina_imparate", b.nome).messaggio); aggiornaFile() }}, "Reset learned"), " ",
+       el("button", {class: "piccolo", onclick: () => { if (confirm(`Delete the base ${b.nome} and all its positions?`)) { chiamaSubito("archivio", "togli_base", b.nome); aggiornaFile() } }}, "Delete")))))
+  const fb = $("f-basi")
+  fb.innerHTML = ""
+  fb.append(basi.length ? tb : el("p", {class: "nota"}, "No learning bases yet: create one, or let Improve build them from your games."))
+
+  const pgn = chiamaSubito("archivio", "nomi_pgn", "pgn")
+  document.querySelectorAll(".sel-pgn").forEach(s => opzioni(s, pgn))
+  document.querySelectorAll(".sel-base").forEach(s => opzioni(s, basi.map(b => b.nome)))
+
+  const box = $("f-cartelle")
+  box.innerHTML = ""
+  for (const c of CARTELLE) {
+    const file = chiamaSubito("archivio", "file", c)
+    const ingresso = el("input", {type: "file", id: "carica-" + c, multiple: true, hidden: true, onchange: async e => {
+      for (const f of e.target.files) scriviFile(c, f.name, new Uint8Array(await f.arrayBuffer()))
+      if (c === "data") chiamaSubito("archivio", "ricarica_basi")
+      archivio.salva()
+      aggiornaFile()
+    }})
+    const t = el("table", {})
+    file.forEach(f => t.append(el("tr", {}, el("td", {}, f.nome), el("td", {class: "n nota"}, kb(f.byte)),
+      el("td", {}, el("button", {class: "piccolo", onclick: () => {
+        const a = el("a", {href: URL.createObjectURL(new Blob([leggiFile(c, f.nome)])), download: f.nome})
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+      }}, "Download"), " ",
+      el("button", {class: "piccolo", onclick: () => { if (confirm(`Delete ${c}/${f.nome}?`)) { chiamaSubito("archivio", "togli", c, f.nome); aggiornaFile() } }}, "Delete")))))
+    box.append(el("h3", {}, c), file.length ? t : el("p", {class: "nota"}, "Empty."),
+               el("div", {class: "riga"}, el("button", {onclick: () => ingresso.click()}, `Upload into ${c}…`), ingresso))
+  }
+}
+const kb = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : (n / 1048576).toFixed(1) + " MB"
+APRI.file = aggiornaFile
+
+$("f-crea").onclick = () => {
+  const r = chiamaSubito("archivio", "crea_base", $("f-nome").value, Number($("f-mosse").value), Number($("f-blunder").value),
+                         Number($("f-ponder").value), $("f-libro").checked)
+  avviso(r.messaggio)
+  if (r.ok) { $("f-nome").value = ""; aggiornaFile() }
+  else finestra("New base", r.messaggio)
+}
+$("t-aggiorna").onclick = async () => {
+  const r = await lavoro("Updating the base…", () => chiama("lavori", "aggiorna_base", $("t-pgn").value, $("t-base").value, $("t-player").value))
+  if (r) { finestra("Update learning base", r.messaggio); aggiornaFile() }
+}
+$("u-via").onclick = async () => {
+  const r = await lavoro("Unrolling…", async () => chiama("archivio", "srotola", $("u-pgn").value, $("u-base").value,
+                                                          $("u-colore").value === "1", $("u-lezione").checked))
+  if (r) { finestra("Unroll PGN", r.messaggio); aggiornaFile() }
+}
+$("d-via").onclick = async () => {
+  const q = $("d-quante").value
+  const r = await lavoro("Downloading…", () => chiama("lavori", "scarica", $("d-sito").value, $("d-user").value.trim(),
+                                                        $("d-file").value || `${$("d-user").value.trim()}_games.pgn`,
+                                                        $("d-colore").value || null, q ? Number(q) : null))
+  if (r) { finestra("Download games", r.messaggio); aggiornaFile() }
+}
+
+// ================================================================== setup
+const CAMPI = [
+  ["book", "Opening book (books/)", "libro"],
+  ["engine_usebook", "Play vs computer: the engine uses the book", "si"],
+  ["reference_db", "Your games, for Your games and gaps (pgn/)", "db"],
+  ["lichess_token", "Lichess token (masters explorer and plans)", "segreto"],
+  ["lichess_cache_days", "Keep Lichess answers (days)", "numero"],
+  ["maxErrorsToConsider", "Solve positions: positions in play at once", "numero"],
+  ["correctsToSolve", "Solve positions: right answers in a row to leave the session", "numero"],
+  ["correctsToLearn", "Right answers in a row to learn a position for good", "numero"],
+  ["plan_depth", "Plans: depth (plies)", "numero"],
+  ["plan_min_share", "Plans: follow moves played at least this share", "numero"],
+  ["plan_min_games", "Plans: minimum master games", "numero"],
+  ["plan_max_branch", "Plans: moves followed per position", "numero"],
+  ["plan_min_support", "Plans: minimum support of a plan", "numero"],
+  ["plan_max_shown", "Plans: how many to show", "numero"],
+  ["coach_use_llm", "Coach: explain with Claude", "si"],
+  ["anthropic_api_key", "Coach: Anthropic API key", "segreto"],
+  ["coach_lang", "Coach: language (en, it, …)", "testo"],
+]
+APRI.impostazioni = () => {
+  const v = chiamaSubito("archivio", "impostazioni")
+  const box = $("imp-campi")
+  box.innerHTML = ""
+  for (const [k, testo, tipo] of CAMPI) {
+    let input
+    if (tipo === "si") input = el("input", {type: "checkbox", "data-k": k, checked: !!v[k]})
+    else if (tipo === "libro") {
+      input = el("select", {"data-k": k})
+      opzioni(input, chiamaSubito("archivio", "file", "books").map(f => f.nome), v[k] || "", "None")
+    } else if (tipo === "db") {
+      input = el("select", {"data-k": k})
+      opzioni(input, chiamaSubito("archivio", "nomi_pgn", "pgn").map(n => [`/app/pgn/${n}.pgn`, n]), v[k] || "", "None")
+    } else input = el("input", {"data-k": k, type: tipo === "segreto" ? "password" : tipo === "numero" ? "number" : "text",
+                                step: tipo === "numero" ? "any" : null, value: v[k] ?? "", autocomplete: "off"})
+    box.append(el("label", {class: tipo === "segreto" ? "lungo" : null}, testo, input))
+  }
+}
+$("imp-salva").onclick = () => {
+  const valori = {}
+  document.querySelectorAll("#imp-campi [data-k]").forEach(i => {
+    valori[i.dataset.k] = i.type === "checkbox" ? i.checked : i.type === "number" ? (i.value === "" ? null : Number(i.value)) : i.value
+  })
+  chiamaSubito("archivio", "imposta", valori)
+  avviso("Settings saved", "giusto")
+  APRI.impostazioni()
+}
+
+// ================================================================== keyboard
+document.addEventListener("keydown", e => {
+  if (!pronta || e.target.closest("textarea, input, select") || $("finestra").open || !$("lavoro").hidden) return
+  if (e.ctrlKey || e.altKey || e.metaKey) return
+  const k = e.key.toLowerCase()
+  if (SU_BOARD[modo] && k === "e") { e.preventDefault(); accendiMotore(); return }
+  if (SU_BOARD[modo] && k === "f") { e.preventDefault(); tasto("gira"); return }
+  if (modo === "analisi") {
+    const nav = {arrowleft: "indietro", arrowright: "avanti", home: "inizio", end: "fine", j: "originale", n: "gemella", l: "blocca"}
+    const str = {b: "libro", y: "statistiche", d: "db_lichess", g: "piani", i: "idee", x: "lacune", c: "coach", k: "tattica"}
+    if (nav[k]) { e.preventDefault(); azione(nav[k]); return }
+    if (str[k]) { e.preventDefault(); strumento(str[k]); return }
+    if (/^[0-9]$/.test(k) && infoAperta === "piani") { frecce(Number(k)); return }
+    if (k === "o") { elencoPartite(0); return }
+    if (k === "s") { $("b-salva").onclick(); return }
+    if (k === "escape") chiudiInfo()
+  } else if (modo === "posizioni") {
+    if (k === "h") $("p-soluzione").disabled || $("p-soluzione").onclick()
+    if (k === "n") $("p-prossima").disabled || $("p-prossima").onclick()
+    if (k === "+") $("p-altre").disabled || $("p-altre").onclick()
+  } else if (modo === "aperture") {
+    if (k === "h") $("o-suggerimento").onclick()
+    if (k === "n") $("o-prossima").onclick()
+  } else if (modo === "finali") {
+    if (k === "h") $("e-suggerimento").onclick()
+    if (k === "n") $("e-prossima").onclick()
+  } else if (modo === "gioco") {
+    if (k === "arrowleft") $("g-indietro").onclick()
+  }
+})
+$("b-motore").onclick = () => pronta && accendiMotore()
+
+// ================================================================== start
+avvia(t => $("caricamento").textContent = t).then(() => {
+  const nag = $("nag")
+  chiamaSubito("analisi", "scelte_nag").filter(x => x.nag <= 7).forEach(x => {
+    const b = el("button", {"data-nag": x.nag, title: x.label.replace(/^\S+\s+/, "")}, x.label.split(" ")[0])
+    b.onclick = () => azione("nag", Number(b.dataset.nag) === stato.nag ? 0 : x.nag)
+    nag.append(b)
+  })
+  pronta = true
+  let salvata = null
+  try { salvata = localStorage.getItem(MEMORIA) } catch (e) {}
+  if (salvata) { chiamaSubito("analisi", "carica_pgn", salvata); chiamaSubito("analisi", "fine") }
+  board.enableMoveInput(suMossa)
+  $("caricamento").remove()
+  const iniziale = new URLSearchParams(location.search).get("modo") || preferenze().modo || "analisi"
+  scegliModo(document.querySelector(`#modi [data-modo="${iniziale}"]`) ? iniziale : "analisi")
+  console.log("PAGINA_PRONTA")
+}).catch(e => {
+  $("caricamento").textContent = "The page could not start: " + e.message
+  console.log("PAGINA_ERRORE " + e.message)
+})

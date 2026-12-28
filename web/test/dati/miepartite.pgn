@@ -1,0 +1,19 @@
+[Event "Rated blitz game"]
+[Site "https://lichess.org/aaaa1111"]
+[Date "2026.11.01"]
+[White "me"]
+[Black "other"]
+[Result "0-1"]
+[ECO "C20"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 5. Nxf7 Qxg2 6. Rf1 Qxe4+ 7. Be2 Nf3# 0-1
+
+[Event "Rated blitz game"]
+[Site "https://lichess.org/bbbb2222"]
+[Date "2026.11.05"]
+[White "me"]
+[Black "other"]
+[Result "1-0"]
+[ECO "C20"]
+
+1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0

@@ -8,82 +8,36 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/extensions/markers/markers.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/extensions/promotion-dialog/promotion-dialog.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/extensions/arrows/arrows.css">
-<style>
-  :root {
-    --bg: #f6f5f1; --panel: #ffffff; --ink: #22252a; --muted: #6b7078; --line: #e2e0da;
-    --accent: #2f6f4f; --accent-soft: #e4efe8; --warn: #8a5a00; --warn-soft: #fbf1dc;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px 6px; }
-  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
-  header span { color: var(--muted); font-size: 13px; }
-  main { display: grid; grid-template-columns: minmax(280px, 600px) minmax(300px, 1fr);
-         gap: 20px; padding: 8px 20px 24px; align-items: start; }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
-  #lato-board { position: relative; }
-  #board { width: 100%; }
-  #caricamento { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-                 background: rgba(246, 245, 241, .82); font-size: 14px; color: var(--muted); text-align: center; padding: 20px; }
-  .riga { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
-  button { font: inherit; font-size: 14px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 6px;
-           background: var(--panel); color: var(--ink); cursor: pointer; }
-  button:hover:not(:disabled) { border-color: var(--accent); }
-  button:disabled { opacity: .45; cursor: default; }
-  button.primario { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.scelto { background: var(--accent-soft); border-color: var(--accent); }
-  .pannello { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
-  .pannello h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
-                 color: var(--muted); margin: 0 0 8px; }
-  #giocatori { font-weight: 600; }
-  #giocatori small { color: var(--muted); font-weight: 400; }
-  #mosse { max-height: 340px; overflow-y: auto; line-height: 1.9; }
-  #mosse .m { cursor: pointer; padding: 1px 3px; border-radius: 4px; white-space: nowrap; }
-  #mosse .m:hover { background: var(--accent-soft); }
-  #mosse .m.cur { background: var(--accent); color: #fff; }
-  #mosse .num { color: var(--muted); margin-left: 4px; }
-  #mosse .var { color: #4a5563; }
-  #mosse .var .m { font-size: 14px; }
-  #mosse .c { color: #3d6b8c; font-style: italic; margin: 0 4px; }
-  #mosse .vuoto { color: var(--muted); }
-  #messaggio { min-height: 22px; margin-top: 8px; font-size: 14px; }
-  #messaggio.pieno { background: var(--warn-soft); color: var(--warn); border-radius: 6px; padding: 5px 9px; }
-  textarea { width: 100%; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; resize: vertical; }
-  #nag button { min-width: 38px; }
-  #pgn-testo { min-height: 110px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
-  .nota { color: var(--muted); font-size: 13px; }
-  .tasti { color: var(--muted); font-size: 12px; margin-top: 8px; }
-  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 11px; background: #fff; }
-  #motore { margin-top: 12px; }
-  #motore .testa { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  #m-eval { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 72px; }
-  #m-migliore { font-size: 20px; font-weight: 600; color: var(--accent); }
-  #m-nome { color: var(--muted); font-size: 13px; }
-  #m-righe { margin-top: 6px; font-size: 14px; }
-  #m-righe div { display: grid; grid-template-columns: 56px 40px 1fr; gap: 6px; padding: 2px 0;
-                 border-top: 1px solid var(--line); }
-  #m-righe .ev { font-weight: 600; font-variant-numeric: tabular-nums; }
-  #m-righe .dp { color: var(--muted); font-size: 12px; }
-  #m-stato { color: var(--muted); font-size: 12px; margin-top: 4px; }</style>
+<link rel="stylesheet" href="css/pagina.css">
 </head>
 <body>
 <header>
   <h1>Hires Chess Trainer</h1>
-  <span>Analysis board &middot; runs in your browser</span>
+  <nav id="modi">
+    <button data-modo="analisi" title="Analysis board: games, variations, engine, book, plans">Analysis</button>
+    <button data-modo="gioco" title="Play a game against the engine">Play</button>
+    <button data-modo="posizioni" title="Review the positions of a learning base">Solve positions</button>
+    <button data-modo="aperture" title="Play your repertoire against the PGN">Study openings</button>
+    <button data-modo="finali" title="Endgame positions judged by the tablebase">Endgames</button>
+    <button data-modo="migliora" title="Build training from your online games">Improve</button>
+    <button data-modo="consiglio" title="Which openings to study first">Study advisor</button>
+    <button data-modo="file" title="Your files, learning bases and tools">Files &amp; bases</button>
+    <button data-modo="impostazioni" title="Settings">Setup</button>
+  </nav>
 </header>
+
 <main>
-  <section>
+  <section id="sinistra">
     <div id="lato-board">
       <div id="board"></div>
-      <div id="caricamento">Loading the chess engine of the page&hellip;</div>
+      <div id="caricamento">Loading&hellip;</div>
     </div>
-    <div class="riga">
-      <button data-azione="inizio" title="Start (Home)">&#x23EE;</button>
-      <button data-azione="indietro" title="Back (&larr;)">&#x25C0;</button>
-      <button data-azione="avanti" title="Forward (&rarr;)">&#x25B6;</button>
-      <button data-azione="fine" title="End (End)">&#x23ED;</button>
-      <button data-azione="gira" title="Flip the board (F)">Flip</button>
+    <div class="riga" id="navigazione">
+      <button data-tasto="inizio" title="Start (Home)">&#x23EE;</button>
+      <button data-tasto="indietro" title="Back (&larr;)">&#x25C0;</button>
+      <button data-tasto="avanti" title="Forward (&rarr;)">&#x25B6;</button>
+      <button data-tasto="fine" title="End (End)">&#x23ED;</button>
+      <button data-tasto="gira" title="Flip the board (F)">Flip</button>
       <button id="b-motore" title="Engine on/off (E)">Engine</button>
     </div>
     <div id="messaggio"></div>
@@ -95,404 +49,306 @@
     </div>
   </section>
 
-  <section>
-    <div class="pannello">
-      <div id="giocatori"></div>
-      <h2 style="margin-top:10px">Moves</h2>
-      <div id="mosse"></div>
-      <div class="riga">
-        <button data-azione="promuovi" id="b-promuovi" title="Make this variation the main line">Promote variation</button>
-        <button data-azione="togli_variante" id="b-togli" title="Delete this move and what follows it">Delete move</button>
-        <button data-azione="tronca" title="Delete everything after this position">Truncate</button>
-        <button data-azione="originale" id="b-originale" title="Go to the first occurrence of this position (J)">Original</button>
-        <button data-azione="gemella" id="b-gemella" title="Next occurrence of this position (N)">Twin</button>
+  <section id="destra">
+
+    <!-- ============================================================ analysis -->
+    <div class="schermo" data-modo="analisi">
+      <div class="pannello">
+        <div id="giocatori"></div>
+        <h2 style="margin-top:10px">Moves</h2>
+        <div id="mosse"></div>
+        <div class="riga">
+          <button data-a="promuovi" id="b-promuovi" title="Make this variation the main line">Promote variation</button>
+          <button data-a="togli_variante" id="b-togli" title="Delete this move and what follows it">Delete move</button>
+          <button data-a="togli_linea" id="b-togli-linea" title="Delete the whole variation this move belongs to">Delete variation</button>
+          <button data-a="tronca" title="Delete everything after this position">Truncate</button>
+          <button data-a="originale" id="b-originale" title="Go to the first occurrence of this position (J)">Original</button>
+          <button data-a="gemella" id="b-gemella" title="Next occurrence of this position (N)">Twin</button>
+          <button data-a="blocca" id="b-blocca" title="Lock the board, or let it turn to the side to move (L)">Lock</button>
+        </div>
+      </div>
+
+      <div class="pannello">
+        <h2>Annotation of the current move</h2>
+        <div class="riga" id="nag" style="margin-top:0"></div>
+        <textarea id="commento" rows="2" placeholder="Comment on this move"></textarea>
+        <div class="nota" id="commento-nota"></div>
+      </div>
+
+      <div class="pannello">
+        <h2>Study this position</h2>
+        <div class="riga" style="margin-top:0">
+          <button data-strumento="libro" title="Moves of the opening book chosen in Setup (B)">Book</button>
+          <button data-strumento="statistiche" title="This position in your own games (Y)">Your games</button>
+          <button data-strumento="db_lichess" title="This position in the Lichess database (D)">Lichess DB</button>
+          <button data-strumento="piani" title="Typical plans of the masters (G)">Masters plans</button>
+          <button data-strumento="idee" title="Your ideas for this pawn structure (I)">Ideas</button>
+          <button data-strumento="lacune" title="Next gap of this repertoire (X)">Repertoire gaps</button>
+          <button data-strumento="coach" title="What the coach says about the last move (C)">Coach</button>
+          <button data-strumento="tattica" title="Save the last move as a position to solve (K)">Save as tactic</button>
+        </div>
+        <div id="a-info" hidden>
+          <h3 id="a-info-titolo"></h3>
+          <div id="a-info-corpo"></div>
+        </div>
+      </div>
+
+      <div class="pannello">
+        <h2>PGN</h2>
+        <textarea id="pgn-testo" spellcheck="false"></textarea>
+        <div class="riga">
+          <button id="b-carica" class="primario">Load PGN from the box</button>
+          <button id="b-file">Open a file&hellip;</button>
+          <input type="file" id="file" accept=".pgn,text/plain" hidden>
+          <button id="b-copia">Copy</button>
+          <button id="b-scarica">Download</button>
+          <button id="b-nuova">New game</button>
+        </div>
+        <div class="riga">
+          <select id="a-cartella"><option value="pgn">pgn</option><option value="openings">openings</option><option value="endgames">endgames</option></select>
+          <select id="a-nomefile"></select>
+          <button id="b-elenco" title="The games of the file (O)">Games of the file</button>
+          <button id="b-salva" title="Save the game into a file of the folder (S)">Save to file&hellip;</button>
+        </div>
+        <div id="a-partite" hidden></div>
+        <div id="a-salva" hidden>
+          <div class="campi">
+            <label>File <input id="s-file" list="s-file-nomi"></label><datalist id="s-file-nomi"></datalist>
+            <label>White <input data-h="White"></label><label>Black <input data-h="Black"></label>
+            <label>Event <input data-h="Event"></label><label>Site <input data-h="Site"></label>
+            <label>Date <input data-h="Date" placeholder="YYYY.MM.DD"></label><label>Round <input data-h="Round"></label>
+            <label>Result <select data-h="Result"><option>*</option><option>1-0</option><option>0-1</option><option>1/2-1/2</option></select></label>
+          </div>
+          <div class="riga">
+            <button id="b-salva-ok" class="primario">Save</button>
+            <label class="spunta"><input type="checkbox" id="s-nuova"> as a new game, even if it comes from this file</label>
+          </div>
+        </div>
+        <div class="riga">
+          <input id="a-fen" placeholder="FEN of a position" spellcheck="false">
+          <button id="b-posiziona" title="Start from this position (U)">Set up position</button>
+          <button id="b-trova" title="Go to this position, if it is in the game">Find in game</button>
+        </div>
+        <div class="nota">The game is kept in this browser and comes back when you reopen the page.</div>
+      </div>
+      <div class="tasti">
+        <kbd>&larr;</kbd> <kbd>&rarr;</kbd> back and forward &middot; <kbd>Home</kbd> <kbd>End</kbd> &middot;
+        <kbd>F</kbd> flip &middot; <kbd>E</kbd> engine &middot; <kbd>J</kbd> original &middot; <kbd>N</kbd> twin &middot;
+        <kbd>L</kbd> lock &middot; <kbd>B</kbd> book &middot; <kbd>Y</kbd> your games &middot; <kbd>D</kbd> Lichess &middot;
+        <kbd>G</kbd> plans (then <kbd>1</kbd>&hellip;<kbd>9</kbd> arrows) &middot; <kbd>I</kbd> ideas &middot; <kbd>X</kbd> gaps &middot;
+        <kbd>C</kbd> coach &middot; <kbd>K</kbd> tactic
       </div>
     </div>
 
-    <div class="pannello">
-      <h2>Annotation of the current move</h2>
-      <div class="riga" id="nag" style="margin-top:0"></div>
-      <textarea id="commento" rows="2" placeholder="Comment on this move"></textarea>
-      <div class="nota" id="commento-nota"></div>
+    <!-- ============================================================ play -->
+    <div class="schermo" data-modo="gioco">
+      <div class="pannello">
+        <h2>Play against the computer</h2>
+        <p class="nota">Choose your colour and the engine's strength. With an opening book the engine follows that
+          repertoire (a random booked reply, with an occasional deviation) until it runs out, then plays normally.</p>
+        <div class="campi">
+          <label>You play <select id="g-colore"><option value="w">White</option><option value="b">Black</option><option value="r">Random</option></select></label>
+          <label>ELO <input type="range" id="g-elo" min="1350" max="2850" step="50" value="2000"> <span id="g-elo-v">2000</span></label>
+          <label class="spunta"><input type="checkbox" id="g-max"> ELO MAX (full strength)</label>
+          <label>Opening book <select id="g-apertura"></select></label>
+        </div>
+        <div class="riga"><button id="g-via" class="primario">Play</button></div>
+      </div>
+      <div class="pannello" id="g-partita" hidden>
+        <div id="g-titolo"></div>
+        <div class="riga">
+          <button id="g-indietro" title="Take back your last move (&larr;)">Take back</button>
+          <button id="g-analizza" title="Open this game on the analysis board">Analyse the game</button>
+        </div>
+        <div id="g-mosse" class="mosse-semplici"></div>
+      </div>
     </div>
 
-    <div class="pannello">
-      <h2>PGN</h2>
-      <textarea id="pgn-testo" spellcheck="false"></textarea>
-      <div class="riga">
-        <button id="b-carica" class="primario">Load PGN from the box</button>
-        <button id="b-file">Open a file&hellip;</button>
-        <input type="file" id="file" accept=".pgn,text/plain" hidden>
-        <button id="b-copia">Copy</button>
-        <button id="b-scarica">Download</button>
-        <button id="b-nuova">New game</button>
+    <!-- ============================================================ solve -->
+    <div class="schermo" data-modo="posizioni">
+      <div class="pannello">
+        <h2>Solve positions</h2>
+        <p class="nota">Find the right move. A missed position comes back until you get it right
+          <span id="p-volte">3</span> times in a row; positions answered right often enough are learned and retire.</p>
+        <div class="campi">
+          <label>Learning base <select id="p-base"></select></label>
+          <label>ECO <input id="p-eco" placeholder="any" size="6"></label>
+          <label>Order <select id="p-ordine"><option value="random">Random</option><option value="priority">Priority</option></select></label>
+          <label>Lead-in <select id="p-intro"><option value="skip">Skip</option><option value="replay">Replay the game</option></select></label>
+          <label>Moves to show <input type="number" id="p-mosse" min="0" max="10" value="4"></label>
+        </div>
+        <div class="riga"><button id="p-via" class="primario">Start</button></div>
       </div>
-      <div class="nota">The game is kept in this browser and comes back when you reopen the page.</div>
+      <div class="pannello" id="p-sessione" hidden>
+        <div id="p-intestazione" class="nota"></div>
+        <div id="p-conti"></div>
+        <div class="riga">
+          <button id="p-soluzione" title="Show the solution (H)">Solution</button>
+          <button id="p-altre" title="Two more moves of the continuation (+)">More moves</button>
+          <button id="p-prossima" class="primario" title="Next position (N)">Next</button>
+        </div>
+      </div>
     </div>
-    <div class="tasti">
-      <kbd>&larr;</kbd> <kbd>&rarr;</kbd> back and forward &middot; <kbd>Home</kbd> <kbd>End</kbd> start and end &middot;
-      <kbd>F</kbd> flip &middot; <kbd>E</kbd> engine &middot; <kbd>J</kbd> original &middot; <kbd>N</kbd> twin
+
+    <!-- ============================================================ openings -->
+    <div class="schermo" data-modo="aperture">
+      <div class="pannello">
+        <h2>Study openings</h2>
+        <p class="nota">Play your repertoire: you must always play the main line, the computer answers with one of
+          the lines stored in the PGN. Your mistakes go into the base <i>openings_&lt;file&gt;</i>, to review in Solve positions.</p>
+        <div class="campi">
+          <label>Repertoire <select id="o-file"></select></label>
+          <label>You play <select id="o-colore"><option value="">From the file</option><option value="w">White</option><option value="b">Black</option></select></label>
+          <label>Lead-in <select id="o-intro"><option value="skip">Skip</option><option value="replay">Replay</option></select></label>
+          <label>Moves to show <input type="number" id="o-mosse" min="0" max="10" value="4"></label>
+        </div>
+        <div class="riga"><button id="o-via" class="primario">Start</button></div>
+      </div>
+      <div class="pannello" id="o-sessione" hidden>
+        <div id="o-titolo"></div>
+        <div class="riga">
+          <button id="o-suggerimento" title="Show the next correct move (H)">Hint</button>
+          <button id="o-prossima" class="primario" title="Next line (N)">Next</button>
+        </div>
+      </div>
     </div>
+
+    <!-- ============================================================ endgames -->
+    <div class="schermo" data-modo="finali">
+      <div class="pannello">
+        <h2>Endgame training</h2>
+        <p class="nota">A random position of the file: play it out. With up to 7 pieces every move is judged by the
+          tablebase (the Lichess tablebase service), otherwise by the engine. Mistakes go into <i>endgames_&lt;file&gt;</i>.</p>
+        <div class="campi"><label>File <select id="e-file"></select></label></div>
+        <div class="riga"><button id="e-via" class="primario">Start</button></div>
+      </div>
+      <div class="pannello" id="e-sessione" hidden>
+        <div id="e-titolo"></div>
+        <div id="e-info" class="nota"></div>
+        <div class="riga">
+          <button id="e-suggerimento" title="Show the correct move (H)">Hint</button>
+          <button id="e-prossima" class="primario" title="Next endgame (N)">Next</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================================ improve -->
+    <div class="schermo largo" data-modo="migliora">
+      <div class="pannello">
+        <h2>Improve from your games</h2>
+        <p class="nota">Build a personalised training set from your own online games: download them, let the engine
+          find your mistakes, and practise them. Each account keeps its own bases, and every run only reads the games
+          played since the previous one.</p>
+        <div class="campi">
+          <label>Chess.com user <input id="i-chesscom"></label>
+          <label>Lichess user <input id="i-lichess"></label>
+          <label>Site <select id="i-sito"><option value="chesscom">Chess.com</option><option value="lichess">Lichess</option><option value="both">Both</option></select></label>
+          <label>You play <select id="i-colore"><option value="w">White</option><option value="b">Black</option><option value="">Both</option></select></label>
+          <label>Games <select id="i-quante"><option value="500">Last 500</option><option value="1000" selected>Last 1000</option><option value="2000">Last 2000</option><option value="">All</option></select></label>
+          <label>Focus <select id="i-focus"><option value="tactics">Tactics</option><option value="openings">Openings</option><option value="both" selected>Both</option></select></label>
+          <label>Accuracy <select id="i-sforzo"><option value="quick">Quick</option><option value="balanced" selected>Balanced</option><option value="thorough">Thorough</option></select></label>
+        </div>
+        <div class="riga"><button id="i-via" class="primario">Start</button></div>
+        <div id="i-esito"></div>
+      </div>
+    </div>
+
+    <!-- ============================================================ advisor -->
+    <div class="schermo largo" data-modo="consiglio">
+      <div class="pannello">
+        <h2>Study advisor</h2>
+        <p class="nota">Which openings cost you the most points: your results by ECO code. Click a row to analyse
+          only those games and practise their mistakes.</p>
+        <div class="campi">
+          <label>You (nicks separated by commas) <input id="c-user"></label>
+          <label>You play <select id="c-colore"><option value="">Both</option><option value="w">White</option><option value="b">Black</option></select></label>
+          <label>Games <select id="c-pgn"></select></label>
+        </div>
+        <div class="riga"><button id="c-via" class="primario">Analyse</button></div>
+        <div id="c-esito"></div>
+      </div>
+    </div>
+
+    <!-- ============================================================ files -->
+    <div class="schermo largo" data-modo="file">
+      <div class="pannello">
+        <h2>Learning bases</h2>
+        <div id="f-basi"></div>
+        <div class="campi">
+          <label>New base <input id="f-nome" placeholder="name"></label>
+          <label>Moves to analyse <input type="number" id="f-mosse" value="16" min="1"></label>
+          <label>Blunder (cp) <input type="number" id="f-blunder" value="80" min="1"></label>
+          <label>Ponder (s) <input type="number" id="f-ponder" value="0.5" step="0.1" min="0.1"></label>
+          <label class="spunta"><input type="checkbox" id="f-libro"> use the book</label>
+        </div>
+        <div class="riga"><button id="f-crea">Create base</button></div>
+      </div>
+
+      <div class="pannello">
+        <h2>Tools</h2>
+        <h3>Update a learning base with a PGN</h3>
+        <div class="campi">
+          <label>PGN <select class="sel-pgn" id="t-pgn"></select></label>
+          <label>Base <select class="sel-base" id="t-base"></select></label>
+          <label>Player <input id="t-player"></label>
+        </div>
+        <div class="riga"><button id="t-aggiorna">Update</button></div>
+        <h3>Unroll a PGN into a base</h3>
+        <div class="campi">
+          <label>PGN <select class="sel-pgn" id="u-pgn"></select></label>
+          <label>Base <select class="sel-base" id="u-base"></select></label>
+          <label>Colour <select id="u-colore"><option value="1">White</option><option value="0">Black</option></select></label>
+          <label class="spunta"><input type="checkbox" id="u-lezione"> as lesson</label>
+        </div>
+        <div class="riga"><button id="u-via">Unroll</button></div>
+        <h3>Download your games</h3>
+        <div class="campi">
+          <label>Site <select id="d-sito"><option value="chesscom">Chess.com</option><option value="lichess">Lichess</option></select></label>
+          <label>User <input id="d-user"></label>
+          <label>Into file <input id="d-file" placeholder="mygames.pgn"></label>
+          <label>Colour <select id="d-colore"><option value="">Both</option><option value="w">White</option><option value="b">Black</option></select></label>
+          <label>Max games <input type="number" id="d-quante" min="1" placeholder="all"></label>
+        </div>
+        <div class="riga"><button id="d-via">Download</button></div>
+      </div>
+
+      <div class="pannello">
+        <h2>Your files</h2>
+        <p class="nota">Kept in this browser. Upload PGN files (games, repertoires, endgames), Polyglot books (.bin), or
+          the files of a learning base from the desktop program (base_&lt;name&gt;.json and &lt;name&gt;.csv, into data).</p>
+        <div id="f-cartelle"></div>
+      </div>
+    </div>
+
+    <!-- ============================================================ setup -->
+    <div class="schermo largo" data-modo="impostazioni">
+      <div class="pannello">
+        <h2>Setup</h2>
+        <div class="campi" id="imp-campi"></div>
+        <div class="riga"><button id="imp-salva" class="primario">Save</button></div>
+        <div class="nota">Kept in this browser (data/config.json, the same file as the desktop program).</div>
+      </div>
+    </div>
+
     <div class="tasti">Engine: Stockfish 19 lite (<a href="engine/Copying.txt">GPL-3.0</a>,
       <a href="https://github.com/nmrugg/stockfish.js/tree/v19.0.2">source</a>), running in your browser.</div>
   </section>
 </main>
 
+<div id="lavoro" hidden>
+  <div class="scatola">
+    <div id="lavoro-testo">Working&hellip;</div>
+    <button id="lavoro-ferma">Stop</button>
+  </div>
+</div>
+
+<dialog id="finestra">
+  <h3 id="fi-titolo"></h3>
+  <div id="fi-corpo"></div>
+  <div class="riga" id="fi-azioni"></div>
+</dialog>
+
 <script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
-<script type="module">
-import {Chessboard, COLOR, INPUT_EVENT_TYPE, FEN, BORDER_TYPE}
-  from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/Chessboard.js"
-import {Markers, MARKER_TYPE}
-  from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/extensions/markers/Markers.js"
-import {PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE}
-  from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/extensions/promotion-dialog/PromotionDialog.js"
-import {Arrows, ARROW_TYPE}
-  from "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/src/extensions/arrows/Arrows.js"
-
-// The desktop modules, used as they are; the page only adds ponte.py.
-const RADICE = "../"
-const MODULI = ["config.py", "GameState.py", "book.py", "move_review.py",
-                "modes/__init__.py", "modes/board_session.py", "modes/commands.py"]
-const MEMORIA = "hireschess.partita"
-
-const $ = id => document.getElementById(id)
-const board = new Chessboard($("board"), {
-  position: FEN.start,
-  assetsUrl: "https://cdn.jsdelivr.net/npm/cm-chessboard@8.15.8/assets/",
-  style: {borderType: BORDER_TYPE.frame, animationDuration: 180},
-  extensions: [{class: Markers}, {class: PromotionDialog}, {class: Arrows}]
-})
-
-let ponte = null          // the Python module, once loaded
-let stato = null          // last state from Python
-
-function esegui(nome, ...argomenti) {
-  return JSON.parse(ponte.esegui(nome, JSON.stringify(argomenti)))
-}
-
-function azione(nome, ...argomenti) {
-  const r = esegui(nome, ...argomenti)
-  disegna(r.stato)
-  return r.ok
-}
-
-// ------------------------------------------------------------------ drawing
-function disegna(s) {
-  stato = s
-  board.setPosition(s.fen, true)
-  const verso = s.nero_sotto ? COLOR.black : COLOR.white
-  if (board.getOrientation() !== verso) board.setOrientation(verso)
-  board.removeMarkers(MARKER_TYPE.square)
-  board.removeMarkers(MARKER_TYPE.circleDanger)
-  if (s.ultima) s.ultima.forEach(q => board.addMarker(MARKER_TYPE.square, q))
-  if (s.scacco) board.addMarker(MARKER_TYPE.circleDanger, s.scacco)
-
-  const g = s.giocatori
-  const nomi = (g.White && g.White !== "?" ? g.White : "White") + " – " + (g.Black && g.Black !== "?" ? g.Black : "Black")
-  $("giocatori").innerHTML = ""
-  $("giocatori").append(nomi)
-  if (g.Result && g.Result !== "*") { const r = document.createElement("small"); r.textContent = "  " + g.Result; $("giocatori").append(r) }
-
-  disegnaMosse(s.token)
-
-  const msg = s.esito || s.messaggio || ""
-  $("messaggio").textContent = msg
-  $("messaggio").className = msg ? "pieno" : ""
-
-  const seg = $("seguenti")
-  seg.innerHTML = ""
-  if (s.seguenti.length > 1) {
-    const t = document.createElement("span"); t.className = "nota"; t.textContent = "Continuations:"
-    seg.append(t)
-    s.seguenti.forEach(m => {
-      const b = document.createElement("button")
-      b.textContent = m.san
-      if (m.i === 0) b.title = "main line"
-      b.onclick = () => azione("seguente", m.i)
-      seg.append(b)
-    })
-  }
-
-  $("b-promuovi").disabled = !s.in_variante
-  $("b-togli").disabled = s.radice
-  $("b-originale").disabled = $("b-gemella").disabled = s.gemelle === 0
-
-  const ta = $("commento")
-  if (document.activeElement !== ta) ta.value = s.commento
-  ta.disabled = s.radice
-  $("commento-nota").textContent = s.radice ? "Play or select a move to annotate it." : ""
-  document.querySelectorAll("#nag button").forEach(b => {
-    b.disabled = s.radice
-    b.classList.toggle("scelto", Number(b.dataset.nag) === s.nag)
-  })
-
-  if (document.activeElement !== $("pgn-testo")) $("pgn-testo").value = s.pgn
-  try { localStorage.setItem(MEMORIA, s.pgn) } catch (e) { /* private mode: nothing kept */ }
-  if (motore.acceso) analizza(s.fen, s.esito)
-}
-
-// ------------------------------------------------------------------ engine
-// Stockfish runs in a Web Worker and speaks UCI. One search at a time: a new
-// position stops the running one and starts when its "bestmove" arrives, so the
-// lines of the old position never mix with the new ones.
-const motore = {worker: null, acceso: false, cerca: false, fen: null, prossima: null, scarta: false,
-                nome: "Stockfish", linee: new Map(), cambiate: false, info: ""}
-
-function inviaUci(cmd) { motore.worker.postMessage(cmd) }
-
-function avviaMotore() {
-  motore.worker = new Worker("engine/stockfish-19-lite-single.js")
-  motore.worker.onmessage = e => rigaUci(String(e.data))
-  inviaUci("uci")
-  inviaUci("setoption name MultiPV value 3")
-  inviaUci("isready")
-}
-
-function rigaUci(riga) {
-  if (riga.startsWith("id name ")) { motore.nome = riga.slice(8); return }
-  if (riga.startsWith("bestmove")) {
-    motore.cerca = false
-    motore.scarta = false
-    if (motore.prossima) { const f = motore.prossima; motore.prossima = null; cerca(f) }
-    return
-  }
-  // while a stopped search winds down, its last lines belong to the old position
-  if (!riga.startsWith("info ") || motore.scarta || riga.includes(" currmove ")) return
-  const t = riga.split(" ")
-  const pv = t.indexOf("pv")
-  if (pv < 0) return
-  const v = k => { const i = t.indexOf(k); return i >= 0 ? t[i + 1] : null }
-  const linea = {multipv: Number(v("multipv") || 1), depth: Number(v("depth") || 0), pv: t.slice(pv + 1)}
-  const sc = t.indexOf("score")
-  if (t[sc + 1] === "mate") linea.mate = Number(t[sc + 2]); else linea.cp = Number(t[sc + 2])
-  motore.linee.set(linea.multipv, linea)
-  const nodi = Number(v("nodes") || 0), tempo = Number(v("time") || 0)
-  motore.info = `Depth ${linea.depth} · ${(nodi / 1000).toFixed(0)}k nodes · ${(tempo / 1000).toFixed(1)} s`
-  motore.cambiate = true
-}
-
-function cerca(fen) {
-  motore.fen = fen
-  motore.linee.clear()
-  motore.cambiate = true
-  motore.cerca = true
-  inviaUci("position fen " + fen)
-  inviaUci("go infinite")
-}
-
-function ferma() {
-  if (motore.cerca && !motore.scarta) { motore.scarta = true; inviaUci("stop") }
-}
-
-function analizza(fen, finita) {
-  if (fen === motore.fen && motore.cerca && !motore.scarta) return     // already on it
-  if (fen === motore.prossima) return
-  board.removeArrows()
-  if (finita) {                     // checkmate or stalemate: nothing to search
-    motore.prossima = null
-    ferma()
-    motore.fen = fen; motore.linee.clear(); motore.info = finita; motore.cambiate = true
-    return
-  }
-  if (motore.cerca) { motore.prossima = fen; ferma() }
-  else cerca(fen)
-}
-
-function accendiMotore() {
-  motore.acceso = !motore.acceso
-  $("b-motore").classList.toggle("scelto", motore.acceso)
-  $("motore").hidden = !motore.acceso
-  if (motore.acceso) {
-    if (!motore.worker) avviaMotore()
-    motore.fen = null
-    analizza(stato.fen, stato.esito)
-  } else {
-    motore.prossima = null
-    ferma()
-    board.removeArrows()
-  }
-}
-
-function disegnaMotore() {
-  if (!motore.acceso || !motore.cambiate || !ponte) return
-  motore.cambiate = false
-  const a = esegui("analisi", motore.fen, [...motore.linee.values()])
-  $("m-eval").textContent = a.eval
-  $("m-migliore").textContent = a.migliore
-  $("m-nome").textContent = motore.nome
-  const box = $("m-righe")
-  box.innerHTML = ""
-  a.righe.forEach(r => {
-    const d = document.createElement("div")
-    for (const [cls, testo] of [["ev", r.eval], ["dp", "d" + r.depth], ["pv", r.san]]) {
-      const c = document.createElement("span"); c.className = cls; c.textContent = testo; d.append(c)
-    }
-    box.append(d)
-  })
-  $("m-stato").textContent = motore.info
-  board.removeArrows()
-  if (a.unica) board.addArrow(ARROW_TYPE.info, a.unica[0], a.unica[1])
-}
-setInterval(disegnaMotore, 250)
-
-function disegnaMosse(token) {
-  const box = $("mosse")
-  box.innerHTML = ""
-  if (!token.length) {
-    const v = document.createElement("span"); v.className = "vuoto"; v.textContent = "No moves yet: move a piece on the board."
-    box.append(v); return
-  }
-  const pila = [box]
-  let corrente = null
-  for (const t of token) {
-    const qui = pila[pila.length - 1]
-    if (t.t === "(") {
-      const v = document.createElement("span"); v.className = "var"; v.append(" (")
-      qui.append(v); pila.push(v)
-    } else if (t.t === ")") {
-      if (qui.lastChild && qui.lastChild.nodeType === 3 && qui.lastChild.data === " ") qui.lastChild.remove()
-      qui.append(") "); pila.pop()
-    } else if (t.t === "c") {
-      const c = document.createElement("span"); c.className = "c"; c.textContent = t.text
-      qui.append(c)
-    } else {
-      if (t.num) { const n = document.createElement("span"); n.className = "num"; n.textContent = t.num; qui.append(n) }
-      const m = document.createElement("span")
-      m.className = "m" + (t.cur ? " cur" : "")
-      m.textContent = t.san + t.nag
-      m.onclick = () => azione("vai", t.id)
-      qui.append(m, " ")
-      if (t.cur) corrente = m
-    }
-  }
-  if (corrente) corrente.scrollIntoView({block: "nearest"})
-}
-
-// ------------------------------------------------------------------ moves on the board
-function suMossa(event) {
-  if (!ponte) return false
-  switch (event.type) {
-    case INPUT_EVENT_TYPE.moveInputStarted: {
-      const bersagli = esegui("inizia", event.squareFrom)
-      board.removeMarkers(MARKER_TYPE.dot)
-      bersagli.forEach(q => board.addMarker(MARKER_TYPE.dot, q))
-      return bersagli.length > 0
-    }
-    case INPUT_EVENT_TYPE.validateMoveInput: {
-      board.removeMarkers(MARKER_TYPE.dot)
-      if (esegui("promozione", event.squareFrom, event.squareTo)) {
-        const colore = stato.tratto === "w" ? COLOR.white : COLOR.black
-        board.showPromotionDialog(event.squareTo, colore, r => {
-          if (r.type === PROMOTION_DIALOG_RESULT_TYPE.pieceSelected) azione("gioca", event.squareFrom, event.squareTo, r.piece.charAt(1))
-          else disegna(stato)
-        })
-        return false
-      }
-      const ok = esegui("gioca", event.squareFrom, event.squareTo)
-      dopo = ok.stato
-      return ok.ok
-    }
-    case INPUT_EVENT_TYPE.moveInputCanceled:
-      board.removeMarkers(MARKER_TYPE.dot)
-      return
-    case INPUT_EVENT_TYPE.moveInputFinished:
-      if (dopo) { const s = dopo; dopo = null; disegna(s) }
-      return
-  }
-}
-let dopo = null   // state after a move made on the board, drawn when the input finishes
-
-// ------------------------------------------------------------------ controls
-document.querySelectorAll("button[data-azione]").forEach(b => b.onclick = () => ponte && azione(b.dataset.azione))
-
-$("commento").addEventListener("input", e => { if (ponte) { esegui("commento", e.target.value); salvaSoloPgn() } })
-$("commento").addEventListener("blur", () => ponte && azione("stato"))
-function salvaSoloPgn() {
-  const s = esegui("stato").stato
-  stato = s
-  if (document.activeElement !== $("pgn-testo")) $("pgn-testo").value = s.pgn
-  try { localStorage.setItem(MEMORIA, s.pgn) } catch (e) {}
-}
-
-$("b-carica").onclick = () => ponte && azione("carica_pgn", $("pgn-testo").value)
-$("b-file").onclick = () => $("file").click()
-$("file").onchange = async e => {
-  const f = e.target.files[0]
-  if (!f || !ponte) return
-  const testo = await f.text()
-  $("pgn-testo").value = testo
-  azione("carica_pgn", testo)
-  e.target.value = ""
-}
-$("b-copia").onclick = async () => {
-  try { await navigator.clipboard.writeText(stato.pgn); $("b-copia").textContent = "Copied" }
-  catch (e) { $("pgn-testo").select(); document.execCommand("copy"); $("b-copia").textContent = "Copied" }
-  setTimeout(() => $("b-copia").textContent = "Copy", 1200)
-}
-$("b-scarica").onclick = () => {
-  const a = document.createElement("a")
-  a.href = URL.createObjectURL(new Blob([stato.pgn + "\n"], {type: "application/x-chess-pgn"}))
-  a.download = "game.pgn"
-  a.click()
-  URL.revokeObjectURL(a.href)
-}
-$("b-nuova").onclick = () => {
-  if (!ponte) return
-  if (stato && stato.token.length && !confirm("Start a new game? The current one is replaced.")) return
-  azione("nuova")
-}
-
-document.addEventListener("keydown", e => {
-  if (!ponte || e.target.closest("textarea, input")) return
-  const tasti = {ArrowLeft: "indietro", ArrowRight: "avanti", Home: "inizio", End: "fine",
-                 f: "gira", F: "gira", j: "originale", J: "originale", n: "gemella", N: "gemella"}
-  if (e.key === "e" || e.key === "E") { e.preventDefault(); accendiMotore(); return }
-  const a = tasti[e.key]
-  if (a) { e.preventDefault(); azione(a) }
-})
-$("b-motore").onclick = () => ponte && accendiMotore()
-
-// ------------------------------------------------------------------ start
-async function avvia() {
-  const py = await loadPyodide()
-  await py.loadPackage("micropip")
-  await py.pyimport("micropip").install(new URL("wheels/chess-1.11.2-py3-none-any.whl", location.href).href)
-  py.FS.mkdirTree("/app/modes")
-  for (const nome of [...MODULI.map(m => RADICE + m), "ponte.py"]) {
-    const r = await fetch(nome)
-    if (!r.ok) throw new Error(nome + ": " + r.status)
-    py.FS.writeFile("/app/" + nome.replace(RADICE, ""), await r.text())
-  }
-  py.runPython("import sys; sys.path.insert(0, '/app')")
-  ponte = py.pyimport("ponte")
-
-  const nag = $("nag")
-  JSON.parse(ponte.scelte_nag()).filter(x => x.nag <= 7).forEach(x => {
-    const b = document.createElement("button")
-    b.dataset.nag = x.nag
-    b.textContent = x.label.split(" ")[0]
-    b.title = x.label.replace(/^\S+\s+/, "")
-    b.onclick = () => azione("nag", Number(b.dataset.nag) === stato.nag ? 0 : x.nag)
-    nag.append(b)
-  })
-
-  let salvata = null
-  try { salvata = localStorage.getItem(MEMORIA) } catch (e) {}
-  if (salvata) {
-    azione("carica_pgn", salvata)
-    azione("fine")
-  } else {
-    azione("stato")
-  }
-  board.enableMoveInput(suMossa)
-  $("caricamento").remove()
-  console.log("PAGINA_PRONTA")
-}
-
-avvia().catch(e => {
-  $("caricamento").textContent = "The page could not start: " + e.message
-  console.log("PAGINA_ERRORE " + e.message)
-})
-</script>
+<script type="module" src="js/pagina.js"></script>
 </body>
 </html>

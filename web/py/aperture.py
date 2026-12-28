@@ -1,0 +1,225 @@
+"""Study openings (modes/openings.py): play your repertoire against the PGN.
+
+A random game of the chosen file in openings/; the user must always play the
+main line, the computer answers with one of the stored variations (weighted by
+the lines below them, GameState.makeNextMove). Skip lead-in: start at a user
+turn chosen uniformly along the line; Replay: from the first move. A wrong move
+goes into the base openings_<file> (the desktop's _log_user_move_to_base); after
+3 wrong tries the hint shows the square of the piece to move. When the line is
+solved, "Num moves to show" half-moves are played: along the line, then by the
+engine past the end of the book.
+"""
+import os
+import random
+
+import chess
+
+import pgngamelist
+from GameState import GameState
+from modes.board_session import ModePolicy
+import modes.openings as OP
+
+import archivio
+import motore_web
+from tavola import Tavola
+
+S = {"tavola": None, "nome": "", "colore": "w", "lista": None, "lb": None, "partita": None,
+     "salta": True, "num_mosse": 4, "continua": 0, "in_continua": False, "errori": 0,
+     "fine": False, "messaggio": None}
+
+
+def colore_del_file(nome):
+    """'w', 'b' or None, as the desktop detects it from the variations."""
+    return OP.detect_user_color_from_pgn(os.path.join(OP.OPENINGS_FOLDER, nome + ".pgn"))
+
+
+def stato():
+    t = S["tavola"]
+    if t is None:
+        return {"attiva": False}
+    t.messaggio = S["messaggio"]
+    return t.stato(attiva=True, modo="aperture", file=S["nome"], colore=S["colore"],
+                   umano=_tocca_a_me(), finita=S["fine"], in_continua=S["in_continua"])
+
+
+def _tocca_a_me():
+    t = S["tavola"]
+    return t is not None and not S["fine"] and not S["in_continua"] and t.gs.colorToMove() == S["colore"]
+
+
+def inizia(nome, colore=None, salta=True, num_mosse=4):
+    nome = (nome or "").strip()
+    if nome.lower().endswith(".pgn"):
+        nome = nome[:-4]
+    lista = pgngamelist.PgnGameList(nome, folder=OP.OPENINGS_FOLDER)
+    if lista.isEmpty():
+        S["tavola"] = None
+        return {"ok": False, "messaggio": "No positions found"}
+    avviso = None
+    if not colore:
+        colore = colore_del_file(nome)
+        if colore is None:
+            colore = "w"
+            avviso = "Color not detectable from PGN -- defaulting to White"
+    S.update(nome=nome, colore=colore, lista=lista, lb=OP._get_or_create_opening_base(nome),
+             salta=bool(salta), num_mosse=int(num_mosse or 0))
+    r = prossima()
+    if avviso:
+        S["messaggio"] = avviso
+        r["stato"] = stato()
+    return r
+
+
+def prossima():
+    gs = GameState()
+    partita = S["lista"].chooseRandomGame()
+    gs.setPgn(partita)
+    S["partita"] = partita
+    if S["salta"]:
+        # = the Skip lead-in of playOpeningLine: uniform among the user turns
+        bianco = gs.node.board().turn
+        turni = 0
+        nodo = gs.node
+        while True:
+            nxt = nodo.next()
+            if nxt is None:
+                break
+            if ("w" if bianco else "b") == S["colore"]:
+                turni += 1
+            bianco = not bianco
+            nodo = nxt
+        obiettivo = random.randint(1, turni) if turni > 0 else 0
+        visti = 0
+        altre = True
+        while altre:
+            if gs.colorToMove() == S["colore"]:
+                avanzata = gs.doNextMainMove()
+                if avanzata:
+                    visti += 1
+                    if visti >= obiettivo:
+                        break
+                altre = avanzata
+            else:
+                altre = gs.makeNextMove() is not None
+        gs.undoMove()
+    t = Tavola(ModePolicy(), gs=gs)
+    t.s.white_up = S["colore"] == "b"
+    S.update(tavola=t, continua=0, in_continua=False, errori=0, fine=False, messaggio=None)
+    _risposte()
+    return {"ok": True, "stato": stato()}
+
+
+def _risposte():
+    """The computer's moves along the stored line, until it is the user's turn."""
+    gs = S["tavola"].gs
+    while not S["in_continua"] and gs.colorToMove() != S["colore"] and gs.getNextMainMove() is not None:
+        gs.makeNextMove()
+    if not S["in_continua"] and gs.getNextMainMove() is None and len(gs.moveLog) > 0:
+        # Replay: the whole line has been played, the continuation begins
+        S["in_continua"] = True
+        S["continua"] = S["num_mosse"]
+    S["tavola"].s.refresh()
+    if S["in_continua"] and S["continua"] == 0:
+        S["fine"] = True
+        S["messaggio"] = "Ok"
+
+
+def mossa(da, a, pezzo=None):
+    t = S["tavola"]
+    if t is None or not _tocca_a_me():
+        return {"ok": False, "stato": stato()}
+    m = t.scegli(da, a, pezzo)
+    if m is None:
+        return {"ok": False, "stato": stato()}
+    gs = t.gs
+    prima = gs.node.board()
+    giusta = gs.getNextMainMove()
+    giusta_uci = giusta.uci() if giusta else None
+    if gs.checkNextMove(m.move):
+        OP._log_user_move_to_base(S["lb"], S["partita"], prima, m.move.uci(), giusta_uci, ok=True)
+        S["errori"] = 0
+        S["messaggio"] = None
+        gs.doNextMainMove()
+        if S["salta"]:
+            S["in_continua"] = True
+            S["continua"] = S["num_mosse"]
+        _risposte()
+        archivio.salva()
+        return {"ok": True, "esito": "giusta", "stato": stato()}
+    OP._log_user_move_to_base(S["lb"], S["partita"], prima, m.move.uci(), giusta_uci, ok=False)
+    archivio.salva()
+    S["errori"] += 1
+    S["messaggio"] = "Not the right move"
+    suggerimento = None
+    if S["errori"] >= 3 and giusta is not None:
+        suggerimento = chess.square_name(giusta.from_square)
+        S["messaggio"] = f"hint: {suggerimento}"
+    return {"ok": True, "esito": "sbagliata", "casella": suggerimento, "stato": stato()}
+
+
+async def continua():
+    """One half-move of the continuation: the stored line, then the engine (1 s)."""
+    t = S["tavola"]
+    if t is None or not S["in_continua"] or S["fine"]:
+        return {"ok": True, "altre": 0, "stato": stato()}
+    gs = t.gs
+    if S["continua"] > 0:
+        if gs.getNextMainMove() is not None:
+            gs.makeNextMove()
+            S["continua"] -= 1
+        else:
+            m = await motore_web.mossa(gs.board(), time=1.0)
+            if m is None:
+                S["continua"] = 0
+            else:
+                gs.makeChessMove(m)
+                S["continua"] -= 1
+        t.s.refresh()
+    if S["continua"] == 0:
+        S["fine"] = True
+        S["messaggio"] = "Ok"
+    return {"ok": True, "altre": S["continua"], "stato": stato()}
+
+
+def suggerimento():
+    t = S["tavola"]
+    if t is None or not _tocca_a_me():
+        return {"ok": False, "stato": stato()}
+    m = t.gs.getNextMainMove()
+    if m is not None:
+        try:
+            san = t.gs.node.board().san(m)
+        except Exception:
+            san = m.uci()
+        S["messaggio"] = f"Hint: {san}"
+    return {"ok": True, "stato": stato()}
+
+
+def indietro():
+    t = S["tavola"]
+    if t is not None:
+        t.gs.undoMove()
+        t.s.refresh()
+        S["fine"] = False
+    return {"ok": True, "stato": stato()}
+
+
+def esci():
+    S["tavola"] = None
+    return {"ok": True}
+
+
+AZIONI = {
+    "stato": lambda: {"ok": True, "stato": stato()},
+    "colore_del_file": colore_del_file,
+    "inizia": inizia,
+    "prossima": prossima,
+    "bersagli": lambda da: S["tavola"].bersagli(da) if _tocca_a_me() else [],
+    "promozione": lambda da, a: S["tavola"].e_promozione(da, a),
+    "mossa": mossa,
+    "continua": continua,
+    "suggerimento": suggerimento,
+    "indietro": indietro,
+    "gira": lambda: (S["tavola"].gira(), {"ok": True, "stato": stato()})[1],
+    "esci": esci,
+}

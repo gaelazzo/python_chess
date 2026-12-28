@@ -1,0 +1,190 @@
+"""The program's folders and settings, kept in the browser.
+
+The page mounts the desktop folders (data/, pgn/, openings/, endgames/, books/)
+on the browser's storage, so the desktop modules read and write them as they
+do on disk: a learning base is still base_<name>.json + <name>.csv in data/,
+config.json is data/config.json. This module lists them for the page, creates
+and resets learning bases, unrolls PGNs, and reads/writes the Setup values.
+After every write the page copies the folders back to the browser storage.
+"""
+import json
+import os
+
+import js
+
+import analyzer
+import book
+import config as config_mod
+from config import config
+from LearningBase import LearningBase, learningBases, stripBaseName, DATA_FOLDER
+
+RADICE = "/app"
+CARTELLE = ["pgn", "openings", "endgames", "books", "data"]
+ESTENSIONI = {"pgn": (".pgn",), "openings": (".pgn",), "endgames": (".pgn",), "books": (".bin",),
+              "data": (".json", ".csv")}
+
+
+def salva():
+    """Copy the folders to the browser storage (the page does it a moment later,
+    once for a burst of writes)."""
+    js.archivio.salva()
+
+
+# --------------------------------------------------------------------------- #
+# files
+# --------------------------------------------------------------------------- #
+def file(cartella):
+    """Files of a folder: [{nome, byte}] (names without the folder)."""
+    percorso = os.path.join(RADICE, cartella)
+    out = []
+    for nome in sorted(os.listdir(percorso), key=str.lower):
+        p = os.path.join(percorso, nome)
+        if os.path.isfile(p) and not nome.endswith((".idx", ".tmp")):
+            out.append({"nome": nome, "byte": os.path.getsize(p)})
+    return out
+
+
+def nomi_pgn(cartella):
+    """PGN names without extension, as the desktop menus give them."""
+    return [f["nome"][:-4] for f in file(cartella) if f["nome"].lower().endswith(".pgn")]
+
+
+def togli(cartella, nome):
+    p = os.path.join(RADICE, cartella, os.path.basename(nome))
+    if os.path.isfile(p):
+        os.remove(p)
+    if os.path.isfile(p + ".idx"):
+        os.remove(p + ".idx")
+    if cartella == "data":
+        ricarica_basi()
+    salva()
+    return True
+
+
+def ricarica_basi():
+    """Load the bases that appeared in data/ (an import) and forget the removed ones."""
+    presenti = {stripBaseName(n) for n in os.listdir(DATA_FOLDER)
+                if n.startswith("base_") and n.endswith(".json")}
+    for nome in list(learningBases):
+        if nome not in presenti:
+            del learningBases[nome]
+    for nome in sorted(presenti):
+        if nome not in learningBases:
+            try:
+                learningBases[nome] = LearningBase.load("base_" + nome)
+            except Exception as e:
+                print(f"base {nome}: {e}")
+    return sorted(learningBases)
+
+
+# --------------------------------------------------------------------------- #
+# learning bases
+# --------------------------------------------------------------------------- #
+def basi():
+    out = []
+    for nome in sorted(learningBases, key=str.lower):
+        lb = learningBases[nome]
+        pos = lb.positions.values()
+        imparate = sum(1 for p in pos if p.skip)
+        out.append({
+            "nome": nome,
+            "posizioni": len(lb.positions),
+            "imparate": imparate,
+            "da_ripassare": len(lb.positions) - imparate,
+            "movesToAnalyze": lb.movesToAnalyze,
+            "blunderValue": lb.blunderValue,
+            "ponderTime": lb.ponderTime,
+            "useBook": lb.useBook,
+        })
+    return out
+
+
+def crea_base(nome, movesToAnalyze=16, blunderValue=80, ponderTime=0.5, useBook=False):
+    nome = (nome or "").strip()
+    if not nome:
+        return {"ok": False, "messaggio": "Give the base a name"}
+    if any(c in nome for c in '\\/:*?"<>|'):
+        return {"ok": False, "messaggio": "The name cannot contain \\ / : * ? \" < > |"}
+    if nome in learningBases:
+        return {"ok": False, "messaggio": f"A base called {nome} already exists"}
+    lb = LearningBase(int(movesToAnalyze), int(blunderValue), float(ponderTime), bool(useBook))
+    lb.setFileName(nome)
+    learningBases[nome] = lb
+    lb.save()
+    salva()
+    return {"ok": True, "messaggio": f"Base {nome} created"}
+
+
+def togli_base(nome):
+    if nome not in learningBases:
+        return False
+    for f in (f"base_{nome}.json", f"{nome}.csv", f"lessons_{nome}.json"):
+        p = os.path.join(DATA_FOLDER, f)
+        if os.path.isfile(p):
+            os.remove(p)
+    del learningBases[nome]
+    salva()
+    return True
+
+
+def ripristina_imparate(nome):
+    """Tools > Reset learned positions."""
+    n = learningBases[nome].reviveLearned()
+    salva()
+    return {"ok": True, "messaggio": f"{n} learned positions are back in review" if n
+            else "No learned positions in this base"}
+
+
+def srotola(pgn, nome_base, bianco, come_lezione=False):
+    """Tools > Unroll PGN file (as lesson): every position of the PGN where the
+    chosen colour moves becomes a position of the base, with the move of the PGN."""
+    if nome_base not in learningBases:
+        return {"ok": False, "messaggio": "Choose a learning base"}
+    lb = learningBases[nome_base]
+    prima = len(lb.positions)
+    if come_lezione:
+        analyzer.unrollPgn_as_lesson(pgn + ".pgn", lb, bool(bianco))
+    else:
+        analyzer.unrollPgn(pgn, lb, bool(bianco))
+    salva()
+    return {"ok": True, "messaggio": f"{len(lb.positions) - prima} positions added to {nome_base}"}
+
+
+# --------------------------------------------------------------------------- #
+# settings (config.json in data/)
+# --------------------------------------------------------------------------- #
+IMPOSTAZIONI = {
+    "book": str, "reference_db": str, "lichess_token": str,
+    "maxErrorsToConsider": int, "correctsToSolve": int, "correctsToLearn": int,
+    "plan_depth": int, "plan_min_share": float, "plan_min_games": int, "plan_max_branch": int,
+    "plan_min_support": float, "plan_max_shown": int, "lichess_cache_days": int,
+    "engine_usebook": bool, "coach_use_llm": bool, "anthropic_api_key": str, "coach_lang": str,
+    "base_url": str, "id_student": str,
+}
+
+
+def impostazioni():
+    return {k: getattr(config, k) for k in IMPOSTAZIONI}
+
+
+def imposta(valori):
+    vecchio_libro = config.book
+    for k, v in (valori or {}).items():
+        if k in IMPOSTAZIONI:
+            try:
+                setattr(config, k, IMPOSTAZIONI[k](v) if v is not None else None)
+            except (TypeError, ValueError):
+                pass
+    config_mod.save_config()
+    if config.book != vecchio_libro:
+        apri_libro()
+    salva()
+    return impostazioni()
+
+
+def apri_libro():
+    """Open the Polyglot book chosen in Setup (books/), as the desktop at startup."""
+    book.close_book()
+    if config.book and os.path.isfile(os.path.join(book.BOOKS_FOLDER, config.book)):
+        book.open_book()
+    return book.book is not None

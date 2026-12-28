@@ -1,0 +1,238 @@
+// Tests of the web page in a real browser (headless Chrome), as a user uses it:
+// files uploaded from the Files screen, moves played with clicks, keys pressed.
+//
+//   node web/test/prove.mjs            all the tests
+//   node web/test/prove.mjs finali     only the tests whose name contains "finali"
+//
+// Needs Node 22 or later and Chrome (or CHROME=<path>). The page is served by a
+// small static server started here, on a fresh browser profile: every run starts
+// with empty browser storage. Endgames ask the Lichess tablebase service when
+// the network is there, otherwise the engine judges: the test accepts both.
+// Screenshots of failed tests go to web/test/esiti/.
+import http from "node:http"
+import {readFile, rm} from "node:fs/promises"
+import path from "node:path"
+import {fileURLToPath} from "node:url"
+import {apriChrome, pausa} from "./lib.mjs"
+
+const QUI = path.dirname(fileURLToPath(import.meta.url))
+const RADICE = path.resolve(QUI, "..", "..")
+const DATI = path.join(QUI, "dati")
+const ESITI = path.join(QUI, "esiti")
+const PORTA = 8799
+const URL_PAGINA = `http://127.0.0.1:${PORTA}/web/index.html`
+
+// ------------------------------------------------------------------ static server
+const TIPI = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
+              ".wasm": "application/wasm", ".json": "application/json", ".py": "text/plain; charset=utf-8",
+              ".whl": "application/octet-stream", ".txt": "text/plain"}
+const server = http.createServer(async (req, res) => {
+  const p = path.join(RADICE, decodeURIComponent(new URL(req.url, "http://x").pathname))
+  if (!p.startsWith(RADICE)) { res.writeHead(403); res.end(); return }
+  try {
+    const dati = await readFile(p)
+    res.writeHead(200, {"content-type": TIPI[path.extname(p)] || "application/octet-stream"})
+    res.end(dati)
+  } catch (e) { res.writeHead(404); res.end() }
+})
+
+// ------------------------------------------------------------------ the tests
+const PROVE = []
+const prova = (nome, fn) => PROVE.push({nome, fn})
+function verifica(cond, testo) { if (!cond) throw new Error(testo) }
+
+const messaggio = p => p.testo("#messaggio")
+async function modo(p, m) { await p.clicSu(`#modi [data-modo="${m}"]`); await pausa(300) }
+async function aspettaMessaggio(p, re, ms = 20000) {
+  await p.aspetta(`/${re.source}/.test(document.querySelector("#messaggio").innerText)`, ms)
+}
+
+prova("avvio: every screen opens", async p => {
+  for (const m of ["analisi", "gioco", "posizioni", "aperture", "finali", "migliora", "consiglio", "file", "impostazioni"]) {
+    await modo(p, m)
+    verifica(await p.valuta(`document.querySelector('.schermo[data-modo="${m}"]').classList.contains("attivo")`), m + " not shown")
+  }
+  verifica(await p.valuta(`document.querySelector("main").classList.contains("senza-board")`), "Setup shows the board")
+})
+
+prova("file: upload the PGNs and create a base", async p => {
+  await modo(p, "file")
+  await p.carica("#carica-pgn", path.join(DATI, "miepartite.pgn"))
+  await p.carica("#carica-openings", path.join(DATI, "repertorio.pgn"))
+  await p.carica("#carica-endgames", path.join(DATI, "donna.pgn"))
+  const testo = await p.testo("#f-cartelle")
+  for (const f of ["miepartite.pgn", "repertorio.pgn", "donna.pgn"]) verifica(testo.includes(f), f + " not listed")
+  await p.scrivi("#f-nome", "prova")
+  await p.clicSu("#f-crea")
+  verifica((await p.testo("#f-basi")).includes("prova"), "the new base is not listed")
+  await p.clicSu("#f-basi tr:last-child button:last-child")          // Delete (confirm accepted)
+  verifica(!(await p.testo("#f-basi")).includes("prova"), "the base was not deleted")
+})
+
+prova("analisi: moves, variation, comment, annotation", async p => {
+  await modo(p, "analisi")
+  await p.clicSu("#b-nuova")
+  await p.mossa("e2", "e4")
+  await p.mossa("e7", "e5")
+  await p.tasto("ArrowLeft")
+  await p.mossa("c7", "c5")
+  verifica((await p.testo("#mosse")) === "1.e4 e5 (1...c5)", "move list: " + await p.testo("#mosse"))
+  await p.scrivi("#commento", "Sicilian")
+  await p.clicSu('#nag [data-nag="1"]')
+  verifica((await p.testo("#mosse")).includes("c5! Sicilian"), "comment or annotation missing: " + await p.testo("#mosse"))
+  await p.clicSu("#b-promuovi")
+  verifica((await p.testo("#mosse")).startsWith("1.e4 c5!"), "variation not promoted")
+  verifica((await p.valuta(`document.querySelector("#pgn-testo").value`)).includes("{ Sicilian }"), "PGN without the comment")
+})
+
+prova("analisi: engine panel", async p => {
+  await p.tasto("e", "KeyE")
+  await p.aspetta(`/^[+-]/.test(document.querySelector("#m-eval").innerText)`, 30000)
+  verifica((await p.testo("#m-righe")).split("d").length > 3, "no engine lines")
+  await p.tasto("e", "KeyE")
+  verifica(await p.valuta(`document.querySelector("#motore").hidden`), "the engine panel stays open")
+})
+
+prova("analisi: open a game of a file and save it as a tactic", async p => {
+  await p.scegli("#a-cartella", "pgn")
+  await p.scegli("#a-nomefile", "miepartite")
+  await p.clicSu("#b-elenco")
+  await p.clicSu("#a-partite tr:nth-child(3)")                       // the second game: Scholar's mate
+  verifica((await p.testo("#giocatori")).includes("game 2 of miepartite.pgn"), "game not opened")
+  await p.tasto("End")
+  await p.tasto("k", "KeyK")
+  await p.scrivi("#fi-corpo input", "tattiche")
+  await p.clicSu("#fi-azioni button")                                // Save
+  await aspettaMessaggio(p, /Saved in tattiche: Qxf7#/)
+})
+
+prova("analisi: save into a file, set up a position", async p => {
+  await p.clicSu("#b-nuova")
+  await p.mossa("d2", "d4")
+  await p.clicSu("#b-salva")
+  await p.scrivi("#s-file", "studio")
+  await p.scrivi('#a-salva [data-h="White"]', "Me")
+  await p.clicSu("#b-salva-ok")
+  await aspettaMessaggio(p, /Saved as game #1 of studio.pgn/)
+  await p.scrivi("#a-fen", "4k3/8/8/8/8/8/8/R3K3 w Q - 0 1")
+  await p.clicSu("#b-posiziona")
+  verifica(await p.pezzo("a1") === "wr" && await p.pezzo("e2") === null, "position not set up")
+  await p.scrivi("#a-fen", "8/8/8/8/8/8/8/K7 w - - 0 1")
+  await p.clicSu("#b-posiziona")
+  verifica((await messaggio(p)).length > 0, "a position without kings was accepted")
+})
+
+prova("posizioni: wrong, then right", async p => {
+  await modo(p, "posizioni")
+  await p.scegli("#p-base", "tattiche")
+  await p.scegli("#p-mosse", "0")
+  await p.clicSu("#p-via")
+  verifica(await p.pezzo("h5") === "wq", "the position is not the one saved")
+  await p.mossa("h5", "h7")
+  await aspettaMessaggio(p, /Not the right move/)
+  await p.aspetta(`!!document.querySelector('#board [data-piece="wq"][data-square="h5"]')`, 5000)   // taken back
+  await p.mossa("h5", "f7")
+  await aspettaMessaggio(p, /^Right/)
+  verifica((await p.testo("#p-conti")).includes("1 right, 1 wrong"), "counts: " + await p.testo("#p-conti"))
+})
+
+prova("aperture: the repertoire answers, a wrong move is refused", async p => {
+  await modo(p, "aperture")
+  await p.scegli("#o-file", "repertorio")
+  await p.scegli("#o-intro", "replay")
+  await p.scegli("#o-mosse", "0")
+  await p.clicSu("#o-via")
+  await p.mossa("d2", "d4")
+  await aspettaMessaggio(p, /Not the right move/)
+  verifica(await p.pezzo("d2") === "wp", "a wrong move was played")
+  await p.mossa("e2", "e4")
+  await p.aspetta(`["e5","c5","e6"].some(q => document.querySelector('#board [data-piece="bp"][data-square="' + q + '"]'))`, 5000)
+})
+
+prova("finali: hint, a wrong move, the hinted move", async p => {
+  await modo(p, "finali")
+  await p.scegli("#e-file", "donna")
+  await p.clicSu("#e-via")
+  await p.aspetta(`document.querySelector("#e-info").innerText.length > 0`)
+  await p.mossa("h1", "e4")                                          // Qe4+?? Kxe4
+  await aspettaMessaggio(p, /Wrong move/, 30000)
+  verifica(await p.pezzo("h1") === "wq", "the wrong move was played")
+  await p.clicSu("#e-suggerimento")
+  await aspettaMessaggio(p, /Hint: /, 30000)
+  const san = (await messaggio(p)).replace("Hint: ", "")
+  const a = san.match(/[a-h][1-8]/g).pop()
+  const da = san.startsWith("K") ? "e1" : "h1"
+  await p.mossa(da, a)
+  await p.aspetta(`document.querySelector("#e-suggerimento").disabled === false`, 30000)   // the opponent replied
+  verifica(await p.pezzo(a) !== null, "the hinted move was not played")
+})
+
+prova("gioco: the engine answers", async p => {
+  await modo(p, "gioco")
+  await p.scegli("#g-colore", "w")
+  await p.clicSu("#g-via")
+  await p.mossa("e2", "e4")
+  await p.aspetta(`document.querySelectorAll("#g-mosse .m").length === 2`, 15000)
+  await p.clicSu("#g-indietro")
+  verifica(await p.pezzo("e2") === "wp", "take back did not work")
+  await p.clicSu("#g-analizza")
+  verifica(await p.valuta(`document.querySelector('.schermo[data-modo="analisi"]').classList.contains("attivo")`), "not on the analysis board")
+})
+
+prova("consiglio: results by opening, then practice", async p => {
+  await modo(p, "consiglio")
+  await p.scrivi("#c-user", "me")
+  await p.scegli("#c-pgn", "miepartite")
+  await p.clicSu("#c-via")
+  await p.aspetta(`document.querySelectorAll("#c-esito tr").length === 2`)
+  verifica((await p.testo("#c-esito")).includes("C20"), "no C20 row")
+  await p.clicSu("#c-esito tr:nth-child(2)")
+  await p.aspetta(`document.querySelector('.schermo[data-modo="posizioni"]').classList.contains("attivo")`, 60000)
+  verifica((await p.testo("#p-conti")).includes("me_C20"), "not training me_C20: " + await p.testo("#p-conti"))
+})
+
+prova("impostazioni and storage survive a reload", async p => {
+  await modo(p, "impostazioni")
+  await p.scrivi('#imp-campi [data-k="correctsToSolve"]', "4")
+  await p.clicSu("#imp-salva")
+  await pausa(1500)                                                  // the copy to the browser storage
+  await p.apri(URL_PAGINA)
+  await modo(p, "impostazioni")
+  verifica(await p.valuta(`document.querySelector('#imp-campi [data-k="correctsToSolve"]').value`) === "4", "setting lost")
+  await modo(p, "file")
+  const basi = await p.testo("#f-basi")
+  verifica(basi.includes("tattiche") && basi.includes("me_C20"), "bases lost: " + basi)
+  verifica((await p.testo("#f-cartelle")).includes("studio.pgn"), "saved PGN lost")
+  await modo(p, "analisi")
+})
+
+// ------------------------------------------------------------------ run
+const filtro = process.argv[2] || ""
+await rm(ESITI, {recursive: true, force: true})
+await new Promise(ok => server.listen(PORTA, "127.0.0.1", ok))
+const p = await apriChrome(ESITI)
+let falliti = 0
+try {
+  const ms = await p.apri(URL_PAGINA)
+  console.log(`page ready in ${(ms / 1000).toFixed(1)} s`)
+  for (const t of PROVE) {
+    if (filtro && !t.nome.includes(filtro) && !t.nome.startsWith("file")) continue
+    const t0 = Date.now()
+    try {
+      await t.fn(p)
+      const errori = p.log.filter(l => l.startsWith("ECCEZIONE"))
+      if (errori.length) throw new Error(errori.join("\n"))
+      console.log(`ok    ${t.nome} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+    } catch (e) {
+      falliti++
+      console.log(`FAIL  ${t.nome}\n      ${e.message}`)
+      await p.foto(t.nome.replace(/[^a-z0-9]+/gi, "_")).catch(() => {})
+      p.log.length = 0
+    }
+  }
+} finally {
+  p.chiudi()
+  server.close()
+}
+console.log(falliti ? `${falliti} failed` : "all passed")
+process.exit(falliti ? 1 : 0)

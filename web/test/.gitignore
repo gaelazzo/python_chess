@@ -1,0 +1,4 @@
+# screenshots of the failed browser tests
+esiti/
+# the PGNs of the tests (the root .gitignore leaves out every .pgn)
+!dati/*.pgn

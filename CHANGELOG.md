@@ -7,14 +7,25 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
-- **Versione web, prima pagina (`web/`)**: la scacchiera di analisi nel browser,
-  accanto al desktop, con la stessa logica (`GameState` e `BoardSession` girano
-  con Pyodide così come sono). Mosse col trascinamento o due clic, promozione
-  con la scelta del pezzo, elenco delle mosse con le varianti cliccabile,
-  commento e simbolo della mossa, promuovi/togli variante e tronca,
-  trasposizioni (J e N), PGN da incollare, da file, da copiare o scaricare; la
-  partita resta nel browser. Motore, libro, basi di apprendimento e BrainMaster
-  non ci sono ancora. Vedi `web/LEGGIMI.md`.
+- **Versione web (`web/`)**: il programma nel browser, accanto al desktop che
+  resta com'è, con le stesse regole (i moduli del desktop girano con Pyodide
+  così come sono). Nove schermate: **Analysis** (varianti, commenti e simboli,
+  trasposizioni, motore, libro, le tue partite, database e piani dei maestri di
+  Lichess con le frecce, idee per struttura, lacune del repertorio, coach, salva
+  come tattica, partite dei file PGN, posizione da FEN), **Play** contro il
+  motore (ELO, ELO MAX, libro di aperture), **Solve positions**, **Study
+  openings**, **Endgames** (giudicati dal servizio delle tablebase di Lichess,
+  fino a 7 pezzi, o dal motore), **Improve**, **Study advisor**, **Files &
+  bases** (basi, aggiorna e srotola, scarica le partite da Chess.com e Lichess,
+  carica e scarica i file) e **Setup**. Il motore è Stockfish 19 lite nel
+  browser (GPL-3.0, `web/engine/`). Le cartelle `data`, `pgn`, `openings`,
+  `endgames`, `books` restano nella memoria del browser; le basi del desktop si
+  portano caricandone i file. Non ci sono ancora l'editor grafico della
+  posizione, BrainMaster, Watch e la voce. Vedi `web/LEGGIMI.md`.
+- **Test della versione web**: `tests/web/` (79 test, con la suite: un motore
+  finto deterministico e la rete finta; l'analisi delle partite della pagina è
+  confrontata con quella del desktop) e `web/test/prove.mjs` (12 test nella
+  pagina vera, in Chrome senza finestra).
 - **Migliora dalle tue partite ora prende anche da Lichess.** Campi separati
   **Utente Chess.com** e **Utente Lichess** (i nick di solito non coincidono) e
   selettore **Sito**: *Chess.com*, *Lichess* o *Entrambi*. Chi gioca solo su
