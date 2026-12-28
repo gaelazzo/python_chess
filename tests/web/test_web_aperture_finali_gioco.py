@@ -189,10 +189,44 @@ def test_play_black_elo_max_take_back(motore):
     gioco.mossa(chess.square_name(mossa.from_square), chess.square_name(mossa.to_square))
     esegui(gioco.risposta())
     s = gioco.indietro()["stato"]
-    # back to your turn after the engine's first move (the moves stay in the
-    # tree, as the desktop's undo leaves them)
+    # back to your turn after the engine's first move; the moves taken back are
+    # gone (one line, as a game against the computer on the sites)
     assert s["umano"] and chess.Board(s["fen"]).fullmove_number == 1
-    assert [x["cur"] for x in s["token"] if x["t"] == "m"][0]
+    assert [x["cur"] for x in s["token"] if x["t"] == "m"] == [True]
+    assert not s["mosse_tue"]
+    r = gioco.indietro()                       # nothing of yours left: the engine's first move stays
+    assert not r["ok"] and r["stato"]["fen"] == s["fen"]
+
+
+def test_take_back_then_another_move_leaves_one_line(motore):
+    gioco.inizia("w", 1500)
+    gioco.mossa("e2", "e4")
+    esegui(gioco.risposta())
+    gioco.indietro()
+    gioco.mossa("d2", "d4")
+    s = esegui(gioco.risposta())["stato"]
+    assert not any(x["t"] == "(" for x in s["token"])
+    assert [x["san"] for x in s["token"] if x["t"] == "m"][0] == "d4"
+    assert "e4" not in gioco.pgn()
+
+
+def test_resign_ends_the_game(motore):
+    gioco.inizia("b", 1500)
+    assert not gioco.in_corso()                     # no move of yours yet: nothing to lose
+    esegui(gioco.risposta())
+    b = chess.Board(gioco.stato()["fen"])
+    m = next(iter(b.legal_moves))
+    gioco.mossa(chess.square_name(m.from_square), chess.square_name(m.to_square))
+    assert gioco.in_corso()
+    s = gioco.abbandona()["stato"]
+    assert s["finita"] and s["abbandonata"] and not s["umano"]
+    assert s["risultato"] == "You resigned: the computer wins"
+    assert not gioco.in_corso()
+    assert not gioco.abbandona()["ok"] and not gioco.indietro()["ok"]
+    assert not gioco.mossa("e7", "e5")["ok"]
+    assert esegui(gioco.risposta())["stato"]["fen"] == s["fen"]       # the computer does not move either
+    testo = gioco.pgn()
+    assert '[Result "1-0"]' in testo and '[Termination "You resigned"]' in testo
 
 
 def test_play_follows_the_opening_book(cartelle, monkeypatch):

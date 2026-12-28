@@ -20,13 +20,26 @@ from modes.board_session import AnalysisPolicy
 import motore_web
 from tavola import Tavola
 
-S = {"tavola": None, "colore": "w", "elo": 2000, "indice": {}, "apertura": None, "messaggio": None}
+S = {"tavola": None, "colore": "w", "elo": 2000, "indice": {}, "apertura": None, "messaggio": None, "abbandonata": False}
+
+
+def _finita(b):
+    return S["abbandonata"] or b.is_game_over(claim_draw=True)
 
 
 def _computer_muove():
     t = S["tavola"]
     b = t.gs.board()
-    return not b.is_game_over() and (("w" if b.turn else "b") != S["colore"])
+    return not _finita(b) and (("w" if b.turn else "b") != S["colore"])
+
+
+def _risultato_pgn(b):
+    """1-0, 0-1 or 1/2-1/2 once the game is over (a resignation is a loss), else None."""
+    if S["abbandonata"]:
+        return "0-1" if S["colore"] == "w" else "1-0"
+    if b.is_game_over(claim_draw=True):
+        return b.result(claim_draw=True)
+    return None
 
 
 def stato():
@@ -36,16 +49,17 @@ def stato():
     t.messaggio = S["messaggio"]
     b = t.gs.board()
     risultato = None
-    if b.is_game_over(claim_draw=True):
-        r = b.result(claim_draw=True)
-        if r == "1/2-1/2":
-            risultato = "Draw"
-        elif (r == "1-0") == (S["colore"] == "w"):
-            risultato = "You win"
-        else:
-            risultato = "The computer wins"
+    r = _risultato_pgn(b)
+    if S["abbandonata"]:
+        risultato = "You resigned: the computer wins"
+    elif r == "1/2-1/2":
+        risultato = "Draw"
+    elif r is not None:
+        risultato = "You win" if (r == "1-0") == (S["colore"] == "w") else "The computer wins"
     return t.stato(attiva=True, modo="gioco", colore=S["colore"], elo=S["elo"], apertura=S["apertura"],
-                   umano=not _computer_muove() and not b.is_game_over(), risultato=risultato)
+                   umano=not _computer_muove() and not _finita(b), risultato=risultato,
+                   finita=_finita(b), abbandonata=S["abbandonata"],
+                   mosse_tue=any((i % 2 == 0) == (S["colore"] == "w") for i in range(len(t.gs.moveLog))))
 
 
 def inizia(colore="w", elo=2000, elo_max=False, apertura=None):
@@ -58,7 +72,25 @@ def inizia(colore="w", elo=2000, elo_max=False, apertura=None):
     nome = "Hires Chess" + ("" if elo_max else f" {int(elo)}")
     g.headers["White"], g.headers["Black"] = ("You", nome) if colore == "w" else (nome, "You")
     S.update(tavola=t, colore=colore, elo=None if elo_max else int(elo), apertura=apertura or None,
-             indice=guide_book.load_index_for(apertura) if apertura else {}, messaggio=None)
+             indice=guide_book.load_index_for(apertura) if apertura else {}, messaggio=None, abbandonata=False)
+    return {"ok": True, "stato": stato()}
+
+
+def in_corso():
+    """A game started and not over, with at least one move of the user: Play asks
+    before replacing it."""
+    t = S["tavola"]
+    if t is None or _finita(t.gs.board()):
+        return False
+    return stato()["mosse_tue"]
+
+
+def abbandona():
+    t = S["tavola"]
+    if t is None or _finita(t.gs.board()):
+        return {"ok": False, "stato": stato() if t is not None else {"attiva": False}}
+    S["abbandonata"] = True
+    S["messaggio"] = None
     return {"ok": True, "stato": stato()}
 
 
@@ -93,22 +125,30 @@ def mossa(da, a, pezzo=None):
 
 
 def indietro():
-    """Take back up to the user's previous turn."""
+    """Take back up to the user's previous turn. The moves taken back are gone:
+    the game stays one line, as a game against the computer on the sites (the
+    desktop's undo keeps them in the tree as a variation)."""
     t = S["tavola"]
     if t is None:
-        return {"ok": False}
+        return {"ok": False, "stato": {"attiva": False}}
+    if S["abbandonata"] or not stato()["mosse_tue"]:        # nothing of the user's to take back
+        return {"ok": False, "stato": stato()}
     t.gs.undoMove()
     while t.gs.moveLog and _computer_muove():
         t.gs.undoMove()
+    t.gs.truncateAfterCurrent()
     t.s.refresh()
+    S["messaggio"] = None
     return {"ok": True, "stato": stato()}
 
 
 def pgn():
     t = S["tavola"]
-    b = t.gs.board()
-    if b.is_game_over(claim_draw=True):
-        t.gs.getPgn().headers["Result"] = b.result(claim_draw=True)
+    r = _risultato_pgn(t.gs.board())
+    if r is not None:
+        t.gs.getPgn().headers["Result"] = r
+    if S["abbandonata"]:
+        t.gs.getPgn().headers["Termination"] = "You resigned"
     return t.gs.to_PgnString()
 
 
@@ -125,6 +165,8 @@ AZIONI = {
     "promozione": lambda da, a: S["tavola"].e_promozione(da, a),
     "mossa": mossa,
     "indietro": indietro,
+    "abbandona": abbandona,
+    "in_corso": in_corso,
     "pgn": pgn,
     "gira": lambda: (S["tavola"].gira(), {"ok": True, "stato": stato()})[1],
     "esci": esci,

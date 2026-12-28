@@ -180,20 +180,24 @@
     <div class="schermo" data-modo="gioco">
       <div class="pannello">
         <h2>Play against the computer</h2>
-        <p class="nota">Choose your colour and the engine's strength. With an opening book the engine follows that
-          repertoire (a random booked reply, with an occasional deviation) until it runs out, then plays normally.</p>
+        <p class="nota">Choose your colour and the engine's strength. With a repertoire the engine plays its moves
+          (a random one where there are more, with an occasional deviation) until it runs out, then plays normally.</p>
         <div class="campi">
           <label>You play <select id="g-colore"><option value="w">White</option><option value="b">Black</option><option value="r">Random</option></select></label>
           <label>ELO <input type="range" id="g-elo" min="1350" max="2850" step="50" value="2000"> <span id="g-elo-v">2000</span></label>
           <label class="spunta"><input type="checkbox" id="g-max"> ELO MAX (full strength)</label>
-          <label>Opening book <select id="g-apertura"></select></label>
+          <label title="A PGN of your openings folder: the engine plays its moves">Engine repertoire <select id="g-apertura"></select></label>
+          <label class="spunta" id="g-libro-riga"><input type="checkbox" id="g-libro"> <span id="g-libro-testo">the engine also uses your opening book</span></label>
         </div>
+        <div class="nota" id="g-apertura-nota"></div>
         <div class="riga"><button id="g-via" class="primario">Play</button></div>
       </div>
       <div class="pannello" id="g-partita" hidden>
         <div id="g-titolo"></div>
+        <div id="g-stato"></div>
         <div class="riga">
           <button id="g-indietro" title="Take back your last move (&larr;)">Take back</button>
+          <button id="g-abbandona" title="End the game: the computer wins">Resign</button>
           <button id="g-analizza" title="Open this game on the analysis board">Analyse the game</button>
         </div>
         <div id="g-mosse" class="mosse-semplici"></div>

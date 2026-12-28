@@ -225,14 +225,30 @@ prova("finali: hint, a wrong move, the hinted move", async p => {
   verifica(await p.pezzo(a) !== null, "the hinted move was not played")
 })
 
-prova("gioco: the engine answers", async p => {
+prova("gioco: the engine answers, take back, resign", async p => {
   await modo(p, "gioco")
+  verifica((await p.testo("#g-apertura")).startsWith("None (engine only)"), "repertoires: " + await p.testo("#g-apertura"))
+  verifica(await p.valuta(`document.querySelector("#g-libro").disabled`), "the book option is on without a book")
+  await p.clicSu("#g-max")
+  verifica(await p.valuta(`document.querySelector("#g-elo").disabled`) && (await p.testo("#g-elo-v")) === "MAX", "ELO MAX keeps the slider")
+  await p.clicSu("#g-max")
   await p.scegli("#g-colore", "w")
   await p.clicSu("#g-via")
+  verifica((await p.testo("#g-stato")) === "Your move", "status: " + await p.testo("#g-stato"))
   await p.mossa("e2", "e4")
   await p.aspetta(`document.querySelectorAll("#g-mosse .m").length === 2`, 15000)
+  await p.aspetta(`document.querySelector("#g-stato").innerText === "Your move"`)
+  // take back: the moves are gone, another move makes one line
   await p.clicSu("#g-indietro")
   verifica(await p.pezzo("e2") === "wp", "take back did not work")
+  verifica((await p.testo("#g-mosse")) === "", "moves after take back: " + await p.testo("#g-mosse"))
+  await p.mossa("d2", "d4")
+  await p.aspetta(`document.querySelectorAll("#g-mosse .m").length === 2`, 15000)
+  verifica((await p.testo("#g-mosse")).startsWith("1.d4 ") && !(await p.testo("#g-mosse")).includes("e4"), "moves: " + await p.testo("#g-mosse"))
+  // resign: the game is over, the computer wins
+  await p.clicSu("#g-abbandona")                                     // confirm accepted
+  verifica((await p.testo("#g-stato")) === "You resigned: the computer wins", "after resigning: " + await p.testo("#g-stato"))
+  verifica(await p.valuta(`document.querySelector("#g-abbandona").disabled && document.querySelector("#g-indietro").disabled`), "buttons after resigning")
   await p.clicSu("#g-analizza")
   verifica(await p.valuta(`document.querySelector('.schermo[data-modo="analisi"]').classList.contains("attivo")`), "not on the analysis board")
 })

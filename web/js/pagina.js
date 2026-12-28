@@ -744,32 +744,72 @@ $("a-benvenuto-file").onclick = () => scegliModo("file")
 APRI.analisi = () => { aggiornaNomiFile(); aggiornaBenvenuto() }
 
 // ================================================================== play
-$("g-elo").oninput = () => $("g-elo-v").textContent = $("g-elo").value
-APRI.gioco = () => opzioni($("g-apertura"), chiamaSubito("archivio", "nomi_pgn", "openings"), null, "None (engine only)")
+// ELO MAX: full strength, the slider does not count
+function forzaElo() {
+  $("g-elo").disabled = $("g-max").checked
+  $("g-elo-v").textContent = $("g-max").checked ? "MAX" : $("g-elo").value
+}
+$("g-elo").oninput = forzaElo
+$("g-max").addEventListener("change", forzaElo)
+APRI.gioco = () => {
+  const repertori = chiamaSubito("archivio", "nomi_pgn", "openings")
+  opzioni($("g-apertura"), repertori, null, repertori.length ? "None (engine only)" : "None: no repertoires yet")
+  $("g-apertura-nota").textContent = repertori.length ? ""
+    : "Repertoires are PGN files of your openings: upload them in Analysis (Folder: openings) or in Files & bases."
+  // the opening book (.bin): only when one is open
+  const imp = chiamaSubito("archivio", "impostazioni")
+  const libro = chiamaSubito("analisi", "libro").mosse !== null
+  $("g-libro").disabled = !libro
+  $("g-libro").checked = libro && !!imp.engine_usebook
+  $("g-libro-testo").textContent = libro ? `the engine also uses your opening book (${imp.book})`
+                                         : "the engine also uses your opening book (none yet: Book in Analysis)"
+  forzaElo()
+}
+$("g-libro").onchange = () => chiamaSubito("archivio", "imposta", {engine_usebook: $("g-libro").checked})
 
+function statoPartita(s, pensa = false) {
+  const box = $("g-stato")
+  if (s.risultato) { box.textContent = s.risultato; box.className = "fine" }
+  else if (pensa || !s.umano) { box.textContent = "The computer is thinking…"; box.className = "" }
+  else { box.textContent = "Your move"; box.className = "turno" }
+}
 DISEGNA.gioco = s => {
   $("g-partita").hidden = false
   const forza = s.elo ? `ELO ${s.elo}` : "ELO MAX"
-  $("g-titolo").textContent = `You play ${s.colore === "w" ? "White" : "Black"} · ${forza}` + (s.apertura ? ` · book ${s.apertura}` : "")
+  $("g-titolo").textContent = `You play ${s.colore === "w" ? "White" : "Black"} · ${forza}` + (s.apertura ? ` · repertoire ${s.apertura}` : "")
+  statoPartita(s)
+  $("g-indietro").disabled = s.abbandonata || !s.mosse_tue
+  $("g-abbandona").disabled = s.finita
+  // the moves played: one line (a take back removes what it takes back)
   const box = $("g-mosse")
   box.innerHTML = ""
-  for (const t of s.token) if (t.t === "m") {
-    if (t.num) box.append(el("span", {class: "num"}, t.num))
-    box.append(el("span", {class: "m" + (t.cur ? " cur" : "")}, t.san), " ")
+  let dentro = 0
+  for (const t of s.token) {
+    if (t.t === "(") dentro++
+    else if (t.t === ")") dentro--
+    else if (t.t === "m" && !dentro) {
+      if (t.num) box.append(el("span", {class: "num"}, t.num))
+      box.append(el("span", {class: "m" + (t.cur ? " cur" : "")}, t.san), " ")
+    }
   }
 }
 DOPO.gioco = async r => {
   if (!r.ok) return
+  statoPartita(r.stato, !r.stato.finita)
   await pausa(150)
   const x = await chiama("gioco", "risposta")
   disegna(x.stato)
 }
 $("g-via").onclick = async () => {
+  if (chiamaSubito("gioco", "in_corso") && !confirm("Start a new game? The current one is lost.")) return
   const r = chiamaSubito("gioco", "inizia", $("g-colore").value, Number($("g-elo").value), $("g-max").checked, $("g-apertura").value || null)
   disegna(r.stato)
-  await dopoMossa({ok: true})
+  await dopoMossa({ok: true, stato: r.stato})
 }
 $("g-indietro").onclick = () => azione("indietro")
+$("g-abbandona").onclick = () => {
+  if (confirm("Resign this game? The computer wins.")) azione("abbandona")
+}
 $("g-analizza").onclick = () => {
   const testo = chiamaSubito("gioco", "pgn")
   scegliModo("analisi")
@@ -1005,7 +1045,7 @@ $("e-suggerimento").onclick = async () => {
 ricordaCampi("i-chesscom", "i-lichess", "i-sito", "i-colore", "i-quante", "i-focus", "i-sforzo",
              "c-user", "c-colore", "t-player", "d-user", "d-sito", "p-ordine", "p-intro", "p-mosse", "o-intro", "o-mosse",
              "g-colore", "g-elo", "g-max")
-$("g-elo-v").textContent = $("g-elo").value
+forzaElo()
 // the user names come from Your accounts when the fields are empty
 APRI.migliora = () => {
   const a = account()

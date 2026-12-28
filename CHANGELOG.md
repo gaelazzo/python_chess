@@ -47,7 +47,18 @@ versionamento [semantico](https://semver.org/lang/it/).
   carica nella cartella scelta; i messaggi dei file compaiono nel riquadro e
   non più sotto la scacchiera. **Lock** dice lo stato: «Board: fixed» o
   «Board: turns to the side to move».
-- **Test della versione web**: `tests/web/` (102 test, con la suite: un motore
+- **Web, Play più chiaro.** **Take back** toglie davvero le mosse ritirate:
+  la partita resta una sola linea, come contro il computer sui siti (prima
+  restavano come variante e l'elenco diventava illeggibile), e non toglie la
+  prima mossa del computer quando non c'è niente di tuo da ritirare. **Play** a
+  partita in corso chiede conferma. Una riga dice di chi è il turno («Your
+  move», «The computer is thinking…») e poi il risultato. **Resign** chiude la
+  partita con la sconfitta (nel PGN `Result` e `Termination`). Il campo dei
+  repertori si chiama **Engine repertoire** (non era il libro .bin) e, vuoto,
+  dice da dove vengono; la casella «the engine also uses your opening book» è
+  qui, attiva solo con un libro (è la stessa di Setup). Con **ELO MAX** il
+  cursore si spegne.
+- **Test della versione web**: `tests/web/` (104 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
   confrontata con quella del desktop) e `web/test/prove.mjs` (17 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
