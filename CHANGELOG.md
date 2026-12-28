@@ -150,7 +150,23 @@ versionamento [semantico](https://semver.org/lang/it/).
   «Score %». Se nelle prime 16 mosse non c'è un errore lo dice («the points
   were lost later. Improve looks for the mistakes in the whole game»), con
   **Improve**; un'apertura già analizzata mostra **Practise (3)**.
-- **Test della versione web**: `tests/web/` (120 test, con la suite: un motore
+- **Web, Files & bases più chiaro.** Una nota dice cos'è una base e chi ne
+  fa; la colonna dell'analisi in parole semplici («first 16 moves, mistakes
+  over 0.8 pawns, 0.5 s a move»), e così il modulo della base nuova (la
+  soglia dell'errore in pedoni). Gli strumenti spiegati in una riga
+  ciascuno; «as lesson» diventa «as a BrainMaster lesson»; il giocatore è già
+  riempito dagli account. Update con un nome che non c'è nel file dice i nomi
+  che ci sono (prima «already up to date»); Download senza utente porta a
+  Your accounts e «Into file» mostra il nome vero (`<utente>_games.pgn`); un
+  messaggio solo, e la riga in alto si pulisce. Senza file o senza basi le
+  tendine lo dicono e i bottoni sono spenti. Your files: ogni cartella dice a
+  cosa serve; le impostazioni e i file delle basi non sono più nell'elenco
+  (non si cancellano per sbaglio); ogni base ha **Download** (i suoi file, per
+  il desktop) e c'è **Upload a base from the desktop**; in cima lo spazio
+  («Your files take 2.3 MB; this browser lets the site keep about 10 GB»).
+  Cancellare Your games o il libro di Setup lo dice prima, e Setup torna su
+  None.
+- **Test della versione web**: `tests/web/` (122 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
   confrontata con quella del desktop) e `web/test/prove.mjs` (24 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org

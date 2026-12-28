@@ -127,6 +127,9 @@ def test_update_learning_base_tool(motore, cartelle):
     assert r["ok"] and "analyzed up to 2026-12-10" in r["messaggio"]
     r = esegui(lavori.aggiorna_base("games", "b", "me"))
     assert "already up to date" in r["messaggio"]
+    # a player who is not in the file is not "up to date": the names that are
+    r = esegui(lavori.aggiorna_base("games", "b", "nobody"))
+    assert not r["ok"] and r["messaggio"] == "No games of 'nobody' in games.pgn: the names that play most there are me, other"
 
 
 def test_download_tool_names_the_file(internet, cartelle):

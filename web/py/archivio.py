@@ -75,7 +75,19 @@ def usa_come_partite(nome_file):
     return True
 
 
+def in_uso(cartella, nome):
+    """What the program uses this file for, said before deleting it: "" if nothing."""
+    nome = os.path.basename(nome)
+    if cartella == "pgn" and os.path.basename(config.reference_db or "") == nome:
+        return "Your games in Analysis"
+    if cartella == "books" and os.path.basename(config.book or "") == nome:
+        return "the opening book chosen in Setup"
+    return ""
+
+
 def togli(cartella, nome):
+    """Deletes a file; Your games or the book of Setup go back to None with it."""
+    uso = in_uso(cartella, nome)
     p = os.path.join(RADICE, cartella, os.path.basename(nome))
     if os.path.isfile(p):
         os.remove(p)
@@ -83,8 +95,31 @@ def togli(cartella, nome):
         os.remove(p + ".idx")
     if cartella == "data":
         ricarica_basi()
+    if uso:
+        if cartella == "pgn":
+            config.reference_db = ""
+        else:
+            config.book = ""
+            book.book = None
+        config_mod.save_config()
     salva()
     return True
+
+
+INTERNI = ("config.json",)
+
+
+def file_utente():
+    """The files of the user in the folders shown by Files & bases (data/ holds
+    the settings and the bases, which have their own table): bytes in all."""
+    return sum(f["byte"] for c in CARTELLE if c != "data" for f in file(c)) + \
+        sum(f["byte"] for f in file("data") if f["nome"] not in INTERNI)
+
+
+def file_base(nome):
+    """The files of a learning base, to take it to the desktop."""
+    return [f for f in (f"base_{nome}.json", f"{nome}.csv", f"lessons_{nome}.json")
+            if os.path.isfile(os.path.join(DATA_FOLDER, f))]
 
 
 def ricarica_basi():

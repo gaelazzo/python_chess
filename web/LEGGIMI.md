@@ -33,7 +33,9 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
   (lichess-org/chess-openings, pubblico dominio, CC0): per ogni codice la riga più corta della famiglia più frequente.
 - **Files & bases**: le basi (crea, ripristina le imparate, togli, allena), gli strumenti (aggiorna una base con un
   PGN, srotola un PGN, scarica le partite da Chess.com o Lichess), i file delle cartelle da caricare, scaricare,
-  togliere. Le basi del desktop si portano caricando `base_<nome>.json` e `<nome>.csv` in `data`.
+  togliere. Le basi del desktop si portano con **Upload a base from the desktop** (`base_<nome>.json` e `<nome>.csv`
+  della cartella `data`), e tornano al desktop col **Download** della base. La cartella `data` (impostazioni e basi)
+  non è nell'elenco dei file: le basi hanno la loro tabella.
 - **Setup**: libro, partite di riferimento, accesso a Lichess, le regole del ripasso, i piani, il coach con Claude,
   l'indirizzo di BrainMaster e il suo token di amministratore.
 

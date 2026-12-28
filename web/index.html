@@ -412,20 +412,25 @@
     <div class="schermo largo" data-modo="file">
       <div class="pannello">
         <h2>Learning bases</h2>
+        <p class="nota">A learning base collects the positions you practise in Solve positions. Improve, the Study
+          advisor, Study openings and Endgames make their own; here you make one to fill with the tools below.</p>
         <div id="f-basi"></div>
+        <div class="riga"><button id="f-importa" title="base_&lt;name&gt;.json and &lt;name&gt;.csv from the data folder of the desktop program">Upload a base from the desktop…</button></div>
+        <h3>New base</h3>
         <div class="campi">
-          <label>New base <input id="f-nome" placeholder="name"></label>
-          <label>Moves to analyse <input type="number" id="f-mosse" value="16" min="1"></label>
-          <label>Blunder (cp) <input type="number" id="f-blunder" value="80" min="1"></label>
-          <label>Ponder (s) <input type="number" id="f-ponder" value="0.5" step="0.1" min="0.1"></label>
-          <label class="spunta"><input type="checkbox" id="f-libro"> use the book</label>
+          <label>Name <input id="f-nome" placeholder="name"></label>
+          <label title="How many moves from the start the engine looks at">First moves to analyse <input type="number" id="f-mosse" value="16" min="1"></label>
+          <label title="A move is a mistake when it loses at least this much">A mistake loses at least (pawns) <input type="number" id="f-blunder" value="0.8" step="0.1" min="0.1"></label>
+          <label title="How long the engine thinks on each move">Seconds a move <input type="number" id="f-ponder" value="0.5" step="0.1" min="0.1"></label>
+          <label class="spunta" title="A move of the book chosen in Setup is never a mistake"><input type="checkbox" id="f-libro"> use the opening book</label>
         </div>
         <div class="riga"><button id="f-crea">Create base</button></div>
       </div>
 
       <div class="pannello">
         <h2>Tools</h2>
-        <h3>Update a learning base with a PGN</h3>
+        <h3>Update a base with a PGN</h3>
+        <p class="nota">The engine looks for the mistakes of the player in the games of the file it has not read yet.</p>
         <div class="campi">
           <label>PGN <select class="sel-pgn" id="t-pgn"></select></label>
           <label>Base <select class="sel-base" id="t-base"></select></label>
@@ -433,18 +438,20 @@
         </div>
         <div class="riga"><button id="t-aggiorna">Update</button></div>
         <h3>Unroll a PGN into a base</h3>
+        <p class="nota">Every move of the chosen colour in the PGN, variations included, becomes a position to practise:
+          for a repertoire or a study.</p>
         <div class="campi">
           <label>PGN <select class="sel-pgn" id="u-pgn"></select></label>
           <label>Base <select class="sel-base" id="u-base"></select></label>
           <label>Colour <select id="u-colore"><option value="1">White</option><option value="0">Black</option></select></label>
-          <label class="spunta"><input type="checkbox" id="u-lezione"> as lesson</label>
+          <label class="spunta" title="The positions keep the order of the PGN, for a BrainMaster course"><input type="checkbox" id="u-lezione"> as a BrainMaster lesson</label>
         </div>
         <div class="riga"><button id="u-via">Unroll</button></div>
         <h3>Download your games</h3>
         <div class="campi">
           <label>Site <select id="d-sito"><option value="chesscom">Chess.com</option><option value="lichess">Lichess</option></select></label>
           <label>User <input id="d-user"></label>
-          <label>Into file <input id="d-file" placeholder="mygames.pgn"></label>
+          <label>Into file <input id="d-file"></label>
           <label>Colour <select id="d-colore"><option value="">Both</option><option value="w">White</option><option value="b">Black</option></select></label>
           <label>Max games <input type="number" id="d-quante" min="1" placeholder="all"></label>
         </div>
@@ -453,8 +460,8 @@
 
       <div class="pannello">
         <h2>Your files</h2>
-        <p class="nota">Kept in this browser. Upload PGN files (games, repertoires, endgames), Polyglot books (.bin), or
-          the files of a learning base from the desktop program (base_&lt;name&gt;.json and &lt;name&gt;.csv, into data).</p>
+        <p class="nota">Kept in this browser, on this computer: upload them from your computer, download them to keep a
+          copy. <span id="f-spazio"></span></p>
         <div id="f-cartelle"></div>
       </div>
     </div>

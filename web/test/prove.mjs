@@ -131,6 +131,12 @@ prova("consiglio: without games the page offers to get them", async p => {
 
 prova("file: upload the PGNs and create a base", async p => {
   await modo(p, "file")
+  // nothing yet: the tools say so and are off; the settings are not among the files
+  verifica(await p.valuta(`["t-pgn", "t-base", "t-aggiorna", "u-via"].every(id => document.getElementById(id).disabled)`), "tools on without files")
+  verifica((await p.testo("#t-pgn")) === "no PGN files yet" && (await p.testo("#t-base")) === "no bases yet",
+           "tools: " + await p.testo("#t-pgn") + " / " + await p.testo("#t-base"))
+  verifica(!(await p.testo("#f-cartelle")).includes("config.json"), "the settings file is listed")
+  await p.aspetta(`/^Your files take \\d+ B; this browser lets the site keep about [\\d.]+ [MG]B\\.$/.test(document.querySelector("#f-spazio").innerText)`)
   await p.carica("#carica-pgn", path.join(DATI, "miepartite.pgn"))
   await p.carica("#carica-openings", path.join(DATI, "repertorio.pgn"))
   await p.carica("#carica-endgames", path.join(DATI, "donna.pgn"))
@@ -138,7 +144,18 @@ prova("file: upload the PGNs and create a base", async p => {
   for (const f of ["miepartite.pgn", "repertorio.pgn", "donna.pgn"]) verifica(testo.includes(f), f + " not listed")
   await p.scrivi("#f-nome", "prova")
   await p.clicSu("#f-crea")
-  verifica((await p.testo("#f-basi")).includes("prova"), "the new base is not listed")
+  await aspettaMessaggio(p, /^Base prova created: fill it with Update or Unroll$/)
+  verifica((await p.testo("#f-basi")).includes("first 16 moves, mistakes over 0.8 pawns, 0.5 s a move"),
+           "the new base: " + await p.testo("#f-basi"))
+  // a player who is not in the file: the names that are
+  await p.scegli("#t-pgn", "miepartite")
+  await p.scegli("#t-base", "prova")
+  await p.scrivi("#t-player", "nobody")
+  await p.clicSu("#t-aggiorna")
+  await p.aspetta(`document.querySelector("#finestra").open`)
+  verifica((await p.testo("#fi-corpo")) === "No games of 'nobody' in miepartite.pgn: the names that play most there are me, other",
+           "update: " + await p.testo("#fi-corpo"))
+  await p.clicSu("#fi-azioni button.primario")
   await p.clicSu("#f-basi tr:last-child button:last-child")          // Delete (confirm accepted)
   verifica(!(await p.testo("#f-basi")).includes("prova"), "the base was not deleted")
 })

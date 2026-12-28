@@ -221,6 +221,36 @@ def test_files_of_a_folder_and_bases_reloaded_after_an_upload(cartelle):
     assert "copiata" not in archivio.ricarica_basi()
 
 
+def test_deleting_your_games_or_the_book_says_so_and_sets_none(cartelle, monkeypatch):
+    mine = scrivi_pgn(cartelle / "pgn", "mine.pgn", SCHOLAR)
+    scrivi_pgn(cartelle / "pgn", "other.pgn", SCHOLAR)
+    (cartelle / "books" / "b.bin").write_bytes(b"")
+    monkeypatch.setattr(config, "reference_db", mine)
+    monkeypatch.setattr(config, "book", "b.bin")
+    assert archivio.in_uso("pgn", "mine.pgn") == "Your games in Analysis"
+    assert archivio.in_uso("books", "b.bin") == "the opening book chosen in Setup"
+    assert archivio.in_uso("pgn", "other.pgn") == ""
+    archivio.togli("pgn", "other.pgn")
+    assert config.reference_db == mine
+    archivio.togli("pgn", "mine.pgn")
+    archivio.togli("books", "b.bin")
+    assert config.reference_db == "" and config.book == ""
+    salvato = json.load(open(cartelle / "data" / "config.json", encoding="utf-8"))
+    assert salvato["reference_db"] == "" and salvato["book"] == ""
+
+
+def test_the_files_of_the_user_and_of_a_base(cartelle):
+    """Files & bases: the space of the user's files (not the settings), and the
+    files of a base to take to the desktop."""
+    archivio.imposta({"chesscom_user": "hires"})              # writes config.json
+    assert archivio.file_utente() == 0
+    scrivi_pgn(cartelle / "pgn", "a.pgn", SCHOLAR)
+    archivio.crea_base("mia")
+    assert archivio.file_utente() == os.path.getsize(cartelle / "pgn" / "a.pgn") + \
+        os.path.getsize(cartelle / "data" / "base_mia.json") + os.path.getsize(cartelle / "data" / "mia.csv")
+    assert archivio.file_base("mia") == ["base_mia.json", "mia.csv"]
+
+
 def test_unroll_pgn(cartelle):
     scrivi_pgn(cartelle / "pgn", "rep.pgn", '[Event "r"]\n\n1. e4 e5 (1... c5 2. Nf3) 2. Nf3 *\n')
     archivio.crea_base("rep")

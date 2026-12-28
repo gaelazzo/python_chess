@@ -1353,77 +1353,131 @@ $("c-via").onclick = async () => {
 }
 
 // ================================================================== files & bases
+// the folders shown, with what they are for (data holds the settings and the
+// bases, which have the table above)
+const CARTELLE_MOSTRATE = [
+  ["pgn", "Your games and other game files: Analysis, the Study advisor, the tools."],
+  ["openings", "Repertoires, for Study openings."],
+  ["endgames", "Endgame positions, for Endgames."],
+  ["books", "Opening books (.bin), chosen in Setup."],
+]
+const analisiDellaBase = b => `first ${b.movesToAnalyze} moves, mistakes over ${b.blunderValue / 100} pawns, `
+  + `${b.ponderTime} s a move${b.useBook ? ", with the book" : ""}`
+function scaricaFile(nome, dati) {
+  const a = el("a", {href: URL.createObjectURL(new Blob([dati])), download: nome})
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+// the files of a base, one after the other, to take it to the desktop
+async function scaricaBase(nome) {
+  for (const f of chiamaSubito("archivio", "file_base", nome)) { scaricaFile(f, leggiFile("data", f)); await pausa(400) }
+}
+async function spazio() {
+  let testo = `Your files take ${kb(chiamaSubito("archivio", "file_utente"))}`
+  try {
+    const s = await navigator.storage.estimate()
+    if (s.quota) testo += `; this browser lets the site keep about ${kb(s.quota)}`
+  } catch (e) {}
+  $("f-spazio").textContent = testo + "."
+}
 function aggiornaFile() {
   const basi = chiamaSubito("archivio", "basi")
-  const tb = el("table", {}, el("tr", {}, el("th", {}, "Base"), el("th", {class: "n"}, "Positions"), el("th", {class: "n"}, "To review"),
-                                    el("th", {class: "n"}, "Learned"), el("th", {}, "Analysis"), el("th", {}, "")))
+  const tb = el("table", {}, el("tr", {}, el("th", {}, "Base"), el("th", {class: "n"}, "Positions"), el("th", {class: "n"}, "To practise"),
+                                    el("th", {class: "n"}, "Learned"), el("th", {}, "How the games are analysed"), el("th", {}, "")))
   basi.forEach(b => tb.append(el("tr", {},
     el("td", {}, b.nome), el("td", {class: "n"}, b.posizioni), el("td", {class: "n"}, b.da_ripassare), el("td", {class: "n"}, b.imparate),
-    el("td", {class: "nota"}, `${b.movesToAnalyze} moves, ${b.blunderValue} cp, ${b.ponderTime} s${b.useBook ? ", book" : ""}`),
+    el("td", {class: "nota"}, analisiDellaBase(b)),
     el("td", {},
-       el("button", {class: "piccolo", onclick: () => allenati(b.nome)}, "Train"), " ",
-       el("button", {class: "piccolo", disabled: !b.imparate, onclick: () => { avviso(chiamaSubito("archivio", "ripristina_imparate", b.nome).messaggio); aggiornaFile() }}, "Reset learned"), " ",
+       el("button", {class: "piccolo", disabled: !b.da_ripassare, onclick: () => allenati(b.nome)}, "Practise"), " ",
+       el("button", {class: "piccolo", disabled: !b.imparate, title: "The learned positions come back to practise",
+                     onclick: () => { avviso(chiamaSubito("archivio", "ripristina_imparate", b.nome).messaggio, "giusto"); aggiornaFile() }}, "Reset learned"), " ",
+       el("button", {class: "piccolo", title: "Its files, for the data folder of the desktop program", onclick: () => scaricaBase(b.nome)}, "Download"), " ",
        el("button", {class: "piccolo", onclick: () => { if (confirm(`Delete the base ${b.nome} and all its positions?`)) { chiamaSubito("archivio", "togli_base", b.nome); aggiornaFile() } }}, "Delete")))))
   const fb = $("f-basi")
   fb.innerHTML = ""
-  fb.append(basi.length ? tb : el("p", {class: "nota"}, "No learning bases yet: create one, or let Improve build them from your games."))
+  fb.append(basi.length ? tb : el("p", {class: "nota"}, "No learning bases yet."))
 
-  const pgn = chiamaSubito("archivio", "nomi_pgn", "pgn")
-  document.querySelectorAll(".sel-pgn").forEach(s => opzioni(s, pgn))
-  document.querySelectorAll(".sel-base").forEach(s => opzioni(s, basi.map(b => b.nome)))
+  // the tools: a choice only when there is something to choose
+  const pgn = chiamaSubito("archivio", "nomi_pgn", "pgn"), nomi = basi.map(b => b.nome)
+  document.querySelectorAll(".sel-pgn").forEach(s => { opzioni(s, pgn, undefined, pgn.length ? undefined : "no PGN files yet"); s.disabled = !pgn.length })
+  document.querySelectorAll(".sel-base").forEach(s => { opzioni(s, nomi, undefined, nomi.length ? undefined : "no bases yet"); s.disabled = !nomi.length })
+  $("t-aggiorna").disabled = $("u-via").disabled = !pgn.length || !nomi.length
 
   const box = $("f-cartelle")
   box.innerHTML = ""
-  for (const c of CARTELLE) {
+  for (const [c, uso] of CARTELLE_MOSTRATE) {
     const file = chiamaSubito("archivio", "file", c)
     const ingresso = el("input", {type: "file", id: "carica-" + c, multiple: true, hidden: true, onchange: async e => {
       for (const f of e.target.files) scriviFile(c, f.name, new Uint8Array(await f.arrayBuffer()))
-      if (c === "data") chiamaSubito("archivio", "ricarica_basi")
       archivio.salva()
       aggiornaFile()
     }})
     const t = el("table", {})
     file.forEach(f => t.append(el("tr", {}, el("td", {}, f.nome), el("td", {class: "n nota"}, kb(f.byte)),
-      el("td", {}, el("button", {class: "piccolo", onclick: () => {
-        const a = el("a", {href: URL.createObjectURL(new Blob([leggiFile(c, f.nome)])), download: f.nome})
-        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-      }}, "Download"), " ",
-      el("button", {class: "piccolo", onclick: () => { if (confirm(`Delete ${c}/${f.nome}?`)) { chiamaSubito("archivio", "togli", c, f.nome); aggiornaFile() } }}, "Delete")))))
-    box.append(el("h3", {}, c), file.length ? t : el("p", {class: "nota"}, "Empty."),
+      el("td", {}, el("button", {class: "piccolo", onclick: () => scaricaFile(f.nome, leggiFile(c, f.nome))}, "Download"), " ",
+      el("button", {class: "piccolo", onclick: () => {
+        const u = chiamaSubito("archivio", "in_uso", c, f.nome)
+        if (!confirm(u ? `${f.nome} is ${u}: delete it?` : `Delete ${f.nome}?`)) return
+        chiamaSubito("archivio", "togli", c, f.nome)
+        aggiornaFile()
+        if (u) avviso(`${f.nome} deleted: ${u} is now None`)
+      }}, "Delete")))))
+    box.append(el("h3", {}, c), el("p", {class: "nota"}, uso), file.length ? t : el("p", {class: "nota"}, "Empty."),
                el("div", {class: "riga"}, el("button", {onclick: () => ingresso.click()}, `Upload into ${c}…`), ingresso))
   }
+  spazio()
 }
-const kb = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : (n / 1048576).toFixed(1) + " MB"
+const kb = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB"
+  : n < 1073741824 ? (n / 1048576).toFixed(1) + " MB" : (n / 1073741824).toFixed(1) + " GB"
 // Download your games: the user of Your accounts for the site chosen, unless
-// the field holds a name of its own
+// the field holds a name of its own; the file is <user>_games.pgn unless one is written
 function utenteDownload() {
   const a = account()
   const u = $("d-user").value.trim()
   if (!u || u === a.chesscom || u === a.lichess) $("d-user").value = $("d-sito").value === "lichess" ? a.lichess : a.chesscom
+  fileDownload()
 }
+const fileDownload = () => { $("d-file").placeholder = `${$("d-user").value.trim() || "user"}_games.pgn` }
 $("d-sito").addEventListener("change", utenteDownload)
-APRI.file = () => { aggiornaFile(); utenteDownload() }
+$("d-user").addEventListener("input", fileDownload)
+APRI.file = () => {
+  aggiornaFile()
+  utenteDownload()
+  const a = account()
+  if (!$("t-player").value.trim()) $("t-player").value = a.chesscom || a.lichess
+}
+// a base from the desktop: its files into data, then it is loaded
+$("f-importa").onclick = () => caricaIn("data", ".json,.csv", nomi => {
+  const presenti = chiamaSubito("archivio", "basi").map(b => b.nome)
+  const nuove = nomi.filter(n => /^base_.+\.json$/i.test(n)).map(n => n.slice(5, -5)).filter(n => presenti.includes(n))
+  aggiornaFile()
+  if (nuove.length) avviso(`Uploaded: ${nuove.join(", ")}`, "giusto")
+  else finestra("Upload a base", "A base is two files from the data folder of the desktop program: base_<name>.json and <name>.csv. Upload both.")
+})
 
 $("f-crea").onclick = () => {
-  const r = chiamaSubito("archivio", "crea_base", $("f-nome").value, Number($("f-mosse").value), Number($("f-blunder").value),
-                         Number($("f-ponder").value), $("f-libro").checked)
-  avviso(r.messaggio)
-  if (r.ok) { $("f-nome").value = ""; aggiornaFile() }
-  else finestra("New base", r.messaggio)
+  const r = chiamaSubito("archivio", "crea_base", $("f-nome").value, Number($("f-mosse").value),
+                         Math.round(Number($("f-blunder").value) * 100), Number($("f-ponder").value), $("f-libro").checked)
+  if (r.ok) { avviso(r.messaggio + ": fill it with Update or Unroll", "giusto"); $("f-nome").value = ""; aggiornaFile() }
+  else { avviso(""); finestra("New base", r.messaggio) }
 }
 $("t-aggiorna").onclick = async () => {
+  avviso("")
   const r = await lavoro("Updating the base…", () => chiama("lavori", "aggiorna_base", $("t-pgn").value, $("t-base").value, $("t-player").value))
-  if (r) { finestra("Update learning base", r.messaggio); aggiornaFile() }
+  if (r) { finestra("Update a base", r.messaggio); aggiornaFile() }
 }
 $("u-via").onclick = async () => {
+  avviso("")
   const r = await lavoro("Unrolling…", async () => chiama("archivio", "srotola", $("u-pgn").value, $("u-base").value,
                                                           $("u-colore").value === "1", $("u-lezione").checked))
-  if (r) { finestra("Unroll PGN", r.messaggio); aggiornaFile() }
+  if (r) { finestra("Unroll a PGN", r.messaggio); aggiornaFile() }
 }
 $("d-via").onclick = async () => {
+  avviso("")
+  const user = $("d-user").value.trim()
+  if (!user) { vaiAgliAccount(); return }
   const q = $("d-quante").value
-  const r = await lavoro("Downloading…", () => chiama("lavori", "scarica", $("d-sito").value, $("d-user").value.trim(),
-                                                        $("d-file").value || `${$("d-user").value.trim()}_games.pgn`,
+  const r = await lavoro("Downloading…", () => chiama("lavori", "scarica", $("d-sito").value, user,
+                                                        $("d-file").value || `${user}_games.pgn`,
                                                         $("d-colore").value || null, q ? Number(q) : null))
   if (r) { finestra("Download games", r.messaggio); aggiornaFile() }
 }

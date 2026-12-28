@@ -159,6 +159,10 @@ async def aggiorna_base(pgn, nome_base, player):
     lb = learningBases[nome_base]
     last = lb.lastAnalyzed(player)
     total = analyzer.countGamesToAnalyze(pgn, player, lb)
+    if total == 0 and not _gioca(analyzer.pgnPath(pgn), player):
+        nomi = _giocatori(analyzer.pgnPath(pgn))
+        return {"ok": False, "messaggio": f"No games of '{player}' in {pgn}.pgn" + (
+            f": the names that play most there are {', '.join(nomi)}" if nomi else "")}
     if total == 0:
         since = f" since {last.isoformat()}" if last else ""
         return {"ok": True, "messaggio": f"'{nome_base}' is already up to date: no new games for {player} in {pgn}{since}."}
@@ -389,6 +393,17 @@ def _giocatori(path, quanti=3):
                 if h.get(k) and h.get(k) != "?":
                     conta[h[k]] += 1
     return [n for n, _ in conta.most_common(quanti)]
+
+
+def _gioca(path, player):
+    """True if `player` plays at least one game of the file (as the analysis matches names)."""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        while True:
+            h = chess.pgn.read_headers(fh)
+            if h is None:
+                return False
+            if analyzer._same_player(h.get("White"), player) or analyzer._same_player(h.get("Black"), player):
+                return True
 
 
 def consiglio(user, color, pgn):
