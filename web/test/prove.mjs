@@ -56,6 +56,34 @@ prova("avvio: every screen opens", async p => {
   verifica(await p.valuta(`document.querySelector("main").classList.contains("senza-board")`), "Setup shows the board")
 })
 
+prova("analisi: a new visitor is told where things come from", async p => {
+  await modo(p, "analisi")
+  verifica(!(await p.valuta(`document.querySelector("#a-benvenuto").hidden`)), "no first-visit line on an empty browser")
+  verifica(await p.valuta(`document.querySelector("#a-nomefile").disabled && document.querySelector("#b-elenco").disabled`),
+           "an empty folder offers its games")
+  verifica((await p.testo("#a-nomefile")) === "no files yet", "file list: " + await p.testo("#a-nomefile"))
+  // the book: upload one right there
+  await p.tasto("b", "KeyB")
+  verifica((await p.testo("#a-info-corpo")).includes("Upload a book (.bin)"), "book: " + await p.testo("#a-info-corpo"))
+  // Your games: no accounts yet, the button leads to Your accounts
+  await p.tasto("y", "KeyY")
+  verifica((await p.testo("#a-info-corpo button.primario")) === "Write your Chess.com or Lichess user",
+           "your games: " + await p.testo("#a-info-corpo"))
+  await p.clicSu("#a-info-corpo button.primario")
+  verifica(await p.valuta(`document.querySelector('.schermo[data-modo="impostazioni"]').classList.contains("attivo") &&
+                           document.activeElement.id === "acc-chesscom"`), "not sent to Your accounts")
+  // a repertoire uploaded from the PGN panel, into the folder chosen
+  await modo(p, "analisi")
+  await p.scegli("#a-cartella", "openings")
+  await p.clicSu("#b-carica-file")
+  await p.carica("#carica-al-volo", path.join(DATI, "repertorio.pgn"))
+  verifica(await p.valuta(`document.querySelector("#a-nomefile").value`) === "repertorio", "the uploaded file is not chosen")
+  verifica((await p.testo("#a-pgn-messaggio")) === "Uploaded into openings: repertorio.pgn", "message: " + await p.testo("#a-pgn-messaggio"))
+  verifica(await p.valuta(`document.querySelector("#a-benvenuto").hidden && !document.querySelector("#b-elenco").disabled`),
+           "the first-visit line stays, or the games cannot be listed")
+  await p.scegli("#a-cartella", "pgn")
+})
+
 prova("file: upload the PGNs and create a base", async p => {
   await modo(p, "file")
   await p.carica("#carica-pgn", path.join(DATI, "miepartite.pgn"))
@@ -84,6 +112,13 @@ prova("analisi: moves, variation, comment, annotation", async p => {
   await p.clicSu("#b-promuovi")
   verifica((await p.testo("#mosse")).startsWith("1.e4 c5!"), "variation not promoted")
   verifica((await p.valuta(`document.querySelector("#pgn-testo").value`)).includes("{ Sicilian }"), "PGN without the comment")
+  // the board lock says what the board does
+  for (let k = 0; k < 2; k++) {
+    await p.tasto("l", "KeyL")
+    const fissa = await p.valuta(`document.querySelector("#b-blocca").classList.contains("scelto")`)
+    verifica((await p.testo("#b-blocca")) === (fissa ? "Board: fixed" : "Board: turns to the side to move"), "lock: " + await p.testo("#b-blocca"))
+    verifica((await messaggio(p)) === (fissa ? "Board fixed: it stays as it is" : "Board turns to the side to move"), "lock message")
+  }
 })
 
 prova("analisi: engine panel", async p => {
@@ -114,7 +149,7 @@ prova("analisi: save into a file, set up a position", async p => {
   await p.scrivi("#s-file", "studio")
   await p.scrivi('#a-salva [data-h="White"]', "Me")
   await p.clicSu("#b-salva-ok")
-  await aspettaMessaggio(p, /Saved as game #1 of studio.pgn/)
+  verifica(/Saved as game #1 of studio.pgn/.test(await p.testo("#a-pgn-messaggio")), "save: " + await p.testo("#a-pgn-messaggio"))
   await p.scrivi("#a-fen", "4k3/8/8/8/8/8/8/R3K3 w Q - 0 1")
   await p.clicSu("#b-posiziona")
   verifica(await p.pezzo("a1") === "wr" && await p.pezzo("e2") === null, "position not set up")
@@ -281,6 +316,7 @@ prova("lichess: refused, sign in, the token in Setup, sign out, cancel", async p
     await p.aspetta(`document.querySelector("#lichess-stato").innerText === "Signed in to Lichess as Tester"`)
     verifica(visto.account === "Bearer lio_finto", "account asked with " + visto.account)
     verifica(await p.valuta(`document.querySelector('#imp-campi [data-k="lichess_token"]').value`) === "lio_finto", "token not in Setup")
+    verifica(await p.valuta(`document.querySelector("#acc-lichess").value`) === "Tester", "the Lichess user is not in Your accounts")
     verifica(await p.valuta(`document.querySelector("#lichess-entra").hidden && !document.querySelector("#lichess-esci").hidden`), "buttons")
     // sign out: revoked on Lichess, gone from Setup
     await p.clicSu("#lichess-esci")
@@ -301,6 +337,50 @@ prova("lichess: refused, sign in, the token in Setup, sign out, cancel", async p
     await p.intercetta(null)
   }
   await modo(p, "analisi")
+})
+
+// ------------------------------------------------------------------ Your accounts
+// Written once in Setup; Improve, Download games and Your games take them from
+// there. Chess.com and Lichess are answered by the test.
+prova("account: written once, used by Improve, Download and Your games", async p => {
+  await modo(p, "impostazioni")
+  await p.scrivi("#acc-chesscom", "hirestest")
+  await p.clicSu("#acc-salva")
+  await aspettaMessaggio(p, /Accounts saved/)
+  await modo(p, "migliora")
+  const improve = await p.valuta(`[document.querySelector("#i-chesscom").value, document.querySelector("#i-lichess").value].join("|")`)
+  verifica(improve === "hirestest|Tester", "Improve without the accounts: " + improve)
+  await modo(p, "file")
+  await p.scegli("#d-sito", "chesscom")
+  verifica(await p.valuta(`document.querySelector("#d-user").value`) === "hirestest", "Download without the Chess.com user")
+  await p.scegli("#d-sito", "lichess")
+  verifica(await p.valuta(`document.querySelector("#d-user").value`) === "Tester", "Download without the Lichess user")
+  await p.scegli("#d-sito", "chesscom")
+  // Your games: the download of both accounts becomes Your games
+  const partite = await readFile(path.join(DATI, "miepartite.pgn"), "utf-8")
+  const visto = {}
+  await p.intercetta("*", req => {
+    const u = new URL(req.url)
+    if (req.method === "OPTIONS") return {status: 204}
+    if (u.host === "api.chess.com") { visto.chesscom = u.pathname; return {body: {archives: []}} }
+    if (u.host === "lichess.org" && u.pathname === "/api/games/user/Tester") { visto.lichess = true; return {body: partite} }
+    return null
+  })
+  try {
+    await modo(p, "analisi")
+    await p.tasto("y", "KeyY")
+    const bottone = await p.testo("#a-info-corpo button.primario")
+    verifica(bottone === "Download my games (Chess.com hirestest, Lichess Tester)", "your games: " + bottone)
+    await p.clicSu("#a-info-corpo button.primario")
+    await p.aspetta(`document.querySelector("#finestra").open`, 60000)
+    const esito = await p.testo("#fi-corpo")
+    verifica(/Lichess: \d+ new games of Tester/.test(esito) && esito.includes("my_games.pgn is now Your games"), "download: " + esito)
+    verifica(visto.chesscom === "/pub/player/hirestest/games/archives" && visto.lichess, "sites asked: " + JSON.stringify(visto))
+    await p.clicSu("#fi-azioni button.primario")
+    await p.aspetta(`document.querySelector("#a-info-titolo").innerText === "Your games (my_games.pgn)"`)
+  } finally {
+    await p.intercetta(null)
+  }
 })
 
 // ------------------------------------------------------------------ BrainMaster

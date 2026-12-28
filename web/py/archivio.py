@@ -15,6 +15,7 @@ import js
 import analyzer
 import book
 import config as config_mod
+import pgngamelist
 from config import config
 from LearningBase import LearningBase, learningBases, stripBaseName, DATA_FOLDER
 
@@ -47,6 +48,31 @@ def file(cartella):
 def nomi_pgn(cartella):
     """PGN names without extension, as the desktop menus give them."""
     return [f["nome"][:-4] for f in file(cartella) if f["nome"].lower().endswith(".pgn")]
+
+
+def vuoto():
+    """True while the browser holds nothing of the user's: no PGN, no book, no
+    learning base. The page then says where things come from."""
+    if learningBases:
+        return False
+    if any(nomi_pgn(c) for c in ("pgn", "openings", "endgames")):
+        return False
+    return not any(f["nome"].lower().endswith(".bin") for f in file("books"))
+
+
+def usa_come_partite(nome_file):
+    """The downloaded games become Your games (the reference DB of Analysis) when
+    no reference DB is set yet, or the one set is gone. True when it changed."""
+    attuale = (config.reference_db or "").strip()
+    if attuale and os.path.isfile(attuale):
+        return False
+    p = os.path.join(pgngamelist.PGN_FOLDER, os.path.basename(nome_file))
+    if not os.path.isfile(p):
+        return False
+    config.reference_db = p
+    config_mod.save_config()
+    salva()
+    return True
 
 
 def togli(cartella, nome):
@@ -160,6 +186,9 @@ IMPOSTAZIONI = {
     "plan_min_support": float, "plan_max_shown": int, "lichess_cache_days": int,
     "engine_usebook": bool, "coach_use_llm": bool, "anthropic_api_key": str, "coach_lang": str,
     "base_url": str, "id_student": str, "admin_token": str,
+    # Your accounts: written once in Setup, read by Download games, Improve, the
+    # Study advisor and Analysis (Your games)
+    "chesscom_user": str, "lichess_user": str,
 }
 
 

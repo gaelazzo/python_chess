@@ -35,6 +35,8 @@ def _archivio():
         "impostazioni": archivio.impostazioni,
         "imposta": archivio.imposta,
         "apri_libro": archivio.apri_libro,
+        "vuoto": archivio.vuoto,
+        "usa_come_partite": archivio.usa_come_partite,
     }
 
 

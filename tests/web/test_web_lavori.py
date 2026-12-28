@@ -129,10 +129,16 @@ def test_update_learning_base_tool(motore, cartelle):
 
 
 def test_download_tool_names_the_file(internet, cartelle):
+    """The first download also becomes Your games, and the message says so."""
+    from config import config
     internet["https://lichess.org/api/games/user/me"] = (200, PARTITE)
     r = esegui(lavori.scarica("lichess", "me", "mine"))
-    assert r["ok"] and r["messaggio"].endswith("mine.pgn")
+    righe = r["messaggio"].split("\n")
+    assert r["ok"] and righe[0].endswith("mine.pgn") and "now Your games" in righe[1]
     assert os.path.exists(cartelle / "pgn" / "mine.pgn")
+    assert config.reference_db.endswith("mine.pgn")
+    r = esegui(lavori.scarica("lichess", "me", "again"))
+    assert "Your games" not in r["messaggio"] and config.reference_db.endswith("mine.pgn")
     assert not esegui(lavori.scarica("lichess", "me", " "))["ok"]
     internet["https://lichess.org/api/games/user/ghost"] = (404, "")
     assert "not found" in esegui(lavori.scarica("lichess", "ghost", "g.pgn"))["messaggio"]
@@ -146,6 +152,34 @@ def test_improve_wizard_builds_the_two_bases(motore, internet, cartelle):
     assert learningBases["me_tactics"].movesToAnalyze == 40          # the desktop preset
     assert learningBases["me_openings"].useBook
     assert not esegui(lavori.migliora("", None, "both", "quick", None, "", "lichess"))["ok"]
+
+
+def test_download_my_games_from_your_accounts(internet, cartelle, monkeypatch):
+    """Analysis > Your games: the games of both accounts of Setup in one file,
+    which becomes Your games."""
+    from config import config
+    r = esegui(lavori.scarica_mie())
+    assert not r["ok"] and not r["account"] and "Your accounts" in r["messaggio"]
+    monkeypatch.setattr(config, "chesscom_user", "me")
+    monkeypatch.setattr(config, "lichess_user", "me")
+    archivio = "https://api.chess.com/pub/player/me/games/2026/11"
+    internet["https://api.chess.com/pub/player/me/games/archives"] = (200, {"archives": [archivio]})
+    partita = PARTITE.split('[Event "g2"]')[0]
+    internet[archivio] = (200, {"games": [{"end_time": 1700000000, "pgn": partita}]})
+    internet["https://lichess.org/api/games/user/me"] = (200, '[Event "g3"]' + PARTITE.split('[Event "g3"]')[1])
+    r = esegui(lavori.scarica_mie())
+    assert r["ok"], r["messaggio"]
+    assert "Chess.com: 1 new games of me" in r["messaggio"] and "Lichess: 1 new games of me" in r["messaggio"]
+    assert config.reference_db.endswith("my_games.pgn")
+    testo = open(cartelle / "pgn" / "my_games.pgn", encoding="utf-8").read()
+    assert '"g1"' in testo and '"g3"' in testo
+
+
+def test_improve_makes_your_games_when_none_is_set(motore, internet, cartelle):
+    from config import config
+    internet["https://lichess.org/api/games/user/me"] = (200, PARTITE)
+    esegui(lavori.migliora("", None, "tactics", "quick", None, "me", "lichess"))
+    assert config.reference_db.endswith("me_games.pgn")
 
 
 def test_improve_reports_a_site_without_games(internet):

@@ -221,6 +221,11 @@ def cartelle(tmp_path, monkeypatch):
     monkeypatch.setattr(LP, "_cache", None)
     monkeypatch.setattr(LP, "_cache_dirty", False)
     monkeypatch.setattr(book, "book", None)
+    # the settings the page writes by itself (Your accounts, Your games, the book):
+    # empty in every test, as in a new browser, and given back afterwards
+    from config import config
+    for k in ("reference_db", "chesscom_user", "lichess_user", "book"):
+        monkeypatch.setattr(config, k, "", raising=False)
     PAGINA.righe.clear()
     PAGINA.salvataggi = 0
     PAGINA.ferma = False

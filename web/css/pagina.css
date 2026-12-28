@@ -104,5 +104,10 @@ dialog::backdrop { background: rgba(34, 37, 42, .35); }
 .tavolozza button.armato { background: #f3dc6b; border-color: #b39400; }
 .tavolozza .stacco { width: 10px; }
 #ed-fen { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.benvenuto { background: var(--accent-soft); border-color: var(--accent); }
+.benvenuto p { margin: 0; }
+#a-pgn-messaggio:not(:empty) { margin-top: 8px; color: var(--warn); }
+#b-blocca.scelto { font-weight: 600; }
+.evidenziato { outline: 3px solid #f3dc6b; outline-offset: 2px; transition: outline-color 1.5s; }
 .esito-ok { color: var(--ok); }
 .esito-ko { color: var(--ko); }

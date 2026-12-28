@@ -28,9 +28,28 @@ versionamento [semantico](https://semver.org/lang/it/).
   `endgames`, `books` restano nella memoria del browser; le basi del desktop si
   portano caricandone i file. Non ci sono Watch e la voce. Vedi
   `web/LEGGIMI.md`.
-- **Test della versione web**: `tests/web/` (95 test, con la suite: un motore
+- **Web, Your accounts (Setup)**: il nome Chess.com e il nome Lichess si
+  scrivono una volta sola; Download games, Improve, Study advisor e Your games
+  li prendono da lì (i campi si riempiono quando sono vuoti). Con **Sign in
+  with Lichess** il nome Lichess arriva da solo.
+- **Web, Analysis chiara per chi arriva senza niente**: chi usa il sito non ha
+  le cartelle del desktop e parte vuoto, quindi la pagina dice da dove viene
+  ogni cosa. Finché il browser non ha niente dell'utente, in cima c'è una riga
+  con **Download my games** e **Upload files**. **Your games** e **Repertoire
+  gaps** senza partite offrono di scaricarle da Chess.com e Lichess con i nomi
+  di Your accounts (in un file solo, `my_games.pgn`), o di caricare un PGN; la
+  prima volta che si scaricano partite (anche da Files & bases o da Improve)
+  diventano da sole le partite di Your games, se non ce ne sono già. **Book**
+  senza libro offre di usare un libro già caricato o di caricarne uno (.bin).
+  **Save as tactic** dice che un nome nuovo crea la base. Le tendine del
+  riquadro PGN hanno le etichette **Folder** e **File**, con la cartella vuota
+  dicono «no files yet» e **Games of the file** resta spento; **Upload…**
+  carica nella cartella scelta; i messaggi dei file compaiono nel riquadro e
+  non più sotto la scacchiera. **Lock** dice lo stato: «Board: fixed» o
+  «Board: turns to the side to move».
+- **Test della versione web**: `tests/web/` (102 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
-  confrontata con quella del desktop) e `web/test/prove.mjs` (15 test nella
+  confrontata con quella del desktop) e `web/test/prove.mjs` (17 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
   finto e BrainMaster con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un
@@ -91,6 +110,11 @@ versionamento [semantico](https://semver.org/lang/it/).
   monospaziato allineato a sinistra, invece di frasi centrate.
 
 ### Correzioni
+- **Web, Sign in with Lichess non perde quello che si è appena scritto.** La
+  pagina copia i dati nella memoria del browser un momento dopo ogni modifica;
+  se si andava su lichess.org prima di quel momento, l'ultima modifica (per
+  esempio l'uscita da Lichess appena fatta) andava persa. Ora la copia si fa
+  prima di lasciare la pagina.
 - **BrainMaster lessons, quando il servizio non ha niente da proporre.** Uno
   studente senza ancora dati nel corso riceve dal servizio «No suggestion
   available» con l'errore 400, e il desktop diceva «Error accessing the

@@ -180,7 +180,46 @@ async def scarica(sito, user, file_pgn, colore=None, quante=None):
     except Exception as e:
         return {"ok": False, "messaggio": f"Download error: {e}"}
     archivio.salva()
-    return {"ok": True, "messaggio": f"{n} new games added to {file_pgn}" if n else "No new games to add."}
+    testo = f"{n} new games added to {file_pgn}" if n else "No new games to add."
+    if archivio.usa_come_partite(file_pgn):
+        testo += f"\n{file_pgn} is now Your games, for Your games and Repertoire gaps in Analysis."
+    return {"ok": True, "messaggio": testo}
+
+
+MIE_PARTITE = "my_games.pgn"
+
+
+async def scarica_mie():
+    """Analysis > Your games: the games of the accounts written in Setup, from
+    both sites, into one file, which becomes Your games when none is set."""
+    from config import config
+    account = [(s, (u or "").strip()) for s, u in (("chesscom", config.chesscom_user), ("lichess", config.lichess_user))]
+    account = [(s, u) for s, u in account if u]
+    if not account:
+        return {"ok": False, "account": False,
+                "messaggio": "Write your Chess.com or Lichess user in Setup, Your accounts"}
+    righe = []
+    for sito, user in account:
+        nome = "Chess.com" if sito == "chesscom" else "Lichess"
+        rete.progresso(f"Downloading {user}'s games from {nome}…")
+        try:
+            if sito == "lichess":
+                n = await rete.scarica_lichess(user, MIE_PARTITE)
+            else:
+                n = await rete.scarica_chesscom(user, MIE_PARTITE)
+        except rete.Fermato as e:
+            righe.append(f"{nome}: {e}")
+            archivio.salva()
+            return {"ok": False, "account": True, "messaggio": "\n".join(righe)}
+        except Exception as e:
+            righe.append(f"{nome}: {e}")
+            continue
+        righe.append(f"{nome}: {n} new games of {user}" if n else f"{nome}: no new games of {user}")
+    archivio.salva()
+    if archivio.usa_come_partite(MIE_PARTITE):
+        righe.append(f"{MIE_PARTITE} is now Your games.")
+    pronte = os.path.basename(config.reference_db or "") == MIE_PARTITE
+    return {"ok": pronte, "account": True, "messaggio": "\n".join(righe)}
 
 
 # --------------------------------------------------------------------------- #
@@ -217,6 +256,7 @@ async def migliora(user, color, focus, effort, limit=None, lichess_user=None, si
         if not os.path.exists(path) or os.path.getsize(path) == 0:
             avvisi.append(f"No games for '{nick}' on {site_label} (user does not exist or has no games).")
             continue
+        archivio.usa_come_partite(pgn)       # Your games in Analysis, when none is set yet
         min_date = IM._limit_cutoff_date(path, nick, limit)
         for f in focuses:
             prm = IM.PRESETS[f][effort]
@@ -285,6 +325,7 @@ async def consiglio_apertura(eco, user, color, pgn):
 AZIONI = {
     "aggiorna_base": aggiorna_base,
     "scarica": scarica,
+    "scarica_mie": scarica_mie,
     "migliora": migliora,
     "consiglio": consiglio,
     "consiglio_apertura": consiglio_apertura,

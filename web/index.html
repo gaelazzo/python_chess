@@ -54,6 +54,15 @@
 
     <!-- ============================================================ analysis -->
     <div class="schermo" data-modo="analisi">
+      <div class="pannello benvenuto" id="a-benvenuto" hidden>
+        <p><b>Nothing of yours is here yet.</b> The board, the engine, the masters plans and the ideas work right away.
+          For the rest: download your games from Chess.com or Lichess, upload your PGN files or an opening book, or
+          let Improve build learning bases from your games. Everything stays in this browser.</p>
+        <div class="riga">
+          <button class="primario" id="a-benvenuto-partite">Download my games</button>
+          <button id="a-benvenuto-file">Upload files (Files &amp; bases)</button>
+        </div>
+      </div>
       <div class="pannello" id="editor" hidden>
         <h2>Set up a position</h2>
         <p class="nota">Choose a piece (or the eraser) and click the squares; right click erases.
@@ -88,7 +97,7 @@
           <button data-a="tronca" title="Delete everything after this position">Truncate</button>
           <button data-a="originale" id="b-originale" title="Go to the first occurrence of this position (J)">Original</button>
           <button data-a="gemella" id="b-gemella" title="Next occurrence of this position (N)">Twin</button>
-          <button data-a="blocca" id="b-blocca" title="Lock the board, or let it turn to the side to move (L)">Lock</button>
+          <button data-a="blocca" id="b-blocca" title="Fixed: the board stays as it is. Otherwise it turns to the side to move (L)">Board: turns to the side to move</button>
         </div>
       </div>
 
@@ -128,12 +137,14 @@
           <button id="b-scarica">Download</button>
           <button id="b-nuova">New game</button>
         </div>
-        <div class="riga">
-          <select id="a-cartella"><option value="pgn">pgn</option><option value="openings">openings</option><option value="endgames">endgames</option></select>
-          <select id="a-nomefile"></select>
+        <div class="riga campi">
+          <label title="Your folders, kept in this browser">Folder <select id="a-cartella"><option value="pgn">pgn (games)</option><option value="openings">openings (repertoires)</option><option value="endgames">endgames</option></select></label>
+          <label>File <select id="a-nomefile"></select></label>
           <button id="b-elenco" title="The games of the file (O)">Games of the file</button>
           <button id="b-salva" title="Save the game into a file of the folder (S)">Save to file&hellip;</button>
+          <button id="b-carica-file" title="Upload PGN files from your computer into this folder">Upload&hellip;</button>
         </div>
+        <div id="a-pgn-messaggio" class="nota"></div>
         <div id="a-partite" hidden></div>
         <div id="a-salva" hidden>
           <div class="campi">
@@ -386,13 +397,24 @@
 
     <!-- ============================================================ setup -->
     <div class="schermo largo" data-modo="impostazioni">
-      <div class="pannello">
-        <h2>Setup</h2>
+      <div class="pannello" id="account">
+        <h2>Your accounts</h2>
+        <p class="nota">Your user names, written once: Download games, Improve, the Study advisor and Your games in
+          Analysis take them from here. Chess.com needs no sign-in: your games there are public. Lichess wants you
+          signed in only for its database of positions (Lichess DB).</p>
+        <div class="campi">
+          <label>Chess.com user <input id="acc-chesscom" autocomplete="off" spellcheck="false"></label>
+          <label>Lichess user <input id="acc-lichess" autocomplete="off" spellcheck="false"></label>
+          <button id="acc-salva" class="primario">Save</button>
+        </div>
         <div class="riga" id="lichess-accesso">
           <span id="lichess-stato" class="nota"></span>
           <button id="lichess-entra" class="primario" hidden>Sign in with Lichess</button>
           <button id="lichess-esci" hidden>Sign out of Lichess</button>
         </div>
+      </div>
+      <div class="pannello">
+        <h2>Setup</h2>
         <div class="campi" id="imp-campi"></div>
         <div class="riga"><button id="imp-salva" class="primario">Save</button></div>
         <div class="nota">Kept in this browser (data/config.json, the same file as the desktop program).</div>

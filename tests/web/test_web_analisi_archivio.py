@@ -109,8 +109,28 @@ def test_files_list_open_save_and_replace(cartelle):
     assert not analisi.salva_pgn("pgn", " ", {})["ok"]
 
 
-def test_book_without_a_book():
-    assert analisi.libro()["mosse"] is None
+def test_book_without_a_book(cartelle):
+    """No book open: the page is told which books are already uploaded, to offer them."""
+    r = analisi.libro()
+    assert r["mosse"] is None and r["libri"] == []
+    (cartelle / "books" / "mine.bin").write_bytes(b"")
+    (cartelle / "books" / "notes.txt").write_text("x")
+    assert analisi.libro()["libri"] == ["mine.bin"]
+
+
+def test_your_games_missing_says_how_to_get_them():
+    """Without Your games, Your games and the gaps say where they come from (Chess.com
+    or Lichess), and mark it so that the page offers the download."""
+    s = analisi.statistiche()
+    assert not s["pronte"] and s["manca"] == "partite" and "Chess.com or Lichess" in s["righe"][0]
+    r = esegui(analisi.indicizza())
+    assert not r["ok"] and r["manca"] == "partite"
+
+
+def test_lock_says_what_the_board_does():
+    for _ in range(2):
+        s = analisi.blocca()["stato"]
+        assert s["messaggio"] == ("Board fixed: it stays as it is" if s["bloccata"] else "Board turns to the side to move")
 
 
 def test_personal_stats_from_the_reference_db(cartelle, monkeypatch):
@@ -167,7 +187,7 @@ def test_lichess_refusing_asks_to_sign_in(internet, monkeypatch, cartelle):
 def test_gaps_need_a_reference_db(monkeypatch):
     monkeypatch.setattr(config, "reference_db", "")
     r = esegui(analisi.lacune())
-    assert not r["ok"] and "reference DB" in r["messaggio"]
+    assert not r["ok"] and r["manca"] == "partite" and "your games" in r["messaggio"]
 
 
 # ================================================================== folders and settings
@@ -219,6 +239,41 @@ def test_settings_round_trip(cartelle, monkeypatch):
     assert "nonsense" not in v
     salvato = json.load(open(cartelle / "data" / "config.json", encoding="utf-8"))
     assert salvato["correctsToSolve"] == 4 and salvato["lichess_token"] == "t"
+
+
+def test_your_accounts_are_kept_with_the_settings(cartelle):
+    v = archivio.imposta({"chesscom_user": "hires", "lichess_user": "gaelazzo"})
+    assert (v["chesscom_user"], v["lichess_user"]) == ("hires", "gaelazzo")
+    salvato = json.load(open(cartelle / "data" / "config.json", encoding="utf-8"))
+    assert (salvato["chesscom_user"], salvato["lichess_user"]) == ("hires", "gaelazzo")
+
+
+def test_empty_until_something_of_the_user_is_there(cartelle):
+    """The first-visit line of Analysis: shown while no PGN, book or base is there."""
+    assert archivio.vuoto()
+    (cartelle / "books" / "notes.txt").write_text("x")
+    assert archivio.vuoto()
+    (cartelle / "books" / "b.bin").write_bytes(b"")
+    assert not archivio.vuoto()
+    os.remove(cartelle / "books" / "b.bin")
+    scrivi_pgn(cartelle / "openings", "rep.pgn", SCHOLAR)
+    assert not archivio.vuoto()
+    os.remove(cartelle / "openings" / "rep.pgn")
+    archivio.crea_base("mia")
+    assert not archivio.vuoto()
+
+
+def test_downloaded_games_become_your_games_only_when_none_is_set(cartelle):
+    assert not archivio.usa_come_partite("missing.pgn")
+    assert config.reference_db == ""
+    mine = scrivi_pgn(cartelle / "pgn", "mine.pgn", SCHOLAR)
+    assert archivio.usa_come_partite("mine.pgn") and config.reference_db == mine
+    scrivi_pgn(cartelle / "pgn", "other.pgn", SCHOLAR)
+    assert not archivio.usa_come_partite("other.pgn") and config.reference_db == mine
+    os.remove(mine)                                    # the file set is gone: the new one takes its place
+    assert archivio.usa_come_partite("other.pgn") and config.reference_db.endswith("other.pgn")
+    salvato = json.load(open(cartelle / "data" / "config.json", encoding="utf-8"))
+    assert salvato["reference_db"].endswith("other.pgn")
 
 
 def test_book_opens_when_chosen(cartelle, monkeypatch):

@@ -121,7 +121,7 @@ def nuova():
 def blocca():
     """L: lock / unlock the board orientation (unlocked = it turns to the side to move)."""
     t.s.do("analyze")
-    t.s.message = "Board locked" if t.s.policy.locked else "Board turns to the side to move"
+    t.s.message = "Board fixed: it stays as it is" if t.s.policy.locked else "Board turns to the side to move"
     return _ok()
 
 
@@ -197,7 +197,9 @@ def linee_motore(fen, linee):
 def libro(fen=None):
     """Book moves of the position (SAN, weight) from the Polyglot book chosen in Setup."""
     if book.book is None:
-        return {"libro": config.book or "", "mosse": None}
+        # the books already uploaded, so that the page can offer to use one
+        libri = [f["nome"] for f in archivio.file("books") if f["nome"].lower().endswith(".bin")]
+        return {"libro": config.book or "", "mosse": None, "libri": libri}
     board = chess.Board(fen) if fen else t.gs.board()
     try:
         voci = book.getMovesFromBook(board)
@@ -211,6 +213,9 @@ def libro(fen=None):
 # --------------------------------------------------------------------------- #
 # Personal Stats (Y): the position in your own games
 # --------------------------------------------------------------------------- #
+NIENTE_PARTITE = "Your games are not here yet: download them from Chess.com or Lichess."
+
+
 def _db():
     p = (config.reference_db or "").strip()
     return p if p and os.path.isfile(p) else None
@@ -221,7 +226,7 @@ async def indicizza():
     still good; otherwise game by game, giving the page a breath every 50 games."""
     db = _db()
     if db is None:
-        return {"ok": False, "messaggio": "Choose your games (a PGN in pgn/) as reference DB in Setup"}
+        return {"ok": False, "manca": "partite", "messaggio": NIENTE_PARTITE}
     if position_stats.get_index(db, rebuild=False):
         return {"ok": True, "messaggio": "Indexed"}
     index = defaultdict(list)
@@ -259,7 +264,7 @@ async def indicizza():
 def statistiche():
     db = _db()
     if db is None:
-        return {"pronte": False, "righe": ["No reference DB", "set it in Setup"]}
+        return {"pronte": False, "manca": "partite", "righe": [NIENTE_PARTITE]}
     if db not in position_stats._cache:
         return {"pronte": False, "righe": ["Your games are not indexed yet"]}
     board = t.gs.board()
@@ -385,11 +390,12 @@ async def lacune(ricalcola=False):
     (reference DB) that this repertoire has no answer to (repertoire_gaps)."""
     db = _db()
     if db is None:
-        return {"ok": False, "messaggio": "Set a reference DB (your games) in Setup first", "stato": stato()}
+        return {"ok": False, "manca": "partite", "stato": stato(),
+                "messaggio": "Repertoire gaps compare this repertoire with your games. " + NIENTE_PARTITE}
     if db not in position_stats._cache:
         r = await indicizza()
         if not r["ok"]:
-            return {"ok": False, "messaggio": r["messaggio"], "stato": stato()}
+            return {"ok": False, "messaggio": r["messaggio"], "manca": r.get("manca"), "stato": stato()}
     if lacune_stato["gaps"] is None or ricalcola:
         ucol = RG.detect_user_color(t.gs.pgn)
         if ucol is None:

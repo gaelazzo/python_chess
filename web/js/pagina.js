@@ -97,6 +97,67 @@ function ricordaCampi(...ids) {
   }
 }
 
+// ------------------------------------------------------------------ your accounts, your files
+// The user names written once in Setup > Your accounts
+function account() {
+  const v = chiamaSubito("archivio", "impostazioni")
+  return {chesscom: (v.chesscom_user || "").trim(), lichess: (v.lichess_user || "").trim()}
+}
+// a field the user is sent to: brought into view and lit for a moment
+function evidenzia(e) {
+  e.scrollIntoView({block: "center"})
+  e.classList.add("evidenziato")
+  if (e.focus) e.focus()
+  setTimeout(() => e.classList.remove("evidenziato"), 2500)
+}
+function vaiAgliAccount() {
+  scegliModo("impostazioni")
+  evidenzia($(account().chesscom ? "acc-lichess" : "acc-chesscom"))
+  avviso("Write your Chess.com or Lichess user name, then Save")
+}
+// files chosen on the computer, copied into a folder of the browser; dopo(names)
+function caricaIn(cartella, accept, dopo) {
+  $("carica-al-volo")?.remove()           // one left by a cancelled choice
+  const ingresso = el("input", {type: "file", id: "carica-al-volo", accept, multiple: true, hidden: true})
+  ingresso.onchange = async () => {
+    const nomi = []
+    for (const f of ingresso.files) { scriviFile(cartella, f.name, new Uint8Array(await f.arrayBuffer())); nomi.push(f.name) }
+    ingresso.remove()
+    if (cartella === "data") chiamaSubito("archivio", "ricarica_basi")
+    archivio.salva()
+    if (nomi.length && dopo) dopo(nomi)
+  }
+  document.body.append(ingresso)
+  ingresso.click()
+}
+// The games of the accounts from Chess.com and Lichess: they become Your games
+async function scaricaMiePartite() {
+  const a = account()
+  if (!a.chesscom && !a.lichess) { vaiAgliAccount(); return null }
+  const r = await lavoro("Downloading your games…", () => chiama("lavori", "scarica_mie"))
+  if (!r) return null
+  if (!r.ok) { finestra("Your games", r.messaggio); return r }
+  const x = await lavoro("Indexing your games…", () => chiama("analisi", "indicizza"))
+  finestra("Your games", r.messaggio + (x && x.ok ? "\n" + x.messaggio : ""))
+  aggiornaBenvenuto()
+  return r
+}
+// What to do when Your games are not there yet: download them, or upload a PGN.
+// poi() runs once they are there.
+function azioniPartite(poi) {
+  const a = account()
+  const chi = [a.chesscom && `Chess.com ${a.chesscom}`, a.lichess && `Lichess ${a.lichess}`].filter(Boolean).join(", ")
+  return el("div", {class: "riga"},
+    chi ? el("button", {class: "primario", onclick: async () => { if ((await scaricaMiePartite())?.ok) poi() }}, `Download my games (${chi})`)
+        : el("button", {class: "primario", onclick: vaiAgliAccount}, "Write your Chess.com or Lichess user"),
+    el("button", {title: "A PGN with your games, from your computer", onclick: () => caricaIn("pgn", ".pgn", async nomi => {
+      chiamaSubito("archivio", "usa_come_partite", nomi[0])
+      await lavoro("Indexing your games…", () => chiama("analisi", "indicizza"))
+      aggiornaBenvenuto()
+      poi()
+    })}, "Upload a PGN of your games…"))
+}
+
 // ------------------------------------------------------------------ long jobs
 let fermato = false
 globalThis.pagina = {
@@ -329,7 +390,8 @@ DISEGNA.analisi = s => {
   $("b-togli-linea").disabled = !s.in_variante
   $("b-togli").disabled = s.radice
   $("b-originale").disabled = $("b-gemella").disabled = s.gemelle === 0
-  $("b-blocca").textContent = s.bloccata ? "Unlock" : "Lock"
+  $("b-blocca").textContent = s.bloccata ? "Board: fixed" : "Board: turns to the side to move"
+  $("b-blocca").classList.toggle("scelto", !!s.bloccata)
   const ta = $("commento")
   if (document.activeElement !== ta) ta.value = s.commento
   ta.disabled = s.radice
@@ -481,18 +543,31 @@ $("b-posiziona").onclick = () => {
 $("b-trova").onclick = () => azione("trova_fen", $("a-fen").value.trim())
 
 // ---- PGN files of a folder (O) and save (S)
+// the messages of the PGN files, next to their buttons
+const avvisoPgn = testo => { $("a-pgn-messaggio").textContent = testo || "" }
 function aggiornaNomiFile() {
   const nomi = chiamaSubito("archivio", "nomi_pgn", $("a-cartella").value)
-  opzioni($("a-nomefile"), nomi)
+  opzioni($("a-nomefile"), nomi, null, nomi.length ? null : "no files yet")
+  $("a-nomefile").disabled = !nomi.length
+  $("b-elenco").disabled = !nomi.length
+  $("b-elenco").title = nomi.length ? "The games of the file (O)" : "No file in this folder yet: Upload… puts one here"
   $("s-file-nomi").innerHTML = ""
   nomi.forEach(n => $("s-file-nomi").append(el("option", {value: n})))
 }
-$("a-cartella").onchange = () => { aggiornaNomiFile(); $("a-partite").hidden = true }
+$("a-cartella").onchange = () => { aggiornaNomiFile(); $("a-partite").hidden = true; avvisoPgn("") }
+$("b-carica-file").onclick = () => caricaIn($("a-cartella").value, ".pgn,text/plain", nomi => {
+  aggiornaNomiFile()
+  const primo = nomi[0].replace(/\.pgn$/i, "")
+  if ([...$("a-nomefile").options].some(o => o.value === primo)) $("a-nomefile").value = primo
+  avvisoPgn(`Uploaded into ${$("a-cartella").value}: ${nomi.join(", ")}`)
+  aggiornaBenvenuto()
+})
 
 let paginaPartite = 0
 function elencoPartite(da = 0) {
   const nome = $("a-nomefile").value
-  if (!nome) { avviso("No PGN file in this folder: upload one in Files & bases"); return }
+  if (!nome) { avvisoPgn("No file in this folder yet: Upload… puts one here"); return }
+  avvisoPgn("")
   const r = chiamaSubito("analisi", "partite", $("a-cartella").value, nome, da, 20)
   paginaPartite = da
   const box = $("a-partite")
@@ -528,8 +603,8 @@ $("b-salva-ok").onclick = () => {
   const valori = {}
   document.querySelectorAll("#a-salva [data-h]").forEach(i => valori[i.dataset.h] = i.value.trim())
   const r = chiamaSubito("analisi", "salva_pgn", $("a-cartella").value, $("s-file").value, valori, !$("s-nuova").checked)
-  if (r.ok) { disegna(r.stato); $("a-salva").hidden = true; aggiornaNomiFile(); $("a-nomefile").value = r.stato.caricata.file }
-  avviso(r.messaggio)
+  if (r.ok) { disegna(r.stato); $("a-salva").hidden = true; aggiornaNomiFile(); $("a-nomefile").value = r.stato.caricata.file; aggiornaBenvenuto() }
+  avvisoPgn(r.messaggio)
 }
 
 // ---- study tools: book, your games, Lichess, plans, ideas, gaps, coach, tactic
@@ -550,7 +625,18 @@ const bottoneAccedi = r => r.accedi
 function aggiornaInfo() {
   if (infoAperta === "libro") {
     const r = chiamaSubito("analisi", "libro")
-    if (r.mosse === null) return info("Opening book", el("p", {class: "nota"}, "No book: choose a Polyglot book (.bin) in Setup."))
+    if (r.mosse === null) {
+      // no book open: use one already uploaded, or upload one, right here
+      const usa = nome => { chiamaSubito("archivio", "imposta", {book: nome}); aggiornaInfo() }
+      const scelta = r.libri.length ? el("select", {}, ...r.libri.map(n => el("option", {value: n}, n))) : null
+      return info("Opening book",
+        el("p", {class: "nota"}, r.libri.length ? "No book chosen yet: use one of your books, or upload another."
+                                                : "No opening book yet: upload a Polyglot book (.bin) from your computer."),
+        el("div", {class: "riga"}, scelta,
+           scelta ? el("button", {class: "primario", onclick: () => usa(scelta.value)}, "Use this book") : null,
+           el("button", {class: scelta ? null : "primario", onclick: () => caricaIn("books", ".bin", nomi => { usa(nomi[0]); aggiornaBenvenuto() })},
+              "Upload a book (.bin)…")))
+    }
     if (!r.mosse.length) return info(`Book: ${r.libro}`, el("p", {class: "nota"}, "Out of book."))
     const tab = el("table", {}, el("tr", {}, el("th", {}, "Move"), el("th", {class: "n"}, "Weight"), el("th", {class: "n"}, "Share")))
     r.mosse.forEach(m => tab.append(el("tr", {}, el("td", {}, m.san), el("td", {class: "n"}, m.peso), el("td", {class: "n"}, m.quota + "%"))))
@@ -558,7 +644,8 @@ function aggiornaInfo() {
   } else if (infoAperta === "statistiche") {
     const r = chiamaSubito("analisi", "statistiche")
     if (!r.pronte) return info("Your games", el("p", {class: "nota"}, r.righe.join(" — ")),
-                               el("button", {onclick: () => strumento("indicizza")}, "Index your games now"))
+                               r.manca === "partite" ? azioniPartite(() => { infoAperta = "statistiche"; aggiornaInfo() })
+                                                     : el("button", {onclick: () => strumento("indicizza")}, "Index your games now"))
     const pct = (x, n) => n ? Math.round(100 * x / n) + "%" : "–"
     const tab = el("table", {}, el("tr", {}, el("th", {}, "Move"), el("th", {class: "n"}, "Games"), el("th", {class: "n"}, "White wins"),
                                        el("th", {class: "n"}, "Draws"), el("th", {class: "n"}, "Black wins")))
@@ -609,6 +696,11 @@ async function strumento(nome) {
   if (nome === "lacune") {
     const r = await lavoro("Looking for gaps in this repertoire…", () => chiama("analisi", "lacune", infoAperta !== "lacune"))
     if (!r) return
+    if (r.manca === "partite") {
+      infoAperta = null
+      info("Repertoire gaps", el("p", {class: "nota"}, r.messaggio), azioniPartite(() => strumento("lacune")))
+      return
+    }
     infoAperta = "lacune"
     if (r.stato) disegna(r.stato)
     info("Repertoire gaps", el("p", {}, r.messaggio),
@@ -624,14 +716,16 @@ async function strumento(nome) {
   }
   if (nome === "tattica") {
     const a = chiamaSubito("analisi", "tattica_anteprima")
-    if (!a) { avviso("Play the correct move first"); return }
+    if (!a) { avviso("Save as tactic: first play, or go to, the right move of the position"); return }
     const basi = chiamaSubito("archivio", "basi").map(b => b.nome)
-    const sel = el("input", {list: "tattica-basi", value: preferenze().tattica || ""})
+    const sel = el("input", {list: "tattica-basi", value: preferenze().tattica || (basi.length ? "" : "tactics")})
     const lista = el("datalist", {id: "tattica-basi"}, ...basi.map(b => el("option", {value: b})))
     finestra("Save as tactic", el("div", {},
       el("p", {}, `The position before ${a.san}, with ${a.san} as the right move, goes into a learning base.`),
-      el("div", {class: "campi"}, el("label", {}, "Base", sel), lista)),
-      [["Save", () => { ricorda("tattica", sel.value); const r = chiamaSubito("analisi", "tattica", sel.value); avviso(r.messaggio) }]])
+      el("div", {class: "campi"}, el("label", {}, "Base", sel), lista),
+      el("p", {class: "nota"}, basi.length ? "Choose one of your bases, or write a new name to create it."
+                                           : "You have no learning base yet: this name creates it. Solve positions then trains you on it.")),
+      [["Save", () => { ricorda("tattica", sel.value); const r = chiamaSubito("analisi", "tattica", sel.value); avviso(r.messaggio); aggiornaBenvenuto() }]])
   }
 }
 document.querySelectorAll("button[data-strumento]").forEach(b => b.onclick = () => strumento(b.dataset.strumento))
@@ -643,7 +737,11 @@ function frecce(n) {
     board.addArrow(bianco ? ARROW_TYPE.success : ARROW_TYPE.danger, da, a)
 }
 
-APRI.analisi = () => aggiornaNomiFile()
+// first visit: while the browser holds nothing of the user's, the way to get it
+function aggiornaBenvenuto() { $("a-benvenuto").hidden = !chiamaSubito("archivio", "vuoto") }
+$("a-benvenuto-partite").onclick = () => scaricaMiePartite()
+$("a-benvenuto-file").onclick = () => scegliModo("file")
+APRI.analisi = () => { aggiornaNomiFile(); aggiornaBenvenuto() }
 
 // ================================================================== play
 $("g-elo").oninput = () => $("g-elo-v").textContent = $("g-elo").value
@@ -908,6 +1006,14 @@ ricordaCampi("i-chesscom", "i-lichess", "i-sito", "i-colore", "i-quante", "i-foc
              "c-user", "c-colore", "t-player", "d-user", "d-sito", "p-ordine", "p-intro", "p-mosse", "o-intro", "o-mosse",
              "g-colore", "g-elo", "g-max")
 $("g-elo-v").textContent = $("g-elo").value
+// the user names come from Your accounts when the fields are empty
+APRI.migliora = () => {
+  const a = account()
+  if (!$("i-chesscom").value.trim()) $("i-chesscom").value = a.chesscom
+  if (!$("i-lichess").value.trim()) $("i-lichess").value = a.lichess
+  if (preferenze()["i-sito"] === undefined && (a.chesscom || a.lichess))
+    $("i-sito").value = a.chesscom && a.lichess ? "both" : a.chesscom ? "chesscom" : "lichess"
+}
 $("i-via").onclick = async () => {
   const q = $("i-quante").value
   const r = await lavoro("Starting…", () => chiama("lavori", "migliora", $("i-chesscom").value, $("i-colore").value || null,
@@ -933,7 +1039,11 @@ function allenati(base) {
 }
 
 // ================================================================== study advisor
-APRI.consiglio = () => opzioni($("c-pgn"), chiamaSubito("archivio", "nomi_pgn", "pgn"), preferenze()["c-pgn"])
+APRI.consiglio = () => {
+  opzioni($("c-pgn"), chiamaSubito("archivio", "nomi_pgn", "pgn"), preferenze()["c-pgn"])
+  const a = account()
+  if (!$("c-user").value.trim()) $("c-user").value = [a.chesscom, a.lichess].filter(Boolean).join(",")
+}
 $("c-pgn").addEventListener("change", () => ricorda("c-pgn", $("c-pgn").value))
 $("c-via").onclick = async () => {
   const user = $("c-user").value.trim(), colore = $("c-colore").value || null, pgn = $("c-pgn").value
@@ -1002,7 +1112,15 @@ function aggiornaFile() {
   }
 }
 const kb = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : (n / 1048576).toFixed(1) + " MB"
-APRI.file = aggiornaFile
+// Download your games: the user of Your accounts for the site chosen, unless
+// the field holds a name of its own
+function utenteDownload() {
+  const a = account()
+  const u = $("d-user").value.trim()
+  if (!u || u === a.chesscom || u === a.lichess) $("d-user").value = $("d-sito").value === "lichess" ? a.lichess : a.chesscom
+}
+$("d-sito").addEventListener("change", utenteDownload)
+APRI.file = () => { aggiornaFile(); utenteDownload() }
 
 $("f-crea").onclick = () => {
   const r = chiamaSubito("archivio", "crea_base", $("f-nome").value, Number($("f-mosse").value), Number($("f-blunder").value),
@@ -1067,10 +1185,17 @@ APRI.impostazioni = () => {
                                 step: tipo === "numero" ? "any" : null, value: v[k] ?? "", autocomplete: "off"})
     box.append(el("label", {class: tipo === "segreto" ? "lungo" : null}, testo, input))
   }
+  $("acc-chesscom").value = v.chesscom_user || ""
+  $("acc-lichess").value = v.lichess_user || ""
   statoLichess(v.lichess_token)
 }
+const valoriAccount = () => ({chesscom_user: $("acc-chesscom").value.trim(), lichess_user: $("acc-lichess").value.trim()})
+$("acc-salva").onclick = () => {
+  chiamaSubito("archivio", "imposta", valoriAccount())
+  avviso("Accounts saved", "giusto")
+}
 $("imp-salva").onclick = () => {
-  const valori = {}
+  const valori = valoriAccount()        // what is written in Your accounts is not lost either
   document.querySelectorAll("#imp-campi [data-k]").forEach(i => {
     valori[i.dataset.k] = i.type === "checkbox" ? i.checked : i.type === "number" ? (i.value === "" ? null : Number(i.value)) : i.value
   })
@@ -1096,6 +1221,8 @@ async function accediLichess() {
   const verifier = casuale(32), state = casuale(16)
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)))
   sessionStorage.setItem(LICHESS_SESSIONE, JSON.stringify({verifier, state, modo}))
+  // the page is left: what was written a moment ago is copied to the browser storage first
+  await archivio.subito()
   const q = new URLSearchParams({response_type: "code", client_id: LICHESS_APP, redirect_uri: ritornoLichess(),
                                  code_challenge_method: "S256", code_challenge: challenge, state})
   location.assign(`${LICHESS}/oauth?${q}`)
@@ -1125,6 +1252,8 @@ async function ritornoDaLichess() {
     if (!token) throw new Error("no token in the answer")
     chiamaSubito("archivio", "imposta", {lichess_token: token})
     const utente = await utenteLichess(token)
+    // the Lichess user of Your accounts, when not written yet
+    if (utente && !account().lichess) chiamaSubito("archivio", "imposta", {lichess_user: utente})
     return {ok: true, modo: modoPrima, messaggio: utente ? `Signed in to Lichess as ${utente}` : "Signed in to Lichess"}
   } catch (e) {
     return {ok: false, modo: modoPrima, messaggio: `Lichess sign-in failed: ${e.message}`}
