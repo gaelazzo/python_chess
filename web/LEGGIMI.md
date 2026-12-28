@@ -30,7 +30,17 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
 - **Files & bases**: le basi (crea, ripristina le imparate, togli, allena), gli strumenti (aggiorna una base con un
   PGN, srotola un PGN, scarica le partite da Chess.com o Lichess), i file delle cartelle da caricare, scaricare,
   togliere. Le basi del desktop si portano caricando `base_<nome>.json` e `<nome>.csv` in `data`.
-- **Setup**: libro, partite di riferimento, token Lichess, le regole del ripasso, i piani, il coach con Claude.
+- **Setup**: libro, partite di riferimento, accesso a Lichess, le regole del ripasso, i piani, il coach con Claude.
+
+## Accesso a Lichess
+
+Il database di Lichess (D) vuole un utente Lichess; i piani dei maestri e le lacune oggi rispondono anche senza, ma
+se Lichess rifiuta succede la stessa cosa. In Setup c'è **Sign in with Lichess**: l'utente conferma su lichess.org e
+torna alla pagina col suo token, che va nel campo del token come se l'avesse incollato. È l'accesso che Lichess
+offre alle pagine web (OAuth 2 con PKCE): non serve un server né registrare l'applicazione, e non si chiede nessun
+permesso sull'account. Il token resta nel browser e vale circa un anno; Setup dice con quale utente si è entrati, o che
+il token non vale più. **Sign out** lo revoca anche su Lichess. Il campo del token resta, per chi ne ha già uno.
+Quando Lichess rifiuta una richiesta, il pannello offre lo stesso bottone.
 
 Tutto resta nel browser: le cartelle `data`, `pgn`, `openings`, `endgames`, `books` sono nella memoria del browser
 (IndexedDB) e `config.json` è `data/config.json`, lo stesso file del desktop.
@@ -79,7 +89,8 @@ in 3 secondi. Con `?modo=gioco` (o `posizioni`, `aperture`, `finali`...) si apre
   vera in Chrome senza finestra, su una memoria del browser vuota. Carica i PGN di `test/dati` dalla schermata dei
   file e prova ogni schermata coi clic e i tasti, fino alla ricarica della pagina (impostazioni, basi e file
   restano). Con un argomento lancia solo i test che lo contengono nel nome (`node web/test/prove.mjs finali`). Le
-  fotografie dei test falliti vanno in `test/esiti/`.
+  fotografie dei test falliti vanno in `test/esiti/`. L'accesso a Lichess si prova con lichess.org finto (il test
+  risponde al posto suo): rifiuto e bottone nel pannello, accesso, utente in Setup, uscita con la revoca, rinuncia.
 - **Rete vera** (`node web/test/prove.mjs rete`): girano solo se `HIRES_LICHESS_TOKEN` ha un token Lichess. Provano
   il token in Setup, il database di Lichess, i piani dei maestri con le frecce, le lacune del repertorio e, con
   `HIRES_LICHESS_USER` e `HIRES_CHESSCOM_USER`, lo scaricamento delle partite. Il token sta solo nel profilo del

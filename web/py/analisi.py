@@ -283,6 +283,8 @@ def statistiche():
 async def db_lichess():
     try:
         raw = await rete.explorer("lichess", t.gs.board().fen(), moves=15)
+    except rete.SenzaAccesso as e:
+        return {"ok": False, "testo": str(e), "accedi": True}
     except Exception as e:
         return {"ok": False, "testo": f"Query failed: {e}"}
     return {"ok": True, "testo": LP.format_db_stats(raw)}
@@ -305,9 +307,8 @@ def _frecce(board, sans, colore):
 async def piani():
     """G: typical plans from the Lichess masters, as plan_analysis does on the
     desktop: the masters' continuation tree (lichess_plans.explore) mined for the
-    groups of moves played together."""
-    if not LP.resolve_token():
-        return {"ok": False, "testo": "Set the Lichess token in Setup first"}
+    groups of moves played together. Without a token too: the masters explorer
+    answers without one today; if Lichess refuses, the page offers to sign in."""
     board = t.gs.board()
     depth = int(config.plan_depth or plan_analysis._DEPTH)
     try:
@@ -315,8 +316,10 @@ async def piani():
                                     min_share=float(config.plan_min_share or plan_analysis._MIN_SHARE),
                                     min_games=int(config.plan_min_games or plan_analysis._MIN_GAMES),
                                     max_branch=int(config.plan_max_branch or plan_analysis._MAX_BRANCH))
+    except rete.SenzaAccesso as e:
+        return {"ok": False, "testo": str(e), "accedi": True, "piani": 0}
     except Exception as e:
-        return {"ok": False, "testo": f"Plan analysis failed: {e}"}
+        return {"ok": False, "testo": f"Plan analysis failed: {e}", "piani": 0}
     # The desktop's own post-processing: summary, dossier, numbered variants.
     plan_analysis._state.update(board=board, result=("done", albero))
     tipo, testo = plan_analysis.poll()
@@ -402,13 +405,16 @@ async def lacune(ricalcola=False):
                 return {}
             return RG.masters_strong_ucis(fen, fetch=LP.http_fetch, **kw)
         RG.find_gaps_in_game(t.gs.pgn, db, user_color=ucol, lookup=lookup, masters=maestri_prima)
-        errori = 0
+        senza_accesso = False
         for k, fen in enumerate(mancanti):
             rete.progresso(f"Asking the masters: {k + 1}/{len(mancanti)}")
             try:
                 await rete.explorer("masters", fen)
+            except rete.SenzaAccesso:
+                senza_accesso = True
+                break
             except Exception:
-                errori += 1
+                pass
 
         def maestri(fen, **kw):
             if not rete.in_cache("masters", fen):
@@ -418,9 +424,11 @@ async def lacune(ricalcola=False):
         lacune_stato.update(gaps=gaps, order=order)
         if not gaps:
             t.messaggio = None
+            if senza_accesso:
+                return {"ok": False, "stato": stato(), "messaggio": rete.ACCEDI, "accedi": True}
             return {"ok": False, "stato": stato(),
                     "messaggio": "No strong gaps found in this repertoire." if mok
-                    else "Masters lookup unavailable (set the Lichess token in Setup)."}
+                    else "Masters lookup unavailable (no answer from Lichess)."}
     gaps, order = lacune_stato["gaps"], lacune_stato["order"]
     cur = order.get(id(t.gs.node), -1)
     nxt = next((g for g in gaps if order.get(id(g.node), -1) > cur), gaps[0])

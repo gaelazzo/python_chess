@@ -37,6 +37,19 @@ export async function apriChrome(cartella, porta = 9333) {
     if (d.method === "Runtime.consoleAPICalled") p.log.push(d.params.args.map(a => a.value ?? a.description).join(" "))
     if (d.method === "Runtime.exceptionThrown") p.log.push("ECCEZIONE " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text))
     if (d.method === "Page.javascriptDialogOpening") p.cdp("Page.handleJavaScriptDialog", {accept: true})
+    if (d.method === "Fetch.requestPaused") rispondi(d.params)
+  }
+  // Requests answered by the test instead of the network (p.intercetta)
+  let finta = null
+  const rispondi = ({requestId, request}) => {
+    const r = finta && finta(request)
+    if (!r) return p.cdp("Fetch.continueRequest", {requestId}).catch(() => {})
+    const headers = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type",
+                     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS", ...(r.headers || {})}
+    const body = r.body === undefined ? "" : typeof r.body === "string" ? r.body : JSON.stringify(r.body)
+    p.cdp("Fetch.fulfillRequest", {requestId, responseCode: r.status || 200,
+      responseHeaders: Object.entries(headers).map(([name, value]) => ({name, value})),
+      body: Buffer.from(body).toString("base64")}).catch(() => {})
   }
   p.cdp = (method, params = {}) => new Promise((res, rej) => {
     const n = ++id
@@ -52,10 +65,21 @@ export async function apriChrome(cartella, porta = 9333) {
   const {userAgent} = await p.cdp("Browser.getVersion")
   await p.cdp("Emulation.setUserAgentOverride", {userAgent: userAgent.replace("HeadlessChrome", "Chrome")})
 
+  // f(request) answers {status, headers, body} for the requests to urlPattern it
+  // wants to fake, or null to let them go to the network; no f stops it.
+  p.intercetta = async (urlPattern, f) => {
+    finta = f || null
+    if (f) await p.cdp("Fetch.enable", {patterns: [{urlPattern, requestStage: "Request"}]})
+    else await p.cdp("Fetch.disable")
+  }
   p.apri = async (url, attesa = 90000) => {
     p.log.length = 0
     const t0 = Date.now()
     await p.cdp("Page.navigate", {url})
+    return p.pronta(attesa, t0)
+  }
+  // waits for the page to be ready again (after p.log was emptied and the page reloaded)
+  p.pronta = async (attesa = 90000, t0 = Date.now()) => {
     while (Date.now() - t0 < attesa) {
       await pausa(200)
       const l = p.log.find(l => l.startsWith("PAGINA_"))

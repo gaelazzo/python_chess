@@ -9,6 +9,7 @@
 // with empty browser storage. Endgames ask the Lichess tablebase service when
 // the network is there, otherwise the engine judges: the test accepts both.
 // Screenshots of failed tests go to web/test/esiti/.
+import {createHash} from "node:crypto"
 import http from "node:http"
 import {readFile, rm} from "node:fs/promises"
 import path from "node:path"
@@ -228,6 +229,80 @@ prova("impostazioni and storage survive a reload", async p => {
   await modo(p, "analisi")
 })
 
+// ------------------------------------------------------------------ Sign in with Lichess
+// lichess.org answered by the test: no account, no real token, nothing revoked.
+prova("lichess: refused, sign in, the token in Setup, sign out, cancel", async p => {
+  const visto = {}
+  const auth = req => Object.entries(req.headers).find(([k]) => k.toLowerCase() === "authorization")?.[1]
+  await p.intercetta("https://*lichess*", req => {
+    const u = new URL(req.url)
+    if (req.method === "OPTIONS") return {status: 204}
+    if (u.host === "explorer.lichess.ovh") return {status: 401, body: ""}
+    if (u.host !== "lichess.org") return null
+    if (u.pathname === "/oauth") {
+      visto.oauth = Object.fromEntries(u.searchParams)
+      const esito = visto.nega ? "error=access_denied" : "code=codice-finto"
+      return {status: 302, headers: {Location: `${visto.oauth.redirect_uri}?${esito}&state=${visto.oauth.state}`}}
+    }
+    if (u.pathname === "/api/token" && req.method === "POST") {
+      visto.token = Object.fromEntries(new URLSearchParams(req.postData))
+      return {body: {token_type: "Bearer", access_token: "lio_finto", expires_in: 31536000}}
+    }
+    if (u.pathname === "/api/token" && req.method === "DELETE") { visto.revoca = auth(req); return {status: 204} }
+    if (u.pathname === "/api/account") { visto.account = auth(req); return {body: {id: "tester", username: "Tester"}} }
+    return null
+  })
+  try {
+    // without a token Lichess refuses: the Lichess database offers to sign in
+    await modo(p, "analisi")
+    await p.clicSu("#b-nuova")
+    await p.mossa("e2", "e4")
+    await p.tasto("d", "KeyD")
+    await p.aspetta(`document.querySelector("#a-info-titolo").innerText === "Lichess database" && document.querySelector("#lavoro").hidden`)
+    verifica(/Sign in with Lichess/.test(await p.testo("#a-info-corpo")) && await p.valuta(`!!document.querySelector("#a-accedi")`),
+             "no sign-in offered: " + await p.testo("#a-info-corpo"))
+    // Setup: not signed in; sign in
+    await modo(p, "impostazioni")
+    verifica(/^Not signed in/.test(await p.testo("#lichess-stato")), "status: " + await p.testo("#lichess-stato"))
+    p.log.length = 0
+    await p.clicSu("#lichess-entra")
+    await p.pronta()
+    const o = visto.oauth || {}
+    verifica(o.client_id === "hires-chess-trainer" && o.response_type === "code" && o.code_challenge_method === "S256" &&
+             o.redirect_uri === URL_PAGINA && o.state, "authorize: " + JSON.stringify(o))
+    const tk = visto.token || {}
+    verifica(tk.code === "codice-finto" && tk.grant_type === "authorization_code" && tk.redirect_uri === URL_PAGINA &&
+             tk.client_id === "hires-chess-trainer", "token request: " + JSON.stringify({...tk, code_verifier: undefined}))
+    verifica(createHash("sha256").update(tk.code_verifier).digest("base64url") === o.code_challenge,
+             "the verifier does not match the challenge")
+    await aspettaMessaggio(p, /Signed in to Lichess as Tester/)
+    verifica(await p.valuta("location.search") === "", "the code stays in the address: " + await p.valuta("location.search"))
+    verifica(await p.valuta(`document.querySelector('.schermo[data-modo="impostazioni"]').classList.contains("attivo")`), "not back on Setup")
+    await p.aspetta(`document.querySelector("#lichess-stato").innerText === "Signed in to Lichess as Tester"`)
+    verifica(visto.account === "Bearer lio_finto", "account asked with " + visto.account)
+    verifica(await p.valuta(`document.querySelector('#imp-campi [data-k="lichess_token"]').value`) === "lio_finto", "token not in Setup")
+    verifica(await p.valuta(`document.querySelector("#lichess-entra").hidden && !document.querySelector("#lichess-esci").hidden`), "buttons")
+    // sign out: revoked on Lichess, gone from Setup
+    await p.clicSu("#lichess-esci")
+    await aspettaMessaggio(p, /Signed out of Lichess/)
+    verifica(visto.revoca === "Bearer lio_finto", "token not revoked: " + visto.revoca)
+    verifica(await p.valuta(`document.querySelector('#imp-campi [data-k="lichess_token"]').value`) === "", "token still in Setup")
+    verifica(/^Not signed in/.test(await p.testo("#lichess-stato")), "status after sign out: " + await p.testo("#lichess-stato"))
+    // the user says no on lichess.org
+    visto.nega = true
+    delete visto.token
+    p.log.length = 0
+    await p.clicSu("#lichess-entra")
+    await p.pronta()
+    await aspettaMessaggio(p, /Lichess sign-in cancelled/)
+    verifica(!visto.token, "a token was asked after a refusal")
+    verifica(await p.valuta(`document.querySelector('#imp-campi [data-k="lichess_token"]').value`) === "", "token after a refusal")
+  } finally {
+    await p.intercetta(null)
+  }
+  await modo(p, "analisi")
+})
+
 // ------------------------------------------------------------------ with the network
 // Only with HIRES_LICHESS_TOKEN (the masters explorer wants a token): the token
 // goes into Setup of the test profile, which is deleted at the end of the run.
@@ -241,6 +316,8 @@ if (TOKEN) {
     await p.scrivi('#imp-campi [data-k="lichess_token"]', TOKEN)
     await p.scegli('#imp-campi [data-k="reference_db"]', "/app/pgn/miepartite.pgn")
     await p.clicSu("#imp-salva")
+    // the token is checked with Lichess: the status shows its user
+    await p.aspetta(`/^Signed in to Lichess as \\S/.test(document.querySelector("#lichess-stato").innerText)`, 20000)
     await modo(p, "analisi")
   })
 

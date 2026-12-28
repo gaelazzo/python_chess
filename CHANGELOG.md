@@ -19,15 +19,18 @@ versionamento [semantico](https://semver.org/lang/it/).
   openings**, **Endgames** (giudicati dal servizio delle tablebase di Lichess,
   fino a 7 pezzi, o dal motore), **Improve**, **Study advisor**, **Files &
   bases** (basi, aggiorna e srotola, scarica le partite da Chess.com e Lichess,
-  carica e scarica i file) e **Setup**. Il motore è Stockfish 19 lite nel
+  carica e scarica i file) e **Setup**, con **Sign in with Lichess**:
+  ognuno entra col proprio account e il token arriva da solo (il campo per
+  incollarlo resta). Il motore è Stockfish 19 lite nel
   browser (GPL-3.0, `web/engine/`). Le cartelle `data`, `pgn`, `openings`,
   `endgames`, `books` restano nella memoria del browser; le basi del desktop si
   portano caricandone i file. Non ci sono BrainMaster (per ora), Watch e la
   voce. Vedi `web/LEGGIMI.md`.
-- **Test della versione web**: `tests/web/` (80 test, con la suite: un motore
+- **Test della versione web**: `tests/web/` (81 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
-  confrontata con quella del desktop) e `web/test/prove.mjs` (13 test nella
-  pagina vera, in Chrome senza finestra, più 6 sulla rete vera di Lichess e
+  confrontata con quella del desktop) e `web/test/prove.mjs` (14 test nella
+  pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
+  finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`).
 - **Migliora dalle tue partite ora prende anche da Lichess.** Campi separati
   **Utente Chess.com** e **Utente Lichess** (i nick di solito non coincidono) e

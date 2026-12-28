@@ -149,8 +149,19 @@ def test_lichess_db_and_plans_need_the_network(internet, monkeypatch):
                                          "moves": [{"uci": "e2e4", "san": "e4", "white": 6, "draws": 2, "black": 2}]})
     r = esegui(analisi.db_lichess())
     assert r["ok"] and "e4" in r["testo"]
+
+def test_lichess_refusing_asks_to_sign_in(internet, monkeypatch, cartelle):
+    """Without a valid token Lichess answers 401: the Lichess database, the plans
+    and the gaps say so and the page offers Sign in with Lichess."""
+    import lichess_plans as LP
     monkeypatch.setattr(LP, "resolve_token", lambda *a: None)
-    assert esegui(analisi.piani())["testo"] == "Set the Lichess token in Setup first"
+    internet[LP.LICHESS_DB_URL] = (401, "")
+    internet[LP.MASTERS_URL] = (401, "")
+    analisi.carica_pgn('[Event "x"]\n\n1. e4 c5 *\n')
+    analisi.t.fine()
+    for r in (esegui(analisi.db_lichess()), esegui(analisi.piani())):
+        assert not r["ok"] and r["accedi"] and "Sign in with Lichess" in r["testo"]
+    assert esegui(analisi.piani())["piani"] == 0
 
 
 def test_gaps_need_a_reference_db(monkeypatch):

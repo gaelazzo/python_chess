@@ -29,6 +29,13 @@ import pgngamelist
 
 URL = {"masters": LP.MASTERS_URL, "lichess": LP.LICHESS_DB_URL}
 
+ACCEDI = "Lichess wants you signed in: Sign in with Lichess in Setup (or paste a token there)"
+
+
+class SenzaAccesso(RuntimeError):
+    """The Lichess explorer refused the request: no token, or one not valid any
+    more. The page then offers Sign in with Lichess."""
+
 
 def progresso(testo):
     """A line of progress for the page (the long jobs)."""
@@ -75,7 +82,7 @@ async def explorer(tipo, fen, moves=None):
         headers["Authorization"] = f"Bearer {token}"
     r = await pyfetch(url, headers=headers)
     if r.status == 401:
-        raise RuntimeError("the Lichess explorer wants a valid token (Setup)")
+        raise SenzaAccesso(ACCEDI)
     if r.status == 429:
         raise RuntimeError("Lichess asks to slow down: try again in a minute")
     if not r.ok:

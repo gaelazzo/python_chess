@@ -541,6 +541,10 @@ function info(titolo, ...corpo) {
   c.append(...corpo)
 }
 function chiudiInfo() { infoAperta = null; $("a-info").hidden = true; frecceMotore = true }
+// when Lichess refused the request: the way to sign in, right there
+const bottoneAccedi = r => r.accedi
+  ? el("div", {class: "riga"}, el("button", {class: "primario", id: "a-accedi", onclick: () => accediLichess()}, "Sign in with Lichess"))
+  : ""
 
 function aggiornaInfo() {
   if (infoAperta === "libro") {
@@ -586,7 +590,7 @@ async function strumento(nome) {
   }
   if (nome === "db_lichess") {
     const r = await lavoro("Asking the Lichess database…", () => chiama("analisi", "db_lichess"))
-    if (r) { infoAperta = nome; info("Lichess database", el("pre", {class: "testo"}, r.testo)) }
+    if (r) { infoAperta = nome; info("Lichess database", el("pre", {class: "testo"}, r.testo), bottoneAccedi(r)) }
     return
   }
   if (nome === "piani") {
@@ -598,7 +602,7 @@ async function strumento(nome) {
     if (r.piani) bottoni.push(el("button", {onclick: () => frecce(0)}, "No arrows"))
     if (r.da_aggiornare) bottoni.push(el("button", {onclick: () => { chiamaSubito("analisi", "aggiorna_idee_da_maestri"); avviso("Your ideas were updated from the masters") }}, "Update my ideas from masters"))
     info("Masters plans", el("pre", {class: "testo"}, r.testo + (r.salvato ? "\n\n(saved to your ideas for this structure)" : "")),
-         el("div", {class: "riga"}, ...bottoni))
+         el("div", {class: "riga"}, ...bottoni), bottoneAccedi(r))
     return
   }
   if (nome === "lacune") {
@@ -608,7 +612,8 @@ async function strumento(nome) {
     if (r.stato) disegna(r.stato)
     info("Repertoire gaps", el("p", {}, r.messaggio),
          el("div", {class: "riga"}, el("button", {onclick: () => strumento("lacune")}, "Next gap (X)"),
-            el("button", {onclick: async () => { infoAperta = null; await strumento("lacune") }}, "Search again")))
+            el("button", {onclick: async () => { infoAperta = null; await strumento("lacune") }}, "Search again")),
+         bottoneAccedi(r))
     return
   }
   if (nome === "coach") {
@@ -930,7 +935,7 @@ const CAMPI = [
   ["book", "Opening book (books/)", "libro"],
   ["engine_usebook", "Play vs computer: the engine uses the book", "si"],
   ["reference_db", "Your games, for Your games and gaps (pgn/)", "db"],
-  ["lichess_token", "Lichess token (masters explorer and plans)", "segreto"],
+  ["lichess_token", "Lichess token (set by Sign in with Lichess, or paste your own)", "segreto"],
   ["lichess_cache_days", "Keep Lichess answers (days)", "numero"],
   ["maxErrorsToConsider", "Solve positions: positions in play at once", "numero"],
   ["correctsToSolve", "Solve positions: right answers in a row to leave the session", "numero"],
@@ -962,6 +967,7 @@ APRI.impostazioni = () => {
                                 step: tipo === "numero" ? "any" : null, value: v[k] ?? "", autocomplete: "off"})
     box.append(el("label", {class: tipo === "segreto" ? "lungo" : null}, testo, input))
   }
+  statoLichess(v.lichess_token)
 }
 $("imp-salva").onclick = () => {
   const valori = {}
@@ -970,6 +976,93 @@ $("imp-salva").onclick = () => {
   })
   chiamaSubito("archivio", "imposta", valori)
   avviso("Settings saved", "giusto")
+  APRI.impostazioni()
+}
+
+// ================================================================== Sign in with Lichess
+// Lichess's own sign-in for pages (OAuth 2 with PKCE, no secret and no server):
+// the user confirms on lichess.org, Lichess sends the page back with a code, the
+// page trades it for the user's token, which goes into Setup like a pasted one.
+// No scope: the explorer only wants to know who asks. The token stays in this
+// browser; Sign out revokes it on Lichess too.
+const LICHESS = "https://lichess.org"
+const LICHESS_APP = "hires-chess-trainer"
+const LICHESS_SESSIONE = "hires_lichess_accesso"
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+const casuale = n => b64url(crypto.getRandomValues(new Uint8Array(n)))
+const ritornoLichess = () => location.origin + location.pathname
+
+async function accediLichess() {
+  const verifier = casuale(32), state = casuale(16)
+  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)))
+  sessionStorage.setItem(LICHESS_SESSIONE, JSON.stringify({verifier, state, modo}))
+  const q = new URLSearchParams({response_type: "code", client_id: LICHESS_APP, redirect_uri: ritornoLichess(),
+                                 code_challenge_method: "S256", code_challenge: challenge, state})
+  location.assign(`${LICHESS}/oauth?${q}`)
+}
+
+// At start: the page coming back from lichess.org. Null when it is not.
+async function ritornoDaLichess() {
+  const q = new URLSearchParams(location.search)
+  if (!q.has("code") && !q.has("error")) return null
+  let salvato = null
+  try { salvato = JSON.parse(sessionStorage.getItem(LICHESS_SESSIONE) || "null") } catch (e) {}
+  sessionStorage.removeItem(LICHESS_SESSIONE)
+  const pulito = new URLSearchParams(location.search)
+  for (const k of ["code", "state", "error", "error_description"]) pulito.delete(k)
+  history.replaceState(null, "", location.pathname + (pulito.toString() ? "?" + pulito : ""))
+  const modoPrima = salvato?.modo || "impostazioni"
+  if (q.get("error")) return {ok: false, modo: modoPrima, messaggio: q.get("error") === "access_denied"
+    ? "Lichess sign-in cancelled" : `Lichess sign-in failed: ${q.get("error_description") || q.get("error")}`}
+  if (!salvato || salvato.state !== q.get("state"))
+    return {ok: false, modo: modoPrima, messaggio: "Lichess sign-in failed: the answer is not for this page, try again"}
+  try {
+    const r = await fetch(`${LICHESS}/api/token`, {method: "POST", body: new URLSearchParams({
+      grant_type: "authorization_code", code: q.get("code"), code_verifier: salvato.verifier,
+      redirect_uri: ritornoLichess(), client_id: LICHESS_APP})})
+    if (!r.ok) throw new Error(`Lichess answered ${r.status}`)
+    const token = (await r.json()).access_token
+    if (!token) throw new Error("no token in the answer")
+    chiamaSubito("archivio", "imposta", {lichess_token: token})
+    const utente = await utenteLichess(token)
+    return {ok: true, modo: modoPrima, messaggio: utente ? `Signed in to Lichess as ${utente}` : "Signed in to Lichess"}
+  } catch (e) {
+    return {ok: false, modo: modoPrima, messaggio: `Lichess sign-in failed: ${e.message}`}
+  }
+}
+
+// The Lichess user of a token: the name, "" when Lichess refuses the token,
+// null when Lichess cannot be reached.
+async function utenteLichess(token) {
+  try {
+    const r = await fetch(`${LICHESS}/api/account`, {headers: {Authorization: `Bearer ${token}`}})
+    if (r.status === 401) return ""
+    return r.ok ? (await r.json()).username || "" : null
+  } catch (e) { return null }
+}
+
+let controlloLichess = 0
+async function statoLichess(token) {
+  const n = ++controlloLichess
+  const testo = $("lichess-stato"), entra = $("lichess-entra"), esci = $("lichess-esci")
+  esci.hidden = !token
+  entra.hidden = !!token
+  if (!token) { testo.textContent = "Not signed in to Lichess: the Lichess database (D) needs it."; return }
+  testo.textContent = "Lichess: checking the token…"
+  const utente = await utenteLichess(token)
+  if (n !== controlloLichess) return
+  if (utente) testo.textContent = `Signed in to Lichess as ${utente}`
+  else if (utente === "") { testo.textContent = "The Lichess token is not valid any more: sign in again."; entra.hidden = false }
+  else testo.textContent = "Lichess token set (Lichess cannot be reached now)."
+}
+
+$("lichess-entra").onclick = () => accediLichess()
+$("lichess-esci").onclick = async () => {
+  if (!confirm("Sign out of Lichess? The token is revoked on Lichess and removed from this browser.")) return
+  const token = chiamaSubito("archivio", "impostazioni").lichess_token
+  try { await fetch(`${LICHESS}/api/token`, {method: "DELETE", headers: {Authorization: `Bearer ${token}`}}) } catch (e) {}
+  chiamaSubito("archivio", "imposta", {lichess_token: ""})
+  avviso("Signed out of Lichess")
   APRI.impostazioni()
 }
 
@@ -1012,7 +1105,8 @@ document.addEventListener("keydown", e => {
 $("b-motore").onclick = () => pronta && !editando && accendiMotore()
 
 // ================================================================== start
-avvia(t => $("caricamento").textContent = t).then(() => {
+avvia(t => $("caricamento").textContent = t).then(async () => {
+  const daLichess = await ritornoDaLichess()
   const nag = $("nag")
   chiamaSubito("analisi", "scelte_nag").filter(x => x.nag <= 7).forEach(x => {
     const b = el("button", {"data-nag": x.nag, title: x.label.replace(/^\S+\s+/, "")}, x.label.split(" ")[0])
@@ -1025,8 +1119,9 @@ avvia(t => $("caricamento").textContent = t).then(() => {
   if (salvata) { chiamaSubito("analisi", "carica_pgn", salvata); chiamaSubito("analisi", "fine") }
   board.enableMoveInput(suMossa)
   $("caricamento").remove()
-  const iniziale = new URLSearchParams(location.search).get("modo") || preferenze().modo || "analisi"
+  const iniziale = daLichess?.modo || new URLSearchParams(location.search).get("modo") || preferenze().modo || "analisi"
   scegliModo(document.querySelector(`#modi [data-modo="${iniziale}"]`) ? iniziale : "analisi")
+  if (daLichess) avviso(daLichess.messaggio, daLichess.ok ? "giusto" : "pieno")
   console.log("PAGINA_PRONTA")
 }).catch(e => {
   $("caricamento").textContent = "The page could not start: " + e.message
