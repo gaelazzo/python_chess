@@ -86,9 +86,31 @@ versionamento [semantico](https://semver.org/lang/it/).
   chiari: la prima mossa sbagliata dice che è salvata in `openings_<file>`,
   dopo 3 «Hint: the piece on e2»; «Line complete» al posto di «Ok». Il motore
   è spento finché la linea non è finita.
-- **Test della versione web**: `tests/web/` (107 test, con la suite: un motore
+- **Web, Endgames più chiaro, e i finali di base.** Senza file un riquadro
+  spiega cos'è un file di finali e offre **Add the basic endgames**: 15
+  posizioni di scuola (`web/dati/basic_endgames.pgn`, ognuna verificata sulla
+  tavola di Lichess: i matti con donna, torre, due alfieri, alfiere e
+  cavallo; re e pedone, con e senza opposizione; pedone di torre e alfiere
+  sbagliato; Lucena e Philidor; donna contro pedone in settima, anche la patta
+  del pedone d'alfiere; donna contro torre; torre contro pedone, vinta e
+  patta), copiate nel file `basics` della cartella endgames; poi **Upload a
+  file** e **Set up a position in Analysis**. Una regola diversa dal desktop,
+  che resta com'è: la mossa che tiene la vittoria ma non è la più veloce è
+  accettata, con la nota «Wins, but Qc6 was faster» (prima «Wrong move: not
+  optimal: DTZ 13->18»); sbagliata resta la mossa che butta via la vittoria o
+  la patta, anche per la regola delle 50 mosse. I verdetti in parole semplici
+  («it turns the win into a draw», «stalemate, a draw», «the engine's
+  evaluation drops from +5.0 to +1.2»); il primo errore dice che è salvato in
+  `endgames_<file>`. Il titolo è il nome della posizione («Queen against king
+  (1 of 3)»), una riga dice turno e obiettivo («White to move: win», «Black to
+  move: hold the draw») e a fine partita se è raggiunto («Won: goal reached»,
+  «Drawn: the goal was to win»); senza rete «the tablebase cannot be reached:
+  the engine judges». Le mosse giocate, i conti (posizioni, obiettivi
+  raggiunti, mosse sbagliate), **Review my mistakes**; il motore è spento
+  finché la partita non è finita.
+- **Test della versione web**: `tests/web/` (112 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
-  confrontata con quella del desktop) e `web/test/prove.mjs` (19 test nella
+  confrontata con quella del desktop) e `web/test/prove.mjs` (22 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
   finto e BrainMaster con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un

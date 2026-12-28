@@ -9,9 +9,17 @@ Tablebase, syzygy_helper hands that table out, and the desktop's functions run
 unchanged. Out of the tablebase (more than 7 pieces, or no answer) the desktop
 falls back to the engine: same rule here (2 s evaluations, drop over BLUNDER_CP),
 with the page's engine.
+
+The web differs from the desktop in one rule (Nino, 28/12/2026): a move that
+keeps the win but is not the fastest is accepted, with a note ("Wins, but Qc6
+was faster"); wrong is only a move that throws away the win or the draw (if
+slow play runs into the 50-move rule, the win slips away and that move is
+wrong). The page also says the goal of the position (from the tablebase: win,
+hold the draw), whether it was reached, and the verdicts in plain words.
 """
 import os
 import random
+import re
 
 import chess
 import chess.polyglot
@@ -22,7 +30,7 @@ import syzygy_helper as SH
 import archivio
 import motore_web
 import rete
-from tavola import Tavola
+from tavola import Tavola, linea
 from GameState import GameState
 from modes.board_session import ModePolicy
 
@@ -42,6 +50,7 @@ class TabellaWeb:
     def __init__(self):
         self.valori = {}        # key -> (wdl, dtz)
         self.chieste = set()
+        self.irraggiungibile = False   # the last request found no service
 
     def _metti(self, chiave, dati):
         wdl = CATEGORIA.get(dati.get("category"))
@@ -56,6 +65,7 @@ class TabellaWeb:
         if k in self.chieste:
             return
         r = await rete.tablebase(board.fen())
+        self.irraggiungibile = r is None
         if r is None:
             return
         self.chieste.add(k)
@@ -87,7 +97,15 @@ TABELLA = TabellaWeb()
 SH.open_tablebase = lambda: TABELLA
 
 S = {"tavola": None, "nome": "", "partite": [], "mazzo": [], "partita": None, "lb": None,
-     "umano": True, "indice": 0, "messaggio": None, "finita": False, "titolo": ""}
+     "umano": True, "indice": 0, "messaggio": None, "finita": False, "titolo": "",
+     "obiettivo": None, "errori": 0, "fatte": 0, "riuscite": 0, "sbagliate": 0}
+
+
+def _wdl(b):
+    try:
+        return TABELLA.probe_wdl(b) if SH.is_in_tb_range(b) else None
+    except KeyError:
+        return None
 
 
 def stato():
@@ -96,15 +114,50 @@ def stato():
         return {"attiva": False}
     t.messaggio = S["messaggio"]
     b = t.gs.board()
-    wdl = None
-    try:
-        wdl = TABELLA.probe_wdl(b) if SH.is_in_tb_range(b) else None
-    except KeyError:
-        pass
+    wdl = _wdl(b)
     return t.stato(attiva=True, modo="finali", file=S["nome"], titolo=S["titolo"],
                    numero=S["indice"], totale=len(S["partite"]), finita=S["finita"],
                    umano=_tocca_a_me(), pezzi=SH.count_pieces(b), wdl=wdl,
-                   colore="w" if S["umano"] else "b")
+                   colore="w" if S["umano"] else "b",
+                   tocca="White" if S["umano"] else "Black", obiettivo=S["obiettivo"],
+                   senza_rete=SH.is_in_tb_range(b) and wdl is None and TABELLA.irraggiungibile,
+                   linea=linea(t.gs), base=f"endgames_{S['nome']}",
+                   fatte=S["fatte"], riuscite=S["riuscite"], sbagliate=S["sbagliate"])
+
+
+def _titolo(partita, numero):
+    """The name of the position: White - Black, otherwise Event or Site."""
+    h = partita.headers
+    utile = lambda v: v and v.strip() not in ("?", "", "Endgame study")
+    bianco, nero = h.get("White", ""), h.get("Black", "")
+    if utile(bianco) or utile(nero):
+        return " - ".join(v for v in (bianco, nero) if utile(v))
+    for k in ("Event", "Site"):
+        if utile(h.get(k, "")):
+            return h[k]
+    return f"Position {numero}"
+
+
+def _perche(why, board):
+    """The verdict of the judge in plain words."""
+    nomi = {2: "win", 1: "win", 0: "draw", -1: "loss", -2: "loss"}
+    m = re.match(r"WDL drop ([+-]\d)->([+-]\d)", why or "")
+    if m:
+        prima, dopo = int(m.group(1)), int(m.group(2))
+        if prima == 2 and dopo == 1:
+            return "the win slips away: the 50-move rule saves the defender"
+        return f"it turns the {nomi[prima]} into a {nomi[dopo]}"
+    if (why or "").startswith("stalemate"):
+        return "stalemate, a draw"
+    if (why or "").startswith("insufficient material"):
+        return "not enough material left, a draw"
+    if (why or "").startswith("draw"):
+        return "it allows a draw"
+    m = re.match(r"Eng (-?\d+)cp -> (-?\d+)cp", why or "")
+    if m:
+        return (f"the engine's evaluation drops from {int(m.group(1)) / 100:+.1f} "
+                f"to {int(m.group(2)) / 100:+.1f}")
+    return "not the right move"
 
 
 def _tocca_a_me():
@@ -119,10 +172,11 @@ async def inizia(nome):
     partite = EG._load_games(os.path.join(EG.ENDGAMES_FOLDER, nome + ".pgn"))
     if not partite:
         S["tavola"] = None
-        return {"ok": False, "messaggio": f"No games in {nome}.pgn (endgames/ folder)"}
+        return {"ok": False, "messaggio": f"{nome or 'The file'} has no positions"}
     mazzo = list(partite)
     random.shuffle(mazzo)
-    S.update(nome=nome, partite=partite, mazzo=mazzo, lb=EG._get_or_create_endgame_base(nome))
+    S.update(nome=nome, partite=partite, mazzo=mazzo, lb=EG._get_or_create_endgame_base(nome),
+             fatte=0, riuscite=0, sbagliate=0)
     return await prossima()
 
 
@@ -140,14 +194,14 @@ async def prossima():
     else:
         return {"ok": False, "messaggio": "Every position of the file is already over"}
     b = gs.node.board()
-    titolo = partita.headers.get("White", "") + " - " + partita.headers.get("Black", "")
-    if not titolo.strip("- ?"):
-        titolo = partita.headers.get("Site", "") or f"#{len(S['partite']) - len(S['mazzo'])}"
+    indice = len(S["partite"]) - len(S["mazzo"])
     t = Tavola(ModePolicy(), gs=gs)
     t.s.white_up = not b.turn
-    S.update(tavola=t, partita=partita, umano=b.turn, finita=False, messaggio=None, titolo=titolo,
-             indice=len(S["partite"]) - len(S["mazzo"]))
+    S.update(tavola=t, partita=partita, umano=b.turn, finita=False, messaggio=None,
+             titolo=_titolo(partita, indice), indice=indice, errori=0)
     await TABELLA.prepara(b)
+    wdl = _wdl(b)
+    S["obiettivo"] = None if wdl is None else ("win" if wdl == 2 else "lose" if wdl == -2 else "draw")
     return {"ok": True, "stato": stato()}
 
 
@@ -200,11 +254,31 @@ async def _registra(board, giocata, ok):
     archivio.salva()
 
 
+def _esito(risultato, obiettivo):
+    """(message, goal reached) at the end of the game."""
+    if risultato == "1/2-1/2":
+        fatto = "draw"
+    elif (risultato == "1-0") == bool(S["umano"]):
+        fatto = "win"
+    else:
+        fatto = "loss"
+    parola = {"win": "Won", "draw": "Drawn", "loss": "Lost"}[fatto]
+    if obiettivo == "win":
+        return (f"{parola}: goal reached", True) if fatto == "win" else (f"{parola}: the goal was to win", False)
+    if obiettivo == "draw":
+        if fatto == "win":
+            return "Won: even better than the draw", True
+        return (f"{parola}: goal reached", True) if fatto == "draw" else (f"{parola}: the goal was to hold the draw", False)
+    return parola, fatto != "loss"
+
+
 def _fine_partita():
     b = S["tavola"].gs.board()
     if b.is_game_over(claim_draw=True):
         S["finita"] = True
-        S["messaggio"] = EG._result_message(b.result(claim_draw=True), S["umano"])
+        S["messaggio"], riuscita = _esito(b.result(claim_draw=True), S["obiettivo"])
+        S["fatte"] += 1
+        S["riuscite"] += riuscita
         return True
     return False
 
@@ -218,12 +292,23 @@ async def mossa(da, a, pezzo=None):
         return {"ok": False, "stato": stato()}
     board = t.gs.node.board()
     ok, why = await _giudica(board, m.move)
+    nota = None
+    if not ok and (why or "").startswith("not optimal"):
+        # it keeps the win: accepted on the page, with the faster move
+        ok = True
+        veloce = SH.best_tb_move(board)
+        nota = f"Wins, but {board.san(veloce)} was faster" if veloce is not None else "Wins, but slower"
     await _registra(board, m.move.uci(), ok)
     if not ok:
-        breve = why.split(" (")[0] if why else "error"
-        S["messaggio"] = f"Wrong move: {breve}"
+        S["errori"] += 1
+        S["sbagliate"] += 1
+        perche = _perche(why, board)
+        if S["errori"] == 1:
+            S["messaggio"] = f"Wrong move: {perche}. Saved in endgames_{S['nome']}, to review in Solve positions"
+        else:
+            S["messaggio"] = f"Wrong move: {perche}"
         return {"ok": True, "esito": "sbagliata", "stato": stato()}
-    S["messaggio"] = None
+    S["messaggio"] = nota
     t.gs.makeChessMove(m.move)
     t.s.refresh()
     _fine_partita()
@@ -239,7 +324,7 @@ async def risposta():
     mv = await _migliore(b)
     if mv is None:
         S["finita"] = True
-        S["messaggio"] = "No opponent move (TB+engine failed)"
+        S["messaggio"] = "No answer from the opponent: neither the tablebase nor the engine replied"
         return {"ok": True, "stato": stato()}
     t.gs.makeChessMove(mv)
     t.s.refresh()

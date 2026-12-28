@@ -106,6 +106,17 @@ prova("posizioni: without bases the page says where they come from", async p => 
   await aspettaMessaggio(p, /press K to save its right move/)
 })
 
+prova("finali: without files the page offers the basic endgames", async p => {
+  await modo(p, "finali")
+  verifica(!(await p.valuta(`document.querySelector("#e-benvenuto").hidden`)), "no first-visit panel without endgames")
+  verifica(await p.valuta(`document.querySelector("#e-file").disabled && document.querySelector("#e-via").disabled`),
+           "Start is on without endgames")
+  verifica((await p.testo("#e-file")) === "no endgames yet", "files: " + await p.testo("#e-file"))
+  await p.clicSu("#e-analisi")
+  verifica(await p.valuta(`document.querySelector('.schermo[data-modo="analisi"]').classList.contains("attivo")`), "not sent to Analysis")
+  await aspettaMessaggio(p, /Press U to set up the position/)
+})
+
 prova("file: upload the PGNs and create a base", async p => {
   await modo(p, "file")
   await p.carica("#carica-pgn", path.join(DATI, "miepartite.pgn"))
@@ -291,9 +302,14 @@ prova("finali: hint, a wrong move, the hinted move", async p => {
   await p.scegli("#e-file", "donna")
   await p.clicSu("#e-via")
   await p.aspetta(`document.querySelector("#e-info").innerText.length > 0`)
+  verifica((await p.testo("#e-titolo")).startsWith("Queen against king (1 of 1)"), "title: " + await p.testo("#e-titolo"))
+  verifica(/^White to move: (win|play the best moves)$/.test(await p.testo("#e-stato")), "status: " + await p.testo("#e-stato"))
+  verifica(await p.valuta(`document.querySelector("#b-motore").disabled`), "the engine can be turned on while playing")
   await p.mossa("h1", "e4")                                          // Qe4+?? Kxe4
-  await aspettaMessaggio(p, /Wrong move/, 30000)
+  await aspettaMessaggio(p, /^Wrong move: .*\. Saved in endgames_donna, to review in Solve positions$/, 30000)
   verifica(await p.pezzo("h1") === "wq", "the wrong move was played")
+  verifica((await p.testo("#e-conti")).endsWith("1 wrong move") && !(await p.valuta(`document.querySelector("#e-ripassa").hidden`)),
+           "counts: " + await p.testo("#e-conti"))
   await p.clicSu("#e-suggerimento")
   await aspettaMessaggio(p, /Hint: /, 30000)
   const san = (await messaggio(p)).replace("Hint: ", "")
@@ -302,6 +318,19 @@ prova("finali: hint, a wrong move, the hinted move", async p => {
   await p.mossa(da, a)
   await p.aspetta(`document.querySelector("#e-suggerimento").disabled === false`, 30000)   // the opponent replied
   verifica(await p.pezzo(a) !== null, "the hinted move was not played")
+  verifica(/^1\.\S+ \S+$/.test(await p.testo("#e-linea")), "moves: " + await p.testo("#e-linea"))
+})
+
+prova("finali: the basic endgames, added from the first-visit panel", async p => {
+  await modo(p, "finali")
+  verifica(await p.valuta(`document.querySelector("#e-benvenuto").hidden`), "the first-visit panel stays with a file")
+  await p.valuta(`document.querySelector("#e-benvenuto").hidden = false`)
+  await p.clicSu("#e-base")
+  await aspettaMessaggio(p, /^The basic endgames are in the file basics: Start$/)
+  verifica(await p.valuta(`document.querySelector("#e-file").value`) === "basics", "basics is not chosen")
+  await p.clicSu("#e-via")
+  await p.aspetta(`/ of 15\\) · you play /.test(document.querySelector("#e-titolo").innerText)`, 30000)
+  verifica(/ to move: (win|hold the draw|play the best moves)$/.test(await p.testo("#e-stato")), "status: " + await p.testo("#e-stato"))
 })
 
 prova("gioco: the engine answers, take back, resign", async p => {

@@ -286,19 +286,35 @@
 
     <!-- ============================================================ endgames -->
     <div class="schermo" data-modo="finali">
+      <div class="pannello benvenuto" id="e-benvenuto" hidden>
+        <p><b>No endgames yet.</b> An endgame file is a PGN with one position per game (the <i>FEN</i> header);
+          you play it out against the best defence. Start with the basic endgames: the mates with queen, rook, two
+          bishops, bishop and knight, king and pawn, Lucena and Philidor, queen against pawn, queen against rook,
+          rook against pawn.</p>
+        <div class="riga">
+          <button class="primario" id="e-base">Add the basic endgames</button>
+          <button id="e-carica">Upload a file</button>
+          <button id="e-analisi">Set up a position in Analysis</button>
+        </div>
+      </div>
       <div class="pannello">
         <h2>Endgame training</h2>
         <p class="nota">A random position of the file: play it out. With up to 7 pieces every move is judged by the
-          tablebase (the Lichess tablebase service), otherwise by the engine. Mistakes go into <i>endgames_&lt;file&gt;</i>.</p>
+          tablebase (the Lichess tablebase service), otherwise by the engine. A move that keeps the win but is
+          slower is accepted, with the faster one. Mistakes go into <i>endgames_&lt;file&gt;</i>.</p>
         <div class="campi"><label>File <select id="e-file"></select></label></div>
         <div class="riga"><button id="e-via" class="primario">Start</button></div>
       </div>
       <div class="pannello" id="e-sessione" hidden>
         <div id="e-titolo"></div>
+        <div id="e-stato"></div>
         <div id="e-info" class="nota"></div>
+        <div id="e-linea"></div>
+        <div id="e-conti" class="nota"></div>
         <div class="riga">
           <button id="e-suggerimento" title="Show the correct move (H)">Hint</button>
           <button id="e-prossima" class="primario" title="Next endgame (N)">Next</button>
+          <button id="e-ripassa" hidden>Review my mistakes</button>
         </div>
       </div>
     </div>

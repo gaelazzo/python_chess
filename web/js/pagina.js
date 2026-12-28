@@ -190,8 +190,8 @@ function disegnaBoard(s) {
   // on the analysis board the end of the game first; in the drills the mode's verdict
   const msg = (modo === "analisi" ? s.esito || s.messaggio : s.messaggio || s.risultato || s.esito) || ""
   let tipo = "pieno"
-  if (/^(Right|Position solved|Ok|Win|You win|Line complete)/.test(msg)) tipo = "giusto"
-  else if (/^(Not the right|Wrong move|Defeat|The computer wins)/.test(msg)) tipo = "sbagliato"
+  if (/^(Right|Position solved|Ok|Win|You win|Line complete|Won|Drawn: goal reached|Wins, but)/.test(msg)) tipo = "giusto"
+  else if (/^(Not the right|Wrong move|Defeat|The computer wins|Lost|Drawn: the goal)/.test(msg)) tipo = "sbagliato"
   avviso(msg, tipo)
   analizza(s.fen, s.esito)
   if (!pannello.acceso) board.removeArrows()
@@ -1095,16 +1095,61 @@ $("o-prossima").onclick = () => stato && nuovaLinea(chiamaSubito("aperture", "pr
 $("o-suggerimento").onclick = () => azione("suggerimento")
 
 // ================================================================== endgames
-APRI.finali = () => opzioni($("e-file"), chiamaSubito("archivio", "nomi_pgn", "endgames"))
+function fileDiFinali(scelto) {
+  const nomi = chiamaSubito("archivio", "nomi_pgn", "endgames")
+  opzioni($("e-file"), nomi, scelto, nomi.length ? null : "no endgames yet")
+  $("e-file").disabled = $("e-via").disabled = !nomi.length
+  $("e-benvenuto").hidden = nomi.length > 0
+}
+APRI.finali = () => {
+  fileDiFinali()
+  if (chiamaSubito("finali", "stato").stato.attiva === false) $("e-sessione").hidden = true
+}
+// the basic endgames of the page (web/dati), copied into the folder endgames
+$("e-base").onclick = async () => {
+  const r = await fetch("dati/basic_endgames.pgn")
+  if (!r.ok) { avviso("The basic endgames cannot be loaded: " + r.status); return }
+  scriviFile("endgames", "basics.pgn", new Uint8Array(await r.arrayBuffer()))
+  archivio.salva()
+  fileDiFinali("basics")
+  avviso("The basic endgames are in the file basics: Start", "giusto")
+}
+$("e-carica").onclick = () => caricaIn("endgames", ".pgn", nomi => {
+  fileDiFinali(nomi[0].replace(/\.pgn$/i, ""))
+  avviso("Uploaded into endgames: " + nomi.join(", "), "giusto")
+})
+$("e-analisi").onclick = () => {
+  scegliModo("analisi")
+  avviso("Press U to set up the position, then Save into the folder endgames", "")
+}
+const OBIETTIVO = {win: "win", draw: "hold the draw", lose: "resist as long as you can"}
+function statoFinale(s) {
+  let testo = "", classe = ""
+  if (s.finita) { testo = "Game over: Next (N) for another position"; classe = "fine" }
+  else if (s.umano) { testo = `${s.tocca} to move: ${OBIETTIVO[s.obiettivo] || "play the best moves"}`; classe = "turno" }
+  else testo = "The opponent is thinking…"
+  $("e-stato").textContent = testo
+  $("e-stato").className = classe
+}
 DISEGNA.finali = s => {
   $("e-sessione").hidden = false
-  $("e-titolo").textContent = `${s.file}: ${s.titolo} (${s.numero}/${s.totale}) · you play ${s.colore === "w" ? "White" : "Black"}`
+  $("e-titolo").textContent = `${s.titolo} (${s.numero} of ${s.totale}) · you play ${s.colore === "w" ? "White" : "Black"}`
+  statoFinale(s)
   const wdl = {2: "win", 1: "win, but the 50-move rule can save the defender", 0: "draw",
                "-1": "loss, but the 50-move rule can save you", "-2": "loss"}
-  $("e-info").textContent = `${s.pezzi} pieces · ` + (s.wdl === null || s.wdl === undefined ? "outside the tablebase: judged by the engine"
-                                                        : "tablebase: " + wdl[s.wdl] + " for the side to move")
+  $("e-info").textContent = `${s.pezzi} pieces · ` + (
+    s.senza_rete ? "the tablebase cannot be reached: the engine judges"
+    : s.wdl === null || s.wdl === undefined ? "more than 7 pieces: the engine judges"
+    : "tablebase: " + wdl[s.wdl] + " for the side to move")
+  $("e-linea").textContent = s.linea
+  const n = (k, cosa) => `${k} ${cosa}${k === 1 ? "" : "s"}`
+  $("e-conti").textContent = `${n(s.fatte, "position")} played · ${s.riuscite} goals reached · ${n(s.sbagliate, "wrong move")}`
   $("e-suggerimento").disabled = !s.umano
+  $("e-ripassa").hidden = !s.sbagliate
+  $("e-ripassa").title = `Solve positions on ${s.base}`
+  motoreSpento(!s.finita)
 }
+$("e-ripassa").onclick = () => stato && allenati(stato.base)
 async function rispostaFinale(s) {
   while (modo === "finali" && s && !s.finita && !s.umano) {
     await pausa(350)
@@ -1118,13 +1163,17 @@ async function nuovoFinale(promessa) {
   occupato = true
   try {
     const r = await promessa
-    if (!r.ok) { avviso(r.messaggio); return }
+    if (!r.ok) {
+      avviso(r.messaggio)
+      if (chiamaSubito("finali", "stato").stato.attiva === false) { $("e-sessione").hidden = true; stato = null; motoreSpento(false) }
+      return
+    }
     disegna(r.stato)
     await rispostaFinale(r.stato)
   } catch (e) { avviso(e.message) } finally { occupato = false }
 }
 $("e-via").onclick = () => {
-  if (!$("e-file").value) { avviso("No endgames: upload a PGN into endgames in Files & bases"); return }
+  if (!$("e-file").value) { avviso("No endgames yet: Add the basic endgames"); return }
   nuovoFinale(chiama("finali", "inizia", $("e-file").value))
 }
 $("e-prossima").onclick = () => stato && nuovoFinale(chiama("finali", "prossima"))

@@ -25,7 +25,7 @@ import modes.openings as OP
 
 import archivio
 import motore_web
-from tavola import Tavola
+from tavola import Tavola, linea
 
 S = {"tavola": None, "nome": "", "colore": "w", "lista": None, "lb": None, "partita": None,
      "salta": True, "num_mosse": 4, "continua": 0, "in_continua": False, "errori": 0,
@@ -40,26 +40,6 @@ def colore_del_file(nome):
     return OP.detect_user_color_from_pgn(os.path.join(OP.OPENINGS_FOLDER, nome + ".pgn"))
 
 
-def _linea(gs):
-    """The moves from the start to the current one: '1.e4 e6 2.d4'."""
-    nodi = []
-    n = gs.node
-    while n is not None and n.parent is not None:
-        nodi.append(n)
-        n = n.parent
-    parti = []
-    for n in reversed(nodi):
-        b = n.parent.board()
-        san = b.san(n.move)
-        if b.turn == chess.WHITE:
-            parti.append(f"{b.fullmove_number}.{san}")
-        elif not parti:
-            parti.append(f"{b.fullmove_number}...{san}")
-        else:
-            parti.append(san)
-    return " ".join(parti)
-
-
 def stato():
     t = S["tavola"]
     if t is None:
@@ -69,7 +49,7 @@ def stato():
     return t.stato(attiva=True, modo="aperture", file=S["nome"], colore=S["colore"],
                    umano=_tocca_a_me(), finita=S["fine"], in_continua=S["in_continua"],
                    tocca="White" if gs.board().turn == chess.WHITE else "Black",
-                   linea=_linea(gs), altre=S["continua"],
+                   linea=linea(gs), altre=S["continua"],
                    fuori_libro=S["in_continua"] and gs.getNextMainMove() is None,
                    base=f"openings_{S['nome']}", linee=S["linee"], al_primo=S["al_primo"],
                    sbagliate=S["sbagliate"])

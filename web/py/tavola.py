@@ -22,6 +22,26 @@ def casella(r, c):
     return "abcdefgh"[c] + str(8 - r)
 
 
+def linea(gs):
+    """The moves from the start to the current one, one line: '1.e4 e6 2.d4'."""
+    nodi = []
+    n = gs.node
+    while n is not None and n.parent is not None:
+        nodi.append(n)
+        n = n.parent
+    parti = []
+    for n in reversed(nodi):
+        b = n.parent.board()
+        san = b.san(n.move)
+        if b.turn == chess.WHITE:
+            parti.append(f"{b.fullmove_number}.{san}")
+        elif not parti:
+            parti.append(f"{b.fullmove_number}...{san}")
+        else:
+            parti.append(san)
+    return " ".join(parti)
+
+
 class Tavola:
     def __init__(self, policy=None, gs=None):
         self.s = BoardSession(policy or AnalysisPolicy(), gs=gs)

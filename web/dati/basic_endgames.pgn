@@ -1,0 +1,149 @@
+[Event "King and queen against king: mate"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"]
+
+*
+
+[Event "King and rook against king: mate"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "4k3/8/8/8/8/8/8/R3K3 w - - 0 1"]
+
+*
+
+[Event "Two bishops against king: mate"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "4k3/8/8/8/8/8/8/2B1KB2 w - - 0 1"]
+
+*
+
+[Event "Bishop and knight against king: mate in the right corner"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "4k3/8/8/8/8/8/8/2BNK3 w - - 0 1"]
+
+*
+
+[Event "King and pawn: the king in front, on the sixth rank"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "4k3/8/4K3/4P3/8/8/8/8 w - - 0 1"]
+
+*
+
+[Event "King and pawn: win with the opposition"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "8/8/4k3/8/8/4K3/4P3/8 w - - 0 1"]
+
+*
+
+[Event "King and pawn: keep the opposition"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "8/8/4k3/8/8/4K3/4P3/8 b - - 0 1"]
+
+*
+
+[Event "Rook pawn and the wrong bishop"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "k7/8/8/8/8/8/P7/K1B5 b - - 0 1"]
+
+*
+
+[Event "Lucena: build a bridge"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1"]
+
+*
+
+[Event "Philidor: the third-rank defence"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "4k3/R7/1r6/3KP3/8/8/8/8 b - - 0 1"]
+
+*
+
+[Event "Queen against a pawn on the seventh"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "K6Q/8/8/8/8/8/3pk3/8 w - - 0 1"]
+
+*
+
+[Event "Queen against a bishop's pawn: the stalemate trick"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "Q7/8/8/8/8/8/2pk4/6K1 b - - 0 1"]
+
+*
+
+[Event "Queen against rook"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "8/8/8/3k4/3r4/8/8/1Q2K3 w - - 0 1"]
+
+*
+
+[Event "Rook against pawn: the king stops it"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "8/8/8/8/8/2k5/2p5/K6R w - - 0 1"]
+
+*
+
+[Event "Rook against pawn: the king is too far"]
+[Site "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "K7/8/8/8/8/2k5/2p5/7R w - - 0 1"]
+
+*

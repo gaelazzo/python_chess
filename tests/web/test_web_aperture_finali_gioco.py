@@ -108,16 +108,16 @@ def test_skip_lead_in_starts_at_a_user_turn(cartelle):
 KQK = "[Event \"kqk\"]\n[FEN \"8/8/8/4k3/8/8/8/4K2Q w - - 0 1\"]\n[SetUp \"1\"]\n\n*\n"
 
 
-def _risposta_tb(board, ottimale):
-    """A service answer: every move a draw except `ottimale` (win, short dtz)
-    and the one that hangs the queen... kept simple: the position is a win."""
+def _risposta_tb(board, ottimale, patta=None):
+    """A service answer: the position is a win; `ottimale` wins fastest, every
+    other move wins slower, `patta` (one that hangs the queen) draws."""
     mosse = []
     for m in board.legal_moves:
         b = board.copy()
         b.push(m)
         if m.uci() == ottimale:
             cat, dtz = "loss", -5
-        elif b.is_stalemate() or b.is_insufficient_material():
+        elif m.uci() == patta or b.is_stalemate() or b.is_insufficient_material():
             cat, dtz = "draw", 0
         else:
             cat, dtz = "loss", -11
@@ -143,16 +143,81 @@ def test_tablebase_answers_are_probed_like_syzygy(internet):
 def test_endgame_judges_by_the_tablebase_and_logs_mistakes(internet, cartelle):
     scrivi_pgn(cartelle / "endgames", "kqk.pgn", KQK)
     b = chess.Board("8/8/8/4k3/8/8/8/4K2Q w - - 0 1")
-    internet["https://tablebase.lichess.ovh/"] = (200, _risposta_tb(b, "h1h5"))
+    internet["https://tablebase.lichess.ovh/"] = (200, _risposta_tb(b, "h1h5", patta="h1e4"))
     s = esegui(finali.inizia("kqk"))["stato"]
     assert s["umano"] and s["wdl"] == 2 and s["pezzi"] == 3
-    r = esegui(finali.mossa("h1", "h2"))                   # keeps the win but slower: not optimal
-    assert r["esito"] == "sbagliata" and r["stato"]["messaggio"].startswith("Wrong move: not optimal")
+    assert s["obiettivo"] == "win" and s["tocca"] == "White" and s["titolo"] == "kqk"
+    assert not s["senza_rete"] and s["base"] == "endgames_kqk"
+    r = esegui(finali.mossa("h1", "e4"))                   # Qe4+?? Kxe4: a draw
+    assert r["esito"] == "sbagliata"
+    assert r["stato"]["messaggio"] == ("Wrong move: it turns the win into a draw. "
+                                       "Saved in endgames_kqk, to review in Solve positions")
     assert r["stato"]["fen"] == b.fen()                     # never pushed
+    assert r["stato"]["sbagliate"] == 1
+    r = esegui(finali.mossa("h1", "e4"))                   # the second time: no "saved"
+    assert r["stato"]["messaggio"] == "Wrong move: it turns the win into a draw"
     lb = learningBases["endgames_kqk"]
     assert [p.ok for p in lb.positions.values()] == ["h1h5"]
-    r = esegui(finali.mossa("h1", "h5"))
+
+
+def test_endgame_a_slower_win_is_accepted_with_a_note(internet, cartelle):
+    """The web's rule: a move that keeps the win is right, the faster one is named."""
+    scrivi_pgn(cartelle / "endgames", "kqk.pgn", KQK)
+    b = chess.Board("8/8/8/4k3/8/8/8/4K2Q w - - 0 1")
+    internet["https://tablebase.lichess.ovh/"] = (200, _risposta_tb(b, "h1h5"))
+    esegui(finali.inizia("kqk"))
+    r = esegui(finali.mossa("h1", "h2"))                   # keeps the win, but slower
     assert r["esito"] == "giusta" and not r["stato"]["umano"]
+    assert r["stato"]["messaggio"] == "Wins, but Qh5+ was faster"
+    assert r["stato"]["sbagliate"] == 0 and r["stato"]["linea"] == "1.Qh2+"
+    assert not learningBases["endgames_kqk"].positions       # nothing to review
+
+
+def test_endgame_goal_and_result():
+    finali.S.update(umano=chess.WHITE)
+    assert finali._esito("1-0", "win") == ("Won: goal reached", True)
+    assert finali._esito("1/2-1/2", "win") == ("Drawn: the goal was to win", False)
+    assert finali._esito("1/2-1/2", "draw") == ("Drawn: goal reached", True)
+    assert finali._esito("0-1", "draw") == ("Lost: the goal was to hold the draw", False)
+    assert finali._esito("1-0", "draw") == ("Won: even better than the draw", True)
+    finali.S.update(umano=chess.BLACK)
+    assert finali._esito("0-1", None) == ("Won", True)
+
+
+def test_endgame_verdicts_in_plain_words():
+    b = chess.Board()
+    assert finali._perche("WDL drop +2->+0 (DTZ 5->0)", b) == "it turns the win into a draw"
+    assert finali._perche("WDL drop +0->-2 (DTZ 0->3)", b) == "it turns the draw into a loss"
+    assert finali._perche("WDL drop +2->+1 (DTZ 5->90)", b) == "the win slips away: the 50-move rule saves the defender"
+    assert finali._perche("stalemate forced (WDL pre +2) -- ERROR", b) == "stalemate, a draw"
+    assert finali._perche("Eng 500cp -> 120cp (drop 380)", b) == "the engine's evaluation drops from +5.0 to +1.2"
+
+
+def test_endgame_title_from_the_file():
+    import chess.pgn
+    g = chess.pgn.Game()
+    g.headers.update(Event="Lucena: build a bridge")
+    assert finali._titolo(g, 3) == "Lucena: build a bridge"
+    g.headers.update(White="King + Queen vs King", Black="mate technique")
+    assert finali._titolo(g, 3) == "King + Queen vs King - mate technique"
+    assert finali._titolo(chess.pgn.Game(), 3) == "Position 3"
+
+
+def test_the_basic_endgames_are_legal_and_named():
+    """web/dati/basic_endgames.pgn, offered to every visitor: each position legal,
+    not over, with its name."""
+    import io
+    import pathlib
+    import chess.pgn
+    testo = (pathlib.Path(__file__).resolve().parents[2] / "web" / "dati" / "basic_endgames.pgn").read_text("utf-8")
+    pgn = io.StringIO(testo)
+    nomi = []
+    while (g := chess.pgn.read_game(pgn)) is not None:
+        b = g.board()
+        assert b.is_valid() and not b.is_game_over(), g.headers["Event"]
+        assert len(b.piece_map()) <= 7
+        nomi.append(finali._titolo(g, 0))
+    assert len(nomi) == 15 and "Lucena: build a bridge" in nomi
 
 
 def test_endgame_opponent_and_engine_fallback(internet, motore, cartelle):
@@ -160,7 +225,8 @@ def test_endgame_opponent_and_engine_fallback(internet, motore, cartelle):
     evaluations) and replies (0.5 s)."""
     scrivi_pgn(cartelle / "endgames", "kqk.pgn", KQK)
     internet["https://tablebase.lichess.ovh/"] = (503, "")
-    esegui(finali.inizia("kqk"))
+    s = esegui(finali.inizia("kqk"))["stato"]
+    assert s["senza_rete"] and s["obiettivo"] is None
     r = esegui(finali.mossa("h1", "h5"))
     assert r["esito"] == "giusta"
     assert {c[1]["movetime"] for c in motore.chiamate} == {2000}
@@ -181,7 +247,8 @@ def test_endgame_hanging_the_queen_is_wrong_for_the_engine(internet, motore, car
 
 
 def test_endgame_file_missing():
-    assert not esegui(finali.inizia("none"))["ok"]
+    r = esegui(finali.inizia("none"))
+    assert not r["ok"] and r["messaggio"] == "none has no positions"
 
 
 # ================================================================== play
