@@ -1498,9 +1498,6 @@ const CAMPI = [
   ["plan_max_branch", "Plans: moves followed per position", "numero"],
   ["plan_min_support", "Plans: minimum support of a plan", "numero"],
   ["plan_max_shown", "Plans: how many to show", "numero"],
-  ["coach_use_llm", "Coach: explain with Claude", "si"],
-  ["anthropic_api_key", "Coach: Anthropic API key", "segreto"],
-  ["coach_lang", "Coach: language (en, it, …)", "testo"],
   ["base_url", "BrainMaster service URL (e.g. http://localhost:5000/api/)", "testo"],
   ["admin_token", "BrainMaster admin token (only to create courses)", "segreto"],
 ]

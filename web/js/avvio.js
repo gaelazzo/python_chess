@@ -12,7 +12,7 @@ const RADICE = "../"
 // the desktop modules the page imports (web/py), followed recursively
 const MODULI = [
   "BrainMaster.py", "GameState.py", "LearningBase.py", "Quiz.py", "UCIEngines.py", "analyzer.py", "book.py",
-  "chess_com_download.py", "coach_llm.py", "config.py", "guide_book.py", "json_helper.py",
+  "chess_com_download.py", "config.py", "guide_book.py", "json_helper.py",
   "lichess_download.py", "lichess_plans.py", "move_review.py", "opening_ideas.py", "pawn_structure.py",
   "pgngamelist.py", "plan_analysis.py", "position_setup.py", "position_stats.py", "repertoire_gaps.py",
   "state.py", "syzygy_helper.py",

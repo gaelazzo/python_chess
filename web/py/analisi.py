@@ -601,11 +601,8 @@ async def coach():
     await eng.prepara(board_before, multipv=2, time=0.5)
     await eng.prepara(after, multipv=1, time=0.5)
     facts = move_review.analyse_move(board_before, node.move, engine=eng, time=0.5)
-    testo = None
-    if config.coach_use_llm:
-        testo = await rete.coach_llm(facts, config.coach_lang or "en")
     return {"ok": True, "titolo": f"Coach - {board_before.san(node.move)}",
-            "testo": testo or move_review.verbalize_template(facts)}
+            "testo": move_review.verbalize_template(facts)}
 
 
 # --------------------------------------------------------------------------- #

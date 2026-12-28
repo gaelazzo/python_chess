@@ -222,7 +222,7 @@ def test_a_new_service_url_forgets_the_old_registration(servizio, monkeypatch):
         monkeypatch.setattr(config, k, getattr(config, k))
     monkeypatch.setattr(config, "api_key", "chiave")
     config.id_student = "usr_1"
-    archivio.imposta({"base_url": config.base_url, "coach_lang": "it"})
+    archivio.imposta({"base_url": config.base_url, "correctsToSolve": 4})
     assert config.id_student == "usr_1" and config.api_key == "chiave"
     archivio.imposta({"base_url": "http://altro.test/api/"})
     assert config.id_student == "" and config.api_key == ""

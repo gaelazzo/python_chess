@@ -154,8 +154,11 @@ def test_ideas_are_saved_per_structure():
     assert i["plans_white"] == "minority attack / Bd3" and i["plans_black"] == "e5 break"
 
 
-def test_coach_with_the_offline_template(motore, monkeypatch):
-    monkeypatch.setattr(config, "coach_use_llm", False)
+def test_coach_with_the_engine_facts_only(motore, monkeypatch):
+    """The program is free: the coach puts the engine's facts into words by
+    itself, it never asks a language model (Nino, 28/12/2026)."""
+    import rete
+    assert not hasattr(rete, "coach_llm")
     assert not esegui(analisi.coach())["ok"]
     analisi.carica_pgn(SCHOLAR)
     analisi.t.fine()

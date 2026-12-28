@@ -1,4 +1,4 @@
-"""What the page asks the network: the Lichess explorer, game downloads, the coach.
+"""What the page asks the network: the Lichess explorer, the tablebase, game downloads.
 
 The desktop modules ask with urllib/requests and wait; the browser cannot wait,
 so the requests are made here with the browser's fetch (async). The answers go
@@ -22,7 +22,6 @@ import js
 from pyodide.http import pyfetch
 
 import chess_com_download as CC
-import coach_llm as CL
 import lichess_download as LD
 import lichess_plans as LP
 import pgngamelist
@@ -256,35 +255,3 @@ async def scarica_lichess(user, output_file, color=None, max_games=None):
     if tenute:
         _aggiungi(percorso, tenute)
     return len(tenute)
-
-
-# --------------------------------------------------------------------------- #
-# coach with Claude (optional, Setup)
-# --------------------------------------------------------------------------- #
-async def coach_llm(facts, lang="en"):
-    """coach_llm.comment for the browser: the same system prompt and facts, sent
-    straight to the Claude API with the key from Setup. None on any problem (the
-    page then shows the offline template, as the desktop)."""
-    from config import config
-    key = (config.anthropic_api_key or "").strip()
-    if not key:
-        return None
-    corpo = {
-        "model": CL.MODEL,
-        "max_tokens": 400,
-        "system": CL._SYSTEM,
-        "messages": [{"role": "user", "content": CL._facts_to_prompt(facts, lang)}],
-    }
-    try:
-        r = await pyfetch("https://api.anthropic.com/v1/messages", method="POST", body=json.dumps(corpo),
-                          headers={"content-type": "application/json", "x-api-key": key,
-                                   "anthropic-version": "2023-06-01",
-                                   "anthropic-dangerous-direct-browser-access": "true"})
-        if not r.ok:
-            return None
-        d = await r.json()
-        if d.get("stop_reason") == "refusal":
-            return None
-        return "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text").strip() or None
-    except Exception:
-        return None

@@ -36,8 +36,11 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
   togliere. Le basi del desktop si portano con **Upload a base from the desktop** (`base_<nome>.json` e `<nome>.csv`
   della cartella `data`), e tornano al desktop col **Download** della base. La cartella `data` (impostazioni e basi)
   non è nell'elenco dei file: le basi hanno la loro tabella.
-- **Setup**: libro, partite di riferimento, accesso a Lichess, le regole del ripasso, i piani, il coach con Claude,
-  l'indirizzo di BrainMaster e il suo token di amministratore.
+- **Setup**: libro, partite di riferimento, accesso a Lichess, le regole del ripasso, i piani, l'indirizzo di
+  BrainMaster e il suo token di amministratore.
+
+Il programma è gratuito: non chiede mai niente a Claude né ad altri servizi a pagamento. Il coach (C) mette in parole
+i dati del motore con le sue frasi (`move_review.verbalize_template`).
 
 ## BrainMaster
 
@@ -88,7 +91,7 @@ Tutto resta nel browser: le cartelle `data`, `pgn`, `openings`, `endgames`, `boo
   - `tavola.py`: una `BoardSession` del desktop vista dalla pagina (caselle, mosse, l'albero come elenco).
   - `motore_web.py`: il motore della pagina con i valori di python-chess; `Registrato` risponde alle funzioni del
     desktop che vogliono un motore con le ricerche fatte prima.
-  - `rete.py`: Lichess (explorer con la cache del desktop, tablebase, partite), Chess.com, Claude.
+  - `rete.py`: Lichess (explorer con la cache del desktop, tablebase, partite), Chess.com.
   - `archivio.py`: cartelle, basi, impostazioni.
   - `analisi.py`, `gioco.py`, `posizioni.py`, `aperture.py`, `finali.py`, `lezioni.py` (BrainMaster), `lavori.py`:
     le schermate.

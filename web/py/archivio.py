@@ -219,7 +219,7 @@ IMPOSTAZIONI = {
     "maxErrorsToConsider": int, "correctsToSolve": int, "correctsToLearn": int,
     "plan_depth": int, "plan_min_share": float, "plan_min_games": int, "plan_max_branch": int,
     "plan_min_support": float, "plan_max_shown": int, "lichess_cache_days": int,
-    "engine_usebook": bool, "coach_use_llm": bool, "anthropic_api_key": str, "coach_lang": str,
+    "engine_usebook": bool,
     "base_url": str, "id_student": str, "admin_token": str,
     # Your accounts: written once in Setup, read by Download games, Improve, the
     # Study advisor and Analysis (Your games)

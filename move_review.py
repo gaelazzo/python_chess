@@ -8,14 +8,10 @@ The design separates two responsibilities so the verbal output can never be
     before/after, win-percentage drop, centipawn loss, a Lichess-style verdict.
     No language model is involved here, so it cannot hallucinate moves or
     miscount material.
-  * a *verbalization* layer that turns those facts into prose. The PRIMARY
-    path is `verbalize_template` (deterministic, engine-grounded, no network).
-    An LLM backend (`coach_llm`) is an OPTIONAL enhancement, off by default and
-    enabled via `config.coach_use_llm`; it only *verbalizes* the same facts and
-    falls back to the template on any problem.
+  * a *verbalization* layer that turns those facts into prose:
+    `verbalize_template` (deterministic, engine-grounded, no network).
 
-The LLM backend is a standalone module, intentionally unrelated to BrainMaster
-(courses / spaced repetition) -- the coach has its own concern.
+The program is free: no language model or paid service is ever asked.
 """
 from __future__ import annotations
 
@@ -23,8 +19,6 @@ import math
 from typing import Optional
 
 import chess
-
-from config import config
 
 
 # --- Win-percentage model (Lichess) --------------------------------------
@@ -293,28 +287,9 @@ def verbalize_template(facts: dict) -> str:
 
 
 def review_move(board: chess.Board, move: chess.Move, *,
-                lang: Optional[str] = None, time: Optional[float] = None,
-                depth: Optional[int] = None) -> str:
-    """Hybrid entry point: compute the facts, then verbalize them with the LLM
-    coach when the server is reachable, otherwise with the offline template."""
+                time: Optional[float] = None, depth: Optional[int] = None) -> str:
+    """Compute the facts of the move with the engine and put them into words."""
     import UCIEngines
     if not UCIEngines.is_engine_ready():
         return "No engine configured -- Tools > Setup > Choose engine"
-
-    facts = analyse_move(board, move, time=time, depth=depth)
-    lang = lang or (getattr(config, "coach_lang", None) or "en")
-
-    # The deterministic, engine-grounded comment is the PRIMARY output.
-    # The LLM is an OPTIONAL enhancement, off by default (opt-in via
-    # config.coach_use_llm). It only verbalizes the same facts, never analyzes,
-    # and falls back to the template on any problem.
-    if getattr(config, "coach_use_llm", False):
-        try:
-            import coach_llm
-            text = coach_llm.comment(facts, lang)
-            if text:
-                return text
-        except Exception as e:
-            print(f"review_move: LLM coach failed, using template: {e}")
-
-    return verbalize_template(facts)
+    return verbalize_template(analyse_move(board, move, time=time, depth=depth))

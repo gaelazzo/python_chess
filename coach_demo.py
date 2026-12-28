@@ -38,7 +38,7 @@ def main(tokens):
         move = _parse(board, token)
         side = "White" if board.turn == chess.WHITE else "Black"
         san = board.san(move)
-        comment = mr.review_move(board, move, time=0.5)   # template path (LLM off by default)
+        comment = mr.review_move(board, move, time=0.5)
         num = board.fullmove_number
         prefix = f"{num}.{'' if board.turn == chess.WHITE else '..'}{san} ({side})"
         print(f"{prefix:<22} {comment}")

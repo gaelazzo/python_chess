@@ -141,16 +141,3 @@ def test_chesscom_unknown_user(internet):
     with pytest.raises(RuntimeError, match="not found"):
         esegui(rete.scarica_chesscom("ghost", "g.pgn"))
 
-
-def test_coach_llm_without_key_or_with_an_error(internet, monkeypatch):
-    from config import config
-    monkeypatch.setattr(config, "anthropic_api_key", "")
-    assert esegui(rete.coach_llm({}, "en")) is None
-    monkeypatch.setattr(config, "anthropic_api_key", "k")
-    internet["https://api.anthropic.com/"] = (200, {"content": [{"type": "text", "text": "Good move."}]})
-    import coach_llm
-    monkeypatch.setattr(coach_llm, "_facts_to_prompt", lambda facts, lang: "facts")
-    assert esegui(rete.coach_llm({}, "en")) == "Good move."
-    assert RICHIESTE[-1][1]["headers"]["anthropic-dangerous-direct-browser-access"] == "true"
-    internet["https://api.anthropic.com/"] = (500, "")
-    assert esegui(rete.coach_llm({}, "en")) is None

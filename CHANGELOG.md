@@ -192,6 +192,14 @@ versionamento [semantico](https://semver.org/lang/it/).
   rispecchia se stesso. Richiede `numpy` + `Pillow`.
 
 ### Modifiche
+- **Il coach non chiede più niente a Claude**, né nel desktop né nel web: il
+  programma è gratuito e non usa servizi a pagamento. Tolti `coach_llm.py`
+  (dalla v1.4.0: con l'opzione `coach_use_llm`, spenta in partenza, e una
+  chiave di Anthropic, le frasi del coach le scriveva Claude), la chiamata in
+  `move_review.review_move` (e il suo parametro `lang`), nel web la chiamata
+  ad Anthropic e i campi di Setup (l'opzione, la chiave, la lingua). Il coach
+  (C) mette in parole i dati del motore con le sue frasi, come già faceva di
+  serie.
 - **La sintesi vocale dei commenti sta in `voce.py`**, che solo il desktop
   importa. Per chi usa il programma non cambia niente: legge gli stessi commenti
   negli stessi momenti, con la stessa voce e la stessa velocità. `GameState`
