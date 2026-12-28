@@ -206,14 +206,30 @@
 
     <!-- ============================================================ solve -->
     <div class="schermo" data-modo="posizioni">
+      <div class="pannello benvenuto" id="p-benvenuto" hidden>
+        <p><b>No learning bases yet.</b> A learning base is a list of positions, each with its right move. You get them from:</p>
+        <ul>
+          <li><b>Analysis</b>: on a position press <kbd>K</kbd> and save the move as the right one;</li>
+          <li><b>Study openings</b>: your mistakes in a repertoire go into a base by themselves;</li>
+          <li><b>Improve</b>: it builds bases from the mistakes in your online games;</li>
+          <li><b>Files &amp; bases</b>: create a base and fill it from a PGN file of your games.</li>
+        </ul>
+        <div class="riga">
+          <button data-vai="analisi">Analysis</button>
+          <button data-vai="aperture">Study openings</button>
+          <button class="primario" data-vai="migliora">Improve</button>
+          <button data-vai="file">Files &amp; bases</button>
+        </div>
+      </div>
       <div class="pannello">
         <h2>Solve positions</h2>
         <p class="nota">Find the right move. A missed position comes back until you get it right
-          <span id="p-volte">3</span> times in a row; positions answered right often enough are learned and retire.</p>
+          <span id="p-volte">3</span> times in a row; positions answered right often enough are learned and retire.
+          Solution counts as a miss.</p>
         <div class="campi">
           <label>Learning base <select id="p-base"></select></label>
-          <label>ECO <input id="p-eco" placeholder="any" size="6"></label>
-          <label>Order <select id="p-ordine"><option value="random">Random</option><option value="priority">Priority</option></select></label>
+          <label title="The start of an ECO code: C2 finds C20 to C29">ECO <input id="p-eco" placeholder="any" size="6"></label>
+          <label>Order <select id="p-ordine"><option value="random">Random</option><option value="priority">Most missed first</option></select></label>
           <label>Lead-in <select id="p-intro"><option value="skip">Skip</option><option value="replay">Replay the game</option></select></label>
           <label>Moves to show <input type="number" id="p-mosse" min="0" max="10" value="4"></label>
         </div>
@@ -221,7 +237,8 @@
       </div>
       <div class="pannello" id="p-sessione" hidden>
         <div id="p-intestazione" class="nota"></div>
-        <div id="p-conti"></div>
+        <div id="p-stato"></div>
+        <div id="p-conti" class="nota"></div>
         <div class="riga">
           <button id="p-soluzione" title="Show the solution (H)">Solution</button>
           <button id="p-altre" title="Two more moves of the continuation (+)">More moves</button>

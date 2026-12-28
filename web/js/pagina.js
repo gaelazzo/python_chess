@@ -301,6 +301,13 @@ function accendiMotore() {
   if (!pannello.acceso) board.removeArrows()
 }
 
+// while the user looks for the move the engine would give it away: off until the answer
+function motoreSpento(si) {
+  if (si && pannello.acceso) accendiMotore()
+  $("b-motore").disabled = si
+  $("b-motore").title = si ? "The engine comes back after your answer" : "Engine on/off (E)"
+}
+
 function disegnaMotore() {
   if (!pannello.acceso || !pannello.cambiate || !pronta || !pannello.fen) return
   pannello.cambiate = false
@@ -332,6 +339,7 @@ function scegliModo(nuovo) {
   $("navigazione").querySelectorAll("[data-tasto]").forEach(b => b.hidden = modo !== "analisi" && b.dataset.tasto !== "gira")
   $("seguenti").innerHTML = ""
   avviso("")
+  motoreSpento(false)
   frecceMotore = true
   board.removeArrows()
   const apri = APRI[modo]
@@ -817,20 +825,53 @@ $("g-analizza").onclick = () => {
 }
 
 // ================================================================== solve positions
+function basiDaRipassare() {
+  const basi = chiamaSubito("archivio", "basi")
+  opzioni($("p-base"), basi.map(b => [b.nome, `${b.nome} (${b.da_ripassare} to review)`]), null,
+          basi.length ? null : "no learning bases yet")
+  $("p-base").disabled = $("p-via").disabled = !basi.length
+  $("p-benvenuto").hidden = basi.length > 0
+}
 APRI.posizioni = () => {
-  opzioni($("p-base"), chiamaSubito("archivio", "basi").map(b => [b.nome, `${b.nome} (${b.da_ripassare} to review)`]))
+  basiDaRipassare()
+  sessioneVisibile()
   const imp = chiamaSubito("archivio", "impostazioni")
   $("p-volte").textContent = imp.correctsToSolve
 }
+// the ways to a learning base, from the first-visit panel
+const VERSO_LE_BASI = {analisi: "Go to a position, then press K to save its right move into a learning base",
+                       aperture: "Your mistakes here go into the base openings_<file>",
+                       migliora: "Improve downloads your games and builds bases from your mistakes",
+                       file: "Create a base, then fill it from your games with Update learning base"}
+document.querySelectorAll("#p-benvenuto [data-vai]").forEach(b => b.onclick = () => {
+  scegliModo(b.dataset.vai)
+  avviso(VERSO_LE_BASI[b.dataset.vai], "")
+})
+// what to do now; the verdict is the message under the board
+function statoPosizione(s) {
+  const [testo, classe] = {
+    introduzione: ["The game is replayed up to the position…", ""],
+    risolvi: [`${s.tocca} to move: ${s.svelata ? "play the solution" : "find the best move"}`, "turno"],
+    continua: ["Next (N) when you are ready", ""],
+    fine: ["Session complete: Start again for a new one with the same choices", "fine"],
+  }[s.fase] || ["", ""]
+  $("p-stato").textContent = testo
+  $("p-stato").className = classe
+}
 DISEGNA.posizioni = s => {
   $("p-sessione").hidden = false
-  $("p-intestazione").textContent = s.intestazione
-  $("p-conti").textContent = s.fase === "fine" ? "" :
-    `${s.base}: ${s.restanti} still to see · ${s.in_ripasso} in review · ${s.risolte} right, ${s.sbagliate} wrong`
-  $("p-soluzione").disabled = s.fase !== "risolvi"
+  const fine = s.fase === "fine"
+  $("p-intestazione").textContent = fine ? "" : s.intestazione
+  statoPosizione(s)
+  $("p-conti").textContent = fine ? "" :
+    `${s.base}: ${s.restanti} not seen yet · ${s.in_ripasso} to see again · ${s.risolte} right, ${s.sbagliate} wrong`
+  $("p-soluzione").disabled = s.fase !== "risolvi" || s.svelata
   $("p-altre").disabled = s.fase !== "continua"
   $("p-prossima").disabled = s.fase === "risolvi" || s.fase === "introduzione"
-  $("p-prossima").textContent = s.fase === "fine" ? "Done" : "Next"
+  $("p-prossima").textContent = fine ? "Start again" : "Next"
+  $("p-prossima").title = fine ? "A new session with the same choices" : "Next position (N)"
+  motoreSpento(s.fase === "risolvi" || s.fase === "introduzione")
+  if (fine) basiDaRipassare()
 }
 async function introduzione(s) {
   while (s && s.fase === "introduzione") {
@@ -852,15 +893,25 @@ DOPO.posizioni = async r => {
   if (r.esito === "giusta") { await pausa(400); await continuazione() }
   else if (r.esito === "sbagliata") { await pausa(1000); disegna(chiamaSubito("posizioni", "ritira").stato) }
 }
+// the session panel only with a session (Start that finds nothing closes the old one)
+function sessioneVisibile() {
+  const attiva = chiamaSubito("posizioni", "stato").stato.attiva !== false
+  $("p-sessione").hidden = !attiva
+  if (!attiva) { stato = null; motoreSpento(false) }
+  return attiva
+}
 async function nuovaPosizione(r) {
-  if (!r.ok) { avviso(r.messaggio); return }
+  if (!r.ok) { avviso(r.messaggio); sessioneVisibile(); return }
   disegna(r.stato)
   occupato = true
   try { await introduzione(r.stato) } finally { occupato = false }
 }
 $("p-via").onclick = () => nuovaPosizione(chiamaSubito("posizioni", "inizia", $("p-base").value, $("p-eco").value,
                                                        $("p-ordine").value, $("p-intro").value, Number($("p-mosse").value)))
-$("p-prossima").onclick = () => { if (stato && stato.fase !== "fine") nuovaPosizione(chiamaSubito("posizioni", "prossima")) }
+$("p-prossima").onclick = () => {
+  if (stato && stato.fase === "fine") $("p-via").onclick()
+  else if (stato) nuovaPosizione(chiamaSubito("posizioni", "prossima"))
+}
 $("p-soluzione").onclick = () => azione("soluzione")
 $("p-altre").onclick = async () => {
   azione("altre_mosse")
@@ -1346,7 +1397,7 @@ document.addEventListener("keydown", e => {
     return
   }
   if (modo === "analisi" && k === "u") { e.preventDefault(); apriEditor(); return }
-  if (SU_BOARD[modo] && k === "e") { e.preventDefault(); accendiMotore(); return }
+  if (SU_BOARD[modo] && k === "e") { e.preventDefault(); $("b-motore").disabled || accendiMotore(); return }
   if (SU_BOARD[modo] && k === "f") { e.preventDefault(); tasto("gira"); return }
   if (modo === "analisi") {
     const nav = {arrowleft: "indietro", arrowright: "avanti", home: "inizio", end: "fine", j: "originale", n: "gemella", l: "blocca"}

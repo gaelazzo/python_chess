@@ -104,11 +104,12 @@ dialog::backdrop { background: rgba(34, 37, 42, .35); }
 .tavolozza button.armato { background: #f3dc6b; border-color: #b39400; }
 .tavolozza .stacco { width: 10px; }
 #ed-fen { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
-#g-stato { margin-top: 4px; font-size: 14px; color: var(--muted); }
-#g-stato.turno { color: var(--accent); font-weight: 600; }
-#g-stato.fine { color: var(--ink); font-weight: 600; }
+#g-stato, #p-stato { margin-top: 4px; font-size: 14px; color: var(--muted); }
+#g-stato.turno, #p-stato.turno { color: var(--accent); font-weight: 600; }
+#g-stato.fine, #p-stato.fine { color: var(--ink); font-weight: 600; }
 .benvenuto { background: var(--accent-soft); border-color: var(--accent); }
 .benvenuto p { margin: 0; }
+.benvenuto ul { margin: 6px 0 8px; padding-left: 20px; }
 #a-pgn-messaggio:not(:empty) { margin-top: 8px; color: var(--warn); }
 #b-blocca.scelto { font-weight: 600; }
 .evidenziato { outline: 3px solid #f3dc6b; outline-offset: 2px; transition: outline-color 1.5s; }

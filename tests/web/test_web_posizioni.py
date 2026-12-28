@@ -50,13 +50,22 @@ def test_no_base_or_empty_base():
     lb.setFileName("vuota")
     learningBases["vuota"] = lb
     r = posizioni.inizia("vuota")
-    assert not r["ok"] and r["messaggio"] == "No positions found"
+    assert not r["ok"] and r["messaggio"] == "vuota has no positions yet"
+
+
+def test_every_position_learned_says_so():
+    lb = _base()
+    for p in lb.positions.values():
+        p.skip = True
+    r = posizioni.inizia("tattiche")
+    assert not r["ok"] and r["messaggio"] == "Every position of tattiche is learned"
+    assert posizioni.inizia("tattiche", eco="C2")["messaggio"] == "Every position of tattiche with ECO C2 is learned"
 
 
 def test_the_position_is_set_up_from_its_moves():
     _base()
     s = posizioni.inizia("tattiche")["stato"]
-    assert s["fase"] == "risolvi" and s["umano"]
+    assert s["fase"] == "risolvi" and s["umano"] and s["tocca"] == "White"
     assert s["fen"].startswith("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3")
     assert not s["nero_sotto"]
     assert "White: me" in s["intestazione"] and "ECO: C20" in s["intestazione"]
@@ -81,24 +90,65 @@ def test_wrong_answer_comes_back_until_solved():
     posizioni.inizia("tattiche")
     r = posizioni.mossa("h5", "h7")                       # Qxh7: not the move
     assert r["esito"] == "sbagliata"
+    assert r["stato"]["messaggio"] == "Not the right move: try again"
     assert r["stato"]["in_ripasso"] == 1
     assert r["stato"]["ultima"] == ["h5", "h7"]           # shown for a moment...
     s = posizioni.ritira()["stato"]
     assert s["ultima"] == ["f8", "f6"] or s["ultima"] == ["g8", "f6"]  # ...then taken back
+    posizioni.mossa("h5", "g5")                           # a second miss in the same round
+    s = posizioni.ritira()["stato"]
+    assert s["sbagliate"] == 1                            # counts once
     assert posizioni.mossa("h5", "f7")["esito"] == "giusta"
     assert posizioni.stato()["in_ripasso"] == 1           # 1 of 2 right answers
     posizioni.prossima()
-    assert posizioni.mossa("h5", "f7")["stato"]["messaggio"] == "Position solved"
+    assert posizioni.mossa("h5", "f7")["stato"]["messaggio"] == "Right: position solved for this session"
     s = posizioni.prossima()["stato"]
-    assert s["fase"] == "fine" and "Session complete" in s["messaggio"]
+    assert s["fase"] == "fine"
+    assert s["messaggio"] == "Session complete: every position has been reviewed. 2 right, 1 wrong."
 
 
-def test_solution_and_more_moves():
-    _base()
+def test_a_learned_position_retires(monkeypatch):
+    lb = _base()
+    monkeypatch.setattr(config, "correctsToLearn", 1)
+    assert posizioni.inizia("tattiche")["ok"]
+    assert posizioni.mossa("h5", "f7")["stato"]["messaggio"] == "Right: position learned, it retires"
+    assert next(iter(lb.positions.values())).skip
+    s = posizioni.prossima()["stato"]
+    assert s["imparate"] == 1 and s["messaggio"].endswith("1 right, 0 wrong, 1 learned.")
+
+
+def test_solution_counts_as_a_miss_and_more_moves():
+    lb = _base()
+    p = next(iter(lb.positions.values()))
+    prima = (p.ntry, p.successful)
     posizioni.inizia("tattiche", num_mosse=0)
-    assert posizioni.soluzione()["stato"]["messaggio"] == "Solution: Qxf7#"
-    posizioni.mossa("h5", "f7")
+    s = posizioni.soluzione()["stato"]
+    assert s["messaggio"] == "Solution: Qxf7#. Play it: the position comes back later"
+    assert s["svelata"] and s["sbagliate"] == 1 and s["in_ripasso"] == 1
+    assert (p.ntry, p.successful) == (prima[0] + 1, prima[1])     # the base records a miss
+    posizioni.soluzione()                                         # once per round
+    assert posizioni.stato()["sbagliate"] == 1 and p.ntry == prima[0] + 1
+    r = posizioni.mossa("h5", "f7")
+    assert r["esito"] == "giusta"
+    assert r["stato"]["messaggio"] == "Right, but after the solution: the position comes back"
+    assert r["stato"]["risolte"] == 0 and r["stato"]["in_ripasso"] == 1
+    assert (p.ntry, p.successful) == (prima[0] + 1, prima[1])     # the move is not recorded
     assert posizioni.altre_mosse()["altre"] == 2
+    # next round: the same position, a right answer counts again
+    s = posizioni.prossima()["stato"]
+    assert not s["svelata"]
+    assert posizioni.mossa("h5", "f7")["stato"]["risolte"] == 1
+
+
+def test_a_wrong_move_then_the_solution_is_one_miss():
+    lb = _base()
+    p = next(iter(lb.positions.values()))
+    posizioni.inizia("tattiche")
+    n = p.ntry
+    posizioni.mossa("h5", "h7")
+    posizioni.ritira()
+    posizioni.soluzione()
+    assert posizioni.stato()["sbagliate"] == 1 and p.ntry == n + 1
 
 
 def test_replay_lead_in_plays_the_game_first():
@@ -115,8 +165,10 @@ def test_replay_lead_in_plays_the_game_first():
 def test_black_to_move_turns_the_board_and_eco_filter():
     _base(n=2)
     s = posizioni.inizia("tattiche", eco="C99")
-    assert not s["ok"]
+    assert not s["ok"] and s["messaggio"] == "No positions with ECO C99 in tattiche"
     s = posizioni.inizia("tattiche", eco="C20", ordine="priority")["stato"]
+    assert s["restanti"] == 1
+    s = posizioni.inizia("tattiche", eco=" c2 ")["stato"]          # the start of the code
     assert s["restanti"] == 1
     if s["tratto"] == "b":
         assert s["nero_sotto"]

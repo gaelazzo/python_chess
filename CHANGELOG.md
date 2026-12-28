@@ -58,9 +58,23 @@ versionamento [semantico](https://semver.org/lang/it/).
   dice da dove vengono; la casella «the engine also uses your opening book» è
   qui, attiva solo con un libro (è la stessa di Setup). Con **ELO MAX** il
   cursore si spegne.
-- **Test della versione web**: `tests/web/` (104 test, con la suite: un motore
+- **Web, Solve positions più chiaro.** Senza basi un riquadro dice cos'è una
+  base e da dove viene (il tasto K in Analysis, gli errori di Study openings,
+  Improve, Files & bases), con un bottone per ciascuna strada; la tendina dice
+  «no learning bases yet» e Start è spento. Una riga dice cosa fare («White to
+  move: find the best move»); i conti in parole chiare («not seen yet», «to
+  see again»). A fine sessione il riepilogo (giuste, sbagliate, imparate) e
+  **Start again** al posto di «Done», che non faceva niente; Start che non
+  trova posizioni dice perché (base vuota, nessuna con quell'ECO, tutte
+  imparate) e chiude la sessione vecchia. Il filtro **ECO** prende l'inizio del
+  codice («C2» trova C20-C29); **Order** ha «Most missed first». Due differenze
+  dal desktop, che resta com'è: **Solution** conta come errore (una volta per
+  giro: la posizione torna in ripasso, la base registra un tentativo sbagliato
+  e la mossa giocata dopo non conta come giusta); il motore è spento mentre
+  cerchi la mossa e torna dopo la risposta.
+- **Test della versione web**: `tests/web/` (107 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
-  confrontata con quella del desktop) e `web/test/prove.mjs` (17 test nella
+  confrontata con quella del desktop) e `web/test/prove.mjs` (18 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
   finto e BrainMaster con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un

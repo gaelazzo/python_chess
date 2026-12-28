@@ -84,6 +84,17 @@ prova("analisi: a new visitor is told where things come from", async p => {
   await p.scegli("#a-cartella", "pgn")
 })
 
+prova("posizioni: without bases the page says where they come from", async p => {
+  await modo(p, "posizioni")
+  verifica(!(await p.valuta(`document.querySelector("#p-benvenuto").hidden`)), "no first-visit panel without bases")
+  verifica(await p.valuta(`document.querySelector("#p-base").disabled && document.querySelector("#p-via").disabled`),
+           "Start is on without bases")
+  verifica((await p.testo("#p-base")) === "no learning bases yet", "base list: " + await p.testo("#p-base"))
+  await p.clicSu('#p-benvenuto [data-vai="analisi"]')
+  verifica(await p.valuta(`document.querySelector('.schermo[data-modo="analisi"]').classList.contains("attivo")`), "not sent to Analysis")
+  await aspettaMessaggio(p, /press K to save its right move/)
+})
+
 prova("file: upload the PGNs and create a base", async p => {
   await modo(p, "file")
   await p.carica("#carica-pgn", path.join(DATI, "miepartite.pgn"))
@@ -180,18 +191,50 @@ prova("analisi: graphic editor", async p => {
   verifica((await p.testo("#mosse")) === "1...Kf7", "no move after the editor: " + await p.testo("#mosse"))
 })
 
-prova("posizioni: wrong, then right", async p => {
+prova("posizioni: wrong, the solution, right until solved, start again", async p => {
   await modo(p, "posizioni")
+  verifica(await p.valuta(`document.querySelector("#p-benvenuto").hidden`), "the first-visit panel stays with a base")
   await p.scegli("#p-base", "tattiche")
   await p.scegli("#p-mosse", "0")
+  await p.scrivi("#p-eco", "B9")
+  await p.clicSu("#p-via")
+  await aspettaMessaggio(p, /^No positions with ECO B9 in tattiche$/)
+  await p.scrivi("#p-eco", "c2")                                     // the start of C20
   await p.clicSu("#p-via")
   verifica(await p.pezzo("h5") === "wq", "the position is not the one saved")
+  verifica((await p.testo("#p-stato")) === "White to move: find the best move", "status: " + await p.testo("#p-stato"))
+  verifica(await p.valuta(`document.querySelector("#b-motore").disabled`), "the engine can be turned on while solving")
   await p.mossa("h5", "h7")
-  await aspettaMessaggio(p, /Not the right move/)
+  await aspettaMessaggio(p, /Not the right move: try again/)
   await p.aspetta(`!!document.querySelector('#board [data-piece="wq"][data-square="h5"]')`, 5000)   // taken back
+  // the solution: a miss, and the move played after it does not count
+  await p.clicSu("#p-soluzione")
+  await aspettaMessaggio(p, /^Solution: Qxf7#\. Play it/)
+  verifica((await p.testo("#p-stato")) === "White to move: play the solution", "status: " + await p.testo("#p-stato"))
   await p.mossa("h5", "f7")
-  await aspettaMessaggio(p, /^Right/)
-  verifica((await p.testo("#p-conti")).includes("1 right, 1 wrong"), "counts: " + await p.testo("#p-conti"))
+  await aspettaMessaggio(p, /^Right, but after the solution/)
+  verifica((await p.testo("#p-conti")).includes("0 right, 1 wrong"), "counts: " + await p.testo("#p-conti"))
+  verifica(!(await p.valuta(`document.querySelector("#b-motore").disabled`)), "the engine stays off after the answer")
+  // right 3 times in a row: solved for the session, then the summary
+  for (let k = 1; k <= 3; k++) {
+    await p.clicSu("#p-prossima")
+    await p.aspetta(`document.querySelector("#p-stato").innerText.endsWith("find the best move")`)
+    await p.mossa("h5", "f7")
+    await aspettaMessaggio(p, k < 3 ? /^Right$/ : /^Right: position solved for this session$/)
+  }
+  await p.clicSu("#p-prossima")
+  await aspettaMessaggio(p, /^Session complete: every position has been reviewed\. 3 right, 1 wrong\.$/)
+  verifica((await p.testo("#p-prossima")) === "Start again" && (await p.testo("#p-intestazione")) === "", "the end of the session")
+  await p.clicSu("#p-prossima")
+  await p.aspetta(`document.querySelector("#p-stato").innerText === "White to move: find the best move"`)
+  verifica((await p.testo("#p-conti")).includes("0 right, 0 wrong"), "not a new session: " + await p.testo("#p-conti"))
+  // Start that finds nothing closes the session
+  await p.scrivi("#p-eco", "B9")
+  await p.clicSu("#p-via")
+  await aspettaMessaggio(p, /^No positions with ECO B9/)
+  verifica(await p.valuta(`document.querySelector("#p-sessione").hidden && !document.querySelector("#b-motore").disabled`),
+           "the old session stays")
+  await p.scrivi("#p-eco", "")
 })
 
 prova("aperture: the repertoire answers, a wrong move is refused", async p => {
