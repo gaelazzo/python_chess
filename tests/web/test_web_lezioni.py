@@ -26,7 +26,8 @@ D2 = {"id_question": "222", "id_test": "c-1", "id_lesson": "cL1", "id_type": 1, 
 def servizio(internet, monkeypatch, cartelle):
     for k in ("base_url", "id_student", "api_key", "admin_token"):
         monkeypatch.setattr(config, k, "")
-    config.base_url = BM.rstrip("/")          # Setup without the final slash: still right
+    monkeypatch.setitem(lezioni.PREDEFINITO, "url", "")
+    lezioni.predefinito(BM.rstrip("/"))       # the site's address without the final slash: still right
     lezioni.S.update(tavola=None, fase="fine", da_inviare=False, ll=[], risultati={}, risposte=set())
     internet.update({
         BM + "register": (200, {"id_student": "usr_1", "api_key": "chiave"}),
@@ -141,19 +142,21 @@ def test_nothing_to_practice_and_service_not_reachable(servizio, monkeypatch):
     r = esegui(lezioni.inizia("c"))
     assert not r["ok"] and r["messaggio"].startswith("BrainMaster cannot be reached at http://bm.test/api/")
     assert config.id_student == ""
-    monkeypatch.setattr(config, "base_url", "")
-    assert esegui(lezioni.inizia("c"))["messaggio"] == lezioni.NESSUN_SERVIZIO
-    assert esegui(lezioni.corsi())["messaggio"].startswith("BrainMaster is not available on this site yet")
+    monkeypatch.setitem(lezioni.PREDEFINITO, "url", "")
+    assert esegui(lezioni.inizia("c"))["messaggio"] == lezioni.NESSUN_SERVIZIO == "BrainMaster is not available on this site yet"
+    assert esegui(lezioni.corsi())["messaggio"] == lezioni.NESSUN_SERVIZIO
 
 
-def test_the_site_brainmaster_is_used_without_one_in_setup(servizio, monkeypatch):
-    monkeypatch.setattr(config, "base_url", "")
-    monkeypatch.setitem(lezioni.PREDEFINITO, "url", "http://bm.test/api")
-    assert lezioni.servizio() == {"indirizzo": BM, "del_sito": True, "admin": False}
-    assert esegui(lezioni.corsi())["corsi"] == ["c", "d"]
-    monkeypatch.setattr(config, "base_url", "http://altro.test/api/")      # Setup wins
+def test_only_the_site_brainmaster_is_used(servizio, monkeypatch):
+    """The address is the site's (web/sito.json), not a choice of the user
+    (Nino, 28/12/2026): one in a config.json from the desktop is not used, and
+    Setup has no field for it."""
+    assert lezioni.servizio() == {"indirizzo": BM, "admin": False}
+    monkeypatch.setattr(config, "base_url", "http://altro.test/api/")
     monkeypatch.setattr(config, "admin_token", "segreto")
-    assert lezioni.servizio() == {"indirizzo": "http://altro.test/api/", "del_sito": False, "admin": True}
+    assert lezioni.servizio() == {"indirizzo": BM, "admin": True}
+    assert esegui(lezioni.corsi())["corsi"] == ["c", "d"]
+    assert "base_url" not in archivio.IMPOSTAZIONI and "base_url" not in archivio.impostazioni()
 
 
 def test_a_new_lesson_is_unlocked_when_suggested(servizio, cartelle):
@@ -217,12 +220,14 @@ def test_stop_during_create_course(servizio, cartelle, pagina):
     assert r["messaggio"] == "Stopped: 1 lessons and 0 questions added; run it again to add the rest"
 
 
-def test_a_new_service_url_forgets_the_old_registration(servizio, monkeypatch):
-    for k in archivio.IMPOSTAZIONI:
-        monkeypatch.setattr(config, k, getattr(config, k))
+def test_a_new_site_address_forgets_the_old_registration(servizio, monkeypatch):
+    """config.base_url keeps the service this browser is registered with: the
+    same address of the site again keeps the registration, a new one forgets it."""
     monkeypatch.setattr(config, "api_key", "chiave")
     config.id_student = "usr_1"
-    archivio.imposta({"base_url": config.base_url, "correctsToSolve": 4})
-    assert config.id_student == "usr_1" and config.api_key == "chiave"
-    archivio.imposta({"base_url": "http://altro.test/api/"})
-    assert config.id_student == "" and config.api_key == ""
+    lezioni.predefinito(BM)
+    assert config.id_student == "usr_1" and config.api_key == "chiave" and config.base_url == BM
+    lezioni.predefinito("")                          # no address on the site: nothing forgotten
+    assert config.id_student == "usr_1"
+    lezioni.predefinito("http://altro.test/api")
+    assert config.id_student == "" and config.api_key == "" and config.base_url == "http://altro.test/api/"

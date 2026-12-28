@@ -36,17 +36,20 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
   togliere. Le basi del desktop si portano con **Upload a base from the desktop** (`base_<nome>.json` e `<nome>.csv`
   della cartella `data`), e tornano al desktop col **Download** della base. La cartella `data` (impostazioni e basi)
   non è nell'elenco dei file: le basi hanno la loro tabella.
-- **Setup**: libro, partite di riferimento, accesso a Lichess, le regole del ripasso, i piani, l'indirizzo di
-  BrainMaster e il suo token di amministratore.
+- **Setup**: i tuoi account e l'accesso a Lichess; poi i campi in gruppi: le tue partite e il libro, le regole di
+  Solve positions, il token di amministratore di BrainMaster, e in **Advanced** il token di Lichess, quanti giorni
+  tenere le risposte di Lichess e i piani dei maestri (le quote in percento). Ogni campo si salva appena cambia;
+  un numero fuori dai suoi limiti si rifiuta («…: from 1 to 20») e torna il valore di prima (`archivio.LIMITI`).
+  L'indirizzo di BrainMaster non c'è: lo fissa il sito.
 
 Il programma è gratuito: non chiede mai niente a Claude né ad altri servizi a pagamento. Il coach (C) mette in parole
 i dati del motore con le sue frasi (`move_review.verbalize_template`).
 
 ## BrainMaster
 
-Il BrainMaster del sito, pubblico e gratuito, si scrive in `web/sito.json` (`"brainmaster": "https://.../api/"`): la
-pagina lo usa quando Setup non ha un indirizzo suo. Finché è vuoto, la schermata dice che BrainMaster non c'è ancora
-sul sito e porta al campo di Setup.
+Il BrainMaster del sito, pubblico e gratuito, si scrive in `web/sito.json` (`"brainmaster": "https://.../api/"`): è
+l'unico che la pagina usa, e chi la apre non lo può cambiare (un `base_url` in un `config.json` portato dal desktop non
+conta). Finché è vuoto, la schermata dice che BrainMaster non c'è ancora sul sito.
 
 Le chiamate sono quelle di `BrainMaster.py` del desktop (stessi indirizzi, stessi corpi, stesse intestazioni), fatte
 col fetch del browser. Il servizio deve permettere la pagina: nel suo `data/config.json` la voce `cors_origins` con
@@ -58,8 +61,8 @@ suggerisce si sblocca la lezione seguente del corso; il servizio sceglie le doma
 primo colpo, o giusta 3 volte dopo un errore: l'errore mostra la mossa giusta e la richiede subito, poi la domanda
 torna in coda. Alla fine, o con **End lesson** (Q), le risposte date vanno al servizio; se non le prende restano da
 mandare (**Send the answers**). Due differenze dal desktop: Next si preme dopo aver risposto, e una domanda lasciata
-senza risposta non si manda come giusta. Cambiando l'indirizzo in Setup, id e chiave del servizio vecchio si
-dimenticano. Le lezioni da sbloccare stanno in `lessons_<corso>.json`, che c'è solo dove il corso è stato creato:
+senza risposta non si manda come giusta. Se il sito cambia indirizzo, id e chiave del servizio vecchio si dimenticano
+(`config.json` tiene in `base_url` il servizio a cui il browser è registrato). Le lezioni da sbloccare stanno in `lessons_<corso>.json`, che c'è solo dove il corso è stato creato:
 altrove non si sblocca niente (il desktop lì si fermerebbe con un errore).
 
 ## Accesso a Lichess

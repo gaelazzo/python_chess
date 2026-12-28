@@ -274,6 +274,23 @@ def test_settings_round_trip(cartelle, monkeypatch):
     assert salvato["correctsToSolve"] == 4 and salvato["lichess_token"] == "t"
 
 
+def test_a_field_of_setup_is_saved_alone_and_checked(cartelle, monkeypatch):
+    """Setup saves each field as it changes; a number out of its limits is
+    refused and the old value stays."""
+    for k in archivio.IMPOSTAZIONI:
+        monkeypatch.setattr(config, k, getattr(config, k))
+    assert archivio.imposta_campo("correctsToSolve", 4) == {"ok": True, "valore": 4}
+    assert archivio.imposta_campo("correctsToSolve", -3) == {"ok": False, "da": 1, "a": 20, "valore": 4}
+    assert not archivio.imposta_campo("correctsToSolve", 2.5)["ok"]
+    assert not archivio.imposta_campo("correctsToSolve", None)["ok"]
+    assert archivio.imposta_campo("plan_min_share", 0.25)["valore"] == 0.25
+    assert archivio.imposta_campo("plan_min_share", 50) == {"ok": False, "da": 0.01, "a": 1, "valore": 0.25}
+    assert archivio.imposta_campo("engine_usebook", True)["valore"] is True
+    assert not archivio.imposta_campo("base_url", "http://x/")["ok"]           # the site's, not Setup's
+    salvato = json.load(open(cartelle / "data" / "config.json", encoding="utf-8"))
+    assert salvato["correctsToSolve"] == 4 and salvato["plan_min_share"] == 0.25
+
+
 def test_your_accounts_are_kept_with_the_settings(cartelle):
     v = archivio.imposta({"chesscom_user": "hires", "lichess_user": "gaelazzo"})
     assert (v["chesscom_user"], v["lichess_user"]) == ("hires", "gaelazzo")

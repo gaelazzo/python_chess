@@ -219,11 +219,18 @@ IMPOSTAZIONI = {
     "maxErrorsToConsider": int, "correctsToSolve": int, "correctsToLearn": int,
     "plan_depth": int, "plan_min_share": float, "plan_min_games": int, "plan_max_branch": int,
     "plan_min_support": float, "plan_max_shown": int, "lichess_cache_days": int,
-    "engine_usebook": bool,
-    "base_url": str, "id_student": str, "admin_token": str,
+    "engine_usebook": bool, "admin_token": str,
     # Your accounts: written once in Setup, read by Download games, Improve, the
     # Study advisor and Analysis (Your games)
     "chesscom_user": str, "lichess_user": str,
+}
+# The BrainMaster address is not here: it is the site's (web/sito.json, lezioni.predefinito).
+
+# The numbers of Setup and what they may be (each field is saved as soon as it changes)
+LIMITI = {
+    "lichess_cache_days": (1, 3650), "maxErrorsToConsider": (1, 50), "correctsToSolve": (1, 20),
+    "correctsToLearn": (1, 50), "plan_depth": (2, 30), "plan_min_share": (0.01, 1), "plan_min_games": (1, 100000),
+    "plan_max_branch": (1, 10), "plan_min_support": (0.01, 1), "plan_max_shown": (1, 10),
 }
 
 
@@ -233,23 +240,34 @@ def impostazioni():
 
 def imposta(valori):
     vecchio_libro = config.book
-    vecchio_servizio = config.base_url
     for k, v in (valori or {}).items():
         if k in IMPOSTAZIONI:
             try:
                 setattr(config, k, IMPOSTAZIONI[k](v) if v is not None else None)
             except (TypeError, ValueError):
                 pass
-    if (config.base_url or "") != (vecchio_servizio or ""):
-        # the id and key were given by the old BrainMaster service: the new one
-        # gives its own at the first lesson
-        config.id_student = ""
-        config.api_key = ""
     config_mod.save_config()
     if config.book != vecchio_libro:
         apri_libro()
     salva()
     return impostazioni()
+
+
+def imposta_campo(chiave, valore):
+    """One field of Setup, saved as soon as it changes. A number out of its
+    limits is refused: {"ok": False, "da", "a"} and the value stays as it was."""
+    if chiave not in IMPOSTAZIONI:
+        return {"ok": False, "valore": None}
+    if chiave in LIMITI:
+        da, a = LIMITI[chiave]
+        try:
+            numero = IMPOSTAZIONI[chiave](valore)
+        except (TypeError, ValueError):
+            numero = None
+        if numero is None or not da <= numero <= a or (IMPOSTAZIONI[chiave] is int and numero != float(valore)):
+            return {"ok": False, "da": da, "a": a, "valore": getattr(config, chiave)}
+    imposta({chiave: valore})
+    return {"ok": True, "valore": getattr(config, chiave)}
 
 
 def apri_libro():

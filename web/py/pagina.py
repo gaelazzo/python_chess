@@ -37,6 +37,7 @@ def _archivio():
         "srotola": archivio.srotola,
         "impostazioni": archivio.impostazioni,
         "imposta": archivio.imposta,
+        "imposta_campo": archivio.imposta_campo,
         "apri_libro": archivio.apri_libro,
         "vuoto": archivio.vuoto,
         "usa_come_partite": archivio.usa_come_partite,

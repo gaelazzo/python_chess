@@ -323,9 +323,7 @@
     <div class="schermo" data-modo="lezioni">
       <div class="pannello benvenuto" id="l-benvenuto" hidden>
         <p><b>BrainMaster is not available on this site yet.</b> BrainMaster is a free lesson service: it unlocks
-          the lessons of a course one at a time and chooses the questions you should review, from your answers.
-          If you have the address of a BrainMaster service, write it in Setup.</p>
-        <div class="riga"><button id="l-imposta">Write the address in Setup</button></div>
+          the lessons of a course one at a time and chooses the questions you should review, from your answers.</p>
       </div>
       <div class="pannello">
         <h2>BrainMaster lessons</h2>
@@ -476,7 +474,6 @@
         <div class="campi">
           <label>Chess.com user <input id="acc-chesscom" autocomplete="off" spellcheck="false"></label>
           <label>Lichess user <input id="acc-lichess" autocomplete="off" spellcheck="false"></label>
-          <button id="acc-salva" class="primario">Save</button>
         </div>
         <div class="riga" id="lichess-accesso">
           <span id="lichess-stato" class="nota"></span>
@@ -486,9 +483,8 @@
       </div>
       <div class="pannello">
         <h2>Setup</h2>
-        <div class="campi" id="imp-campi"></div>
-        <div class="riga"><button id="imp-salva" class="primario">Save</button></div>
-        <div class="nota">Kept in this browser (data/config.json, the same file as the desktop program).</div>
+        <p class="nota">Each change is saved at once, in this browser.</p>
+        <div id="imp-campi"></div>
       </div>
     </div>
 

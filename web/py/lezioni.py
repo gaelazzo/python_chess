@@ -35,12 +35,12 @@ import motore_web
 import rete
 from tavola import Tavola
 
-NESSUN_SERVIZIO = ("BrainMaster is not available on this site yet: if you have the address of a BrainMaster "
-                   "service, write it in Setup")
+NESSUN_SERVIZIO = "BrainMaster is not available on this site yet"
 ERRORI_PER_RISOLVERE = 3     # right answers needed after a mistake (errorsMade = 3 on the desktop)
 
-# The site's own BrainMaster (web/sito.json, set by the page at start): used
-# when Setup has no address of its own.
+# The site's BrainMaster (web/sito.json, set by the page at start): the only
+# one the page uses, the user does not choose it (Nino, 28/12/2026).
+# config.base_url keeps the address this browser is registered with.
 PREDEFINITO = {"url": ""}
 
 # The service's descriptions of its actions (Submitter.get_action_description), in plain words
@@ -75,22 +75,29 @@ class Servizio(RuntimeError):
 # the service
 # --------------------------------------------------------------------------- #
 def indirizzo():
-    """The service address of Setup, otherwise the site's, ending with '/' as
-    the desktop expects it."""
-    url = (config.base_url or "").strip() or PREDEFINITO["url"].strip()
+    """The site's service address, ending with '/' as the desktop expects it."""
+    url = PREDEFINITO["url"].strip()
     return url if not url or url.endswith("/") else url + "/"
 
 
 def predefinito(url):
-    """The page tells the site's BrainMaster address (web/sito.json)."""
-    PREDEFINITO["url"] = url or ""
-    return {"ok": True, "indirizzo": indirizzo(), "del_sito": not (config.base_url or "").strip()}
+    """The page tells the site's BrainMaster address (web/sito.json). A new
+    address forgets the registration with the old service: the new one gives
+    its own at the first lesson."""
+    PREDEFINITO["url"] = (url or "").strip()
+    nuovo = indirizzo()
+    if nuovo and (config.base_url or "").strip() != nuovo:
+        config.base_url = nuovo
+        config.id_student = ""
+        config.api_key = ""
+        archivio.config_mod.save_config()
+        archivio.salva()
+    return {"ok": True, "indirizzo": nuovo}
 
 
 def servizio():
-    """Where BrainMaster is: the address, whether it is the site's, the admin token."""
-    return {"indirizzo": indirizzo(), "del_sito": bool(PREDEFINITO["url"]) and not (config.base_url or "").strip(),
-            "admin": bool((config.admin_token or "").strip())}
+    """Where BrainMaster is: the site's address ("" if none), the admin token."""
+    return {"indirizzo": indirizzo(), "admin": bool((config.admin_token or "").strip())}
 
 
 async def _chiama(percorso, corpo=None, intestazioni=None):

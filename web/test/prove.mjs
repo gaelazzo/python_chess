@@ -421,8 +421,20 @@ prova("consiglio: results by opening, then practice", async p => {
 
 prova("impostazioni and storage survive a reload", async p => {
   await modo(p, "impostazioni")
+  const gruppi = await p.valuta(`[...document.querySelectorAll("#imp-campi h3, #imp-campi summary")].map(e => e.innerText).join("|")`)
+  verifica(gruppi === "Your games and the book|Solve positions|BrainMaster|Advanced", "groups: " + gruppi)
+  verifica(!(await p.valuta(`document.querySelector("#imp-avanzate").open`)), "Advanced open at first")
+  // each field is saved as it changes; out of its limits it is refused and the old value comes back
   await p.scrivi('#imp-campi [data-k="correctsToSolve"]', "4")
-  await p.clicSu("#imp-salva")
+  await aspettaMessaggio(p, /^Saved$/)
+  await p.scrivi('#imp-campi [data-k="correctsToSolve"]', "0")
+  await aspettaMessaggio(p, /^Right answers in a row to end the session: from 1 to 20$/)
+  verifica(await p.valuta(`document.querySelector('#imp-campi [data-k="correctsToSolve"]').value`) === "4", "the refused value stays")
+  // a share is written as a percent
+  verifica(await p.valuta(`document.querySelector('#imp-campi [data-k="plan_min_share"]').value`) === "12", "plan_min_share not in %")
+  await p.scrivi('#imp-campi [data-k="plan_min_share"]', "250")
+  await aspettaMessaggio(p, /: from 1% to 100%$/)
+  verifica(await p.valuta(`document.querySelector('#imp-campi [data-k="plan_min_share"]').value`) === "12", "the refused share stays")
   await pausa(1500)                                                  // the copy to the browser storage
   await p.apri(URL_PAGINA)
   await modo(p, "impostazioni")
@@ -514,8 +526,7 @@ prova("lichess: refused, sign in, the token in Setup, sign out, cancel", async p
 // there. Chess.com and Lichess are answered by the test.
 prova("account: written once, used by Improve, Download and Your games", async p => {
   await modo(p, "impostazioni")
-  await p.scrivi("#acc-chesscom", "hirestest")
-  await p.clicSu("#acc-salva")
+  await p.scrivi("#acc-chesscom", "hirestest")                       // saved as it changes
   await aspettaMessaggio(p, /Accounts saved/)
   await modo(p, "migliora")
   const improve = await p.valuta(`[document.querySelector("#i-chesscom").value, document.querySelector("#i-lichess").value].join("|")`)
@@ -602,8 +613,10 @@ prova("brainmaster: a lesson against a fake service", async p => {
   const domanda = {id_question: "111", id_test: "c-1", id_lesson: "cL1", id_type: 1, explanation: "no",
                    question: "e2e4 e7e5 g1f3", rightAnswer: "b8c6"}
   const testata = (req, nome) => Object.entries(req.headers).find(([k]) => k.toLowerCase() === nome)?.[1]
-  await p.intercetta("http://bm.finto/*", req => {
+  await p.intercetta("*", req => {
     const u = new URL(req.url)
+    if (u.pathname === "/web/sito.json") return {body: {brainmaster: BM}}      // the site's BrainMaster
+    if (u.host !== "bm.finto") return null
     if (req.method === "OPTIONS") return {status: 204, headers: {"Access-Control-Allow-Headers": "Content-Type, X-Student-Id, X-Api-Key, X-Admin-Token"}}
     const via = u.pathname.replace("/api/", "")
     visto.chiamate.push(via)
@@ -618,18 +631,21 @@ prova("brainmaster: a lesson against a fake service", async p => {
     return {status: 404, body: {error: "not here"}}
   })
   try {
+    // the page started with the site's sito.json, still without an address: it says what BrainMaster is,
+    // and the address is not the user's to write
+    await modo(p, "impostazioni")
+    verifica(!(await p.valuta(`!!document.querySelector('#imp-campi [data-k="base_url"]')`)), "the address can be written in Setup")
     await modo(p, "lezioni")
-    // no address, neither the site's nor in Setup: the page says what BrainMaster is
     verifica(!(await p.valuta(`document.querySelector("#l-benvenuto").hidden`)) && await p.valuta(`document.querySelector("#l-via").disabled`),
              "no first-visit panel without a service")
+    verifica((await p.testo("#l-benvenuto")).startsWith("BrainMaster is not available on this site yet.")
+             && !(await p.valuta(`!!document.querySelector("#l-benvenuto button")`)), "panel: " + await p.testo("#l-benvenuto"))
     verifica(await p.valuta(`document.querySelector("#l-amministra").hidden`), "Create a course shown without the admin token")
-    await p.clicSu("#l-imposta")
-    verifica(await p.valuta(`document.activeElement.dataset.k === "base_url"`), "not sent to the address in Setup")
-    await modo(p, "impostazioni")
-    await p.scrivi('#imp-campi [data-k="base_url"]', BM)
-    await p.clicSu("#imp-salva")
+    // the site with its BrainMaster: the page reads sito.json when it starts
+    await p.apri(URL_PAGINA)
     await modo(p, "lezioni")
-    await p.aspetta(`/2 courses/.test(document.querySelector("#l-servizio").innerText)`, 10000)
+    await p.aspetta(`/^BrainMaster: 2 courses/.test(document.querySelector("#l-servizio").innerText)`, 10000)
+    verifica(await p.valuta(`document.querySelector("#l-benvenuto").hidden`), "first-visit panel with the site's BrainMaster")
     await p.scegli("#l-corso", "c")
     await p.scegli("#l-mosse", "0")
     await p.clicSu("#l-via")
@@ -663,9 +679,7 @@ prova("brainmaster: a lesson against a fake service", async p => {
   } finally {
     await p.intercetta(null)
   }
-  await modo(p, "impostazioni")
-  await p.scrivi('#imp-campi [data-k="base_url"]', "")
-  await p.clicSu("#imp-salva")
+  await p.apri(URL_PAGINA)                     // back to the site's sito.json
   await modo(p, "analisi")
 })
 
@@ -688,9 +702,10 @@ if (BM_URL && BM_ADMIN) prova("brainmaster: create a course and take a lesson on
   await p.aspetta(`document.querySelector("#finestra").open`, 30000)
   await p.clicSu("#fi-azioni button")
   await modo(p, "impostazioni")
-  await p.scrivi('#imp-campi [data-k="base_url"]', BM_URL)
   await p.scrivi('#imp-campi [data-k="admin_token"]', BM_ADMIN)
-  await p.clicSu("#imp-salva")
+  // the site's BrainMaster is the real one: sito.json answered by the test
+  await p.intercetta("*", req => new URL(req.url).pathname === "/web/sito.json" ? {body: {brainmaster: BM_URL}} : null)
+  await p.apri(URL_PAGINA)
   // the course
   await modo(p, "lezioni")
   await p.scegli("#l-base", "webprova")
@@ -738,7 +753,6 @@ if (TOKEN) {
     await modo(p, "impostazioni")
     await p.scrivi('#imp-campi [data-k="lichess_token"]', TOKEN)
     await p.scegli('#imp-campi [data-k="reference_db"]', "/app/pgn/miepartite.pgn")
-    await p.clicSu("#imp-salva")
     // the token is checked with Lichess: the status shows its user
     await p.aspetta(`/^Signed in to Lichess as \\S/.test(document.querySelector("#lichess-stato").innerText)`, 20000)
     await modo(p, "analisi")

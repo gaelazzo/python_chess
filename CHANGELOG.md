@@ -109,9 +109,9 @@ versionamento [semantico](https://semver.org/lang/it/).
   raggiunti, mosse sbagliate), **Review my mistakes**; il motore è spento
   finché la partita non è finita.
 - **Web, BrainMaster più chiaro, col servizio del sito.** Il BrainMaster del
-  sito, pubblico e gratuito, si scrive in `web/sito.json`; la pagina lo usa
-  quando Setup non ha un indirizzo suo. Finché manca, un riquadro dice cos'è
-  BrainMaster e porta al campo di Setup. L'intestazione senza codici interni
+  sito, pubblico e gratuito, si scrive in `web/sito.json`, ed è l'unico che
+  la pagina usa: chi la apre non lo può cambiare. Finché manca, un riquadro
+  dice cos'è BrainMaster e che sul sito non c'è ancora. L'intestazione senza codici interni
   («Course c · lesson L1 · New questions»: le descrizioni del servizio in
   parole semplici), una riga di stato («Black to move: find the best move»),
   i conti chiari («Question 2 of 3 · 1 right at the first try · 1 to
@@ -166,9 +166,20 @@ versionamento [semantico](https://semver.org/lang/it/).
   («Your files take 2.3 MB; this browser lets the site keep about 10 GB»).
   Cancellare Your games o il libro di Setup lo dice prima, e Setup torna su
   None.
+- **Web, Setup più chiaro.** I campi in gruppi: **Your games and the book**,
+  **Solve positions**, **BrainMaster** (solo il token di amministratore, per
+  chi gestisce il BrainMaster del sito) e **Advanced**, chiuso (il token di
+  Lichess, i giorni delle risposte di Lichess, i piani dei maestri), con
+  etichette in parole semplici e una spiegazione al passaggio del mouse; le
+  quote dei piani in percento. Niente più Save: ogni campo, e gli account, si
+  salva appena cambia («Saved»); un numero fuori dai limiti si rifiuta
+  («Right answers in a row to end the session: from 1 to 20») e torna quello
+  di prima. Senza libri un rimando a Files & bases, senza partite **Download
+  my games** e **Upload a PGN**. L'indirizzo di BrainMaster non c'è più: lo
+  fissa il sito.
 - **Test della versione web**: `tests/web/` (122 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
-  confrontata con quella del desktop) e `web/test/prove.mjs` (24 test nella
+  confrontata con quella del desktop) e `web/test/prove.mjs` (23 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
   finto e BrainMaster con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un

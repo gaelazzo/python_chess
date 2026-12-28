@@ -48,7 +48,7 @@ function el(tag, attributi = {}, ...figli) {
     else if (k.startsWith("on")) e[k] = v
     else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v)
   }
-  for (const f of figli.flat()) if (f !== null && f !== undefined) e.append(f)
+  for (const f of figli.flat(Infinity)) if (f !== null && f !== undefined) e.append(f)
   return e
 }
 
@@ -922,12 +922,12 @@ $("p-altre").onclick = async () => {
 // ================================================================== BrainMaster lessons
 // The rules are those of the desktop (web/py/lezioni.py); the page only waits
 // for the service, which can take a moment.
-// the site's BrainMaster (web/sito.json), used when Setup has no address of its own
+// the site's BrainMaster (web/sito.json): the only one, the user does not choose it
 async function brainmasterDelSito() {
   try {
     const r = await fetch("sito.json", {cache: "no-cache"})
     if (r.ok) chiamaSubito("lezioni", "predefinito", (await r.json()).brainmaster || "")
-  } catch (e) { /* no site file: Setup only */ }
+  } catch (e) { /* no site file: no BrainMaster */ }
 }
 async function aggiornaCorsi() {
   opzioni($("l-base"), chiamaSubito("lezioni", "basi_con_lezioni"))
@@ -937,20 +937,14 @@ async function aggiornaCorsi() {
   $("l-benvenuto").hidden = !!sv.indirizzo
   $("l-corso").disabled = $("l-via").disabled = $("l-aggiorna").disabled = !sv.indirizzo
   if (!sv.indirizzo) { $("l-servizio").textContent = ""; opzioni($("l-corso"), [], null, "no service"); return }
-  const dove = sv.del_sito ? "BrainMaster" : `BrainMaster at ${sv.indirizzo}`
-  $("l-servizio").textContent = `${dove}: asking for the courses…`
+  $("l-servizio").textContent = "BrainMaster: asking for the courses…"
   const r = await chiama("lezioni", "corsi")
   if (!r.ok) { $("l-servizio").textContent = r.messaggio; return }
   opzioni($("l-corso"), r.corsi, preferenze()["l-corso"])
-  $("l-servizio").textContent = `${dove}: ${r.corsi.length} course${r.corsi.length === 1 ? "" : "s"} · ` +
+  $("l-servizio").textContent = `BrainMaster: ${r.corsi.length} course${r.corsi.length === 1 ? "" : "s"} · ` +
     "your progress is kept on BrainMaster for this browser"
 }
 APRI.lezioni = () => { aggiornaCorsi().catch(e => $("l-servizio").textContent = e.message) }
-$("l-imposta").onclick = () => {
-  scegliModo("impostazioni")
-  evidenzia(document.querySelector('#imp-campi [data-k="base_url"]'))
-  avviso("Write the address of the BrainMaster service, then Save")
-}
 ricordaCampi("l-corso", "l-intro", "l-mosse")
 function statoLezione(s) {
   const [testo, classe] = {
@@ -1483,59 +1477,97 @@ $("d-via").onclick = async () => {
 }
 
 // ================================================================== setup
-const CAMPI = [
-  ["book", "Opening book (books/)", "libro"],
-  ["engine_usebook", "Play vs computer: the engine uses the book", "si"],
-  ["reference_db", "Your games, for Your games and gaps (pgn/)", "db"],
-  ["lichess_token", "Lichess token (set by Sign in with Lichess, or paste your own)", "segreto"],
-  ["lichess_cache_days", "Keep Lichess answers (days)", "numero"],
-  ["maxErrorsToConsider", "Solve positions: positions in play at once", "numero"],
-  ["correctsToSolve", "Solve positions: right answers in a row to leave the session", "numero"],
-  ["correctsToLearn", "Right answers in a row to learn a position for good", "numero"],
-  ["plan_depth", "Plans: depth (plies)", "numero"],
-  ["plan_min_share", "Plans: follow moves played at least this share", "numero"],
-  ["plan_min_games", "Plans: minimum master games", "numero"],
-  ["plan_max_branch", "Plans: moves followed per position", "numero"],
-  ["plan_min_support", "Plans: minimum support of a plan", "numero"],
-  ["plan_max_shown", "Plans: how many to show", "numero"],
-  ["base_url", "BrainMaster service URL (e.g. http://localhost:5000/api/)", "testo"],
-  ["admin_token", "BrainMaster admin token (only to create courses)", "segreto"],
+// [key, label, kind, explanation]; kind: si (a tick), libro, db, numero,
+// percento (kept as a share, shown as %), segreto. The groups in this order;
+// Advanced is closed until opened.
+const GRUPPI = [
+  ["Your games and the book", "", [
+    ["reference_db", "Your games", "db", "The PGN with your games: Your games and Repertoire gaps in Analysis read it"],
+    ["book", "Opening book", "libro", "A Polyglot book (.bin): its moves in Analysis, and in the bases that use the book"],
+    ["engine_usebook", "In Play the engine plays the book moves first", "si", "Only with an opening book"],
+  ]],
+  ["Solve positions", "", [
+    ["maxErrorsToConsider", "Positions in play at once", "numero", "How many positions a session goes round"],
+    ["correctsToSolve", "Right answers in a row to end the session", "numero", ""],
+    ["correctsToLearn", "Right answers in a row to learn a position for good", "numero",
+     "A learned position is not asked again; Reset learned in Files & bases brings it back"],
+  ]],
+  ["BrainMaster", "For who runs the site's BrainMaster: with its admin token you create courses from a base.", [
+    ["admin_token", "Admin token", "segreto", "Only to create courses"],
+  ]],
+  ["Advanced", "", [
+    ["lichess_token", "Lichess token", "segreto", "Set by Sign in with Lichess in Your accounts; or paste one of your own"],
+    ["lichess_cache_days", "Keep the Lichess answers for (days)", "numero", "The same question is not asked again for this long"],
+    ["plan_depth", "Plans: how far they look (half-moves)", "numero", "The master games are followed this many half-moves"],
+    ["plan_min_share", "Plans: follow the moves played in at least (%)", "percento", "Of the master games in that position"],
+    ["plan_min_games", "Plans: only positions with at least this many master games", "numero", ""],
+    ["plan_max_branch", "Plans: moves followed in each position", "numero", ""],
+    ["plan_min_support", "Plans: a plan counts when it is in at least (%) of the lines", "percento", ""],
+    ["plan_max_shown", "Plans: how many to show", "numero", ""],
+  ]],
 ]
+const percento = x => Math.round(x * 1000) / 10
+function campoSetup(k, testo, tipo, spiega, v) {
+  let input
+  if (tipo === "si") input = el("input", {type: "checkbox", checked: !!v[k]})
+  else if (tipo === "libro" || tipo === "db") {
+    input = el("select", {})
+    const valori = tipo === "libro" ? chiamaSubito("archivio", "file", "books").map(f => f.nome)
+                                    : chiamaSubito("archivio", "nomi_pgn", "pgn").map(n => [`/app/pgn/${n}.pgn`, n])
+    opzioni(input, valori, v[k] || "", "None")
+  } else input = el("input", {type: tipo === "segreto" ? "password" : tipo === "numero" || tipo === "percento" ? "number" : "text",
+                               step: tipo === "numero" ? "1" : tipo === "percento" ? "any" : null, autocomplete: "off",
+                               value: tipo === "percento" ? percento(v[k] ?? 0) : v[k] ?? ""})
+  Object.assign(input.dataset, {k, tipo, testo})
+  input.addEventListener("change", () => salvaCampo(input))
+  return el("label", {class: tipo === "segreto" ? "lungo" : null, title: spiega || null}, testo, input)
+}
+// where a book or Your games come from, when there are none
+function senzaFile(k) {
+  if (k === "book" && !chiamaSubito("archivio", "file", "books").length)
+    return el("div", {class: "riga"}, el("span", {class: "nota"}, "No opening book yet: upload one (.bin) into books."),
+              el("button", {class: "piccolo", onclick: () => scegliModo("file")}, "Files & bases"))
+  if (k !== "reference_db" || chiamaSubito("archivio", "nomi_pgn", "pgn").length) return null
+  const riga = azioniPartite(() => APRI.impostazioni())
+  riga.prepend(el("span", {class: "nota"}, "No games of yours yet:"))
+  return riga
+}
 APRI.impostazioni = () => {
   const v = chiamaSubito("archivio", "impostazioni")
   const box = $("imp-campi")
   box.innerHTML = ""
-  for (const [k, testo, tipo] of CAMPI) {
-    let input
-    if (tipo === "si") input = el("input", {type: "checkbox", "data-k": k, checked: !!v[k]})
-    else if (tipo === "libro") {
-      input = el("select", {"data-k": k})
-      opzioni(input, chiamaSubito("archivio", "file", "books").map(f => f.nome), v[k] || "", "None")
-    } else if (tipo === "db") {
-      input = el("select", {"data-k": k})
-      opzioni(input, chiamaSubito("archivio", "nomi_pgn", "pgn").map(n => [`/app/pgn/${n}.pgn`, n]), v[k] || "", "None")
-    } else input = el("input", {"data-k": k, type: tipo === "segreto" ? "password" : tipo === "numero" ? "number" : "text",
-                                step: tipo === "numero" ? "any" : null, value: v[k] ?? "", autocomplete: "off"})
-    box.append(el("label", {class: tipo === "segreto" ? "lungo" : null}, testo, input))
+  for (const [titolo, nota, campi] of GRUPPI) {
+    const corpo = [nota ? el("p", {class: "nota"}, nota) : null,
+                   el("div", {class: "campi"}, campi.map(([k, testo, tipo, spiega]) => campoSetup(k, testo, tipo, spiega, v))),
+                   campi.map(([k]) => senzaFile(k))]
+    box.append(titolo === "Advanced" ? el("details", {id: "imp-avanzate"}, el("summary", {}, titolo), corpo)
+                                     : el("div", {}, el("h3", {}, titolo), corpo))
   }
   $("acc-chesscom").value = v.chesscom_user || ""
   $("acc-lichess").value = v.lichess_user || ""
   statoLichess(v.lichess_token)
 }
+// one field, saved as soon as it changes; a number out of its limits is refused
+function salvaCampo(input) {
+  const {k, tipo, testo} = input.dataset
+  let valore = tipo === "si" ? input.checked : input.value
+  if (tipo === "numero" || tipo === "percento") valore = valore === "" ? null : Number(valore) / (tipo === "percento" ? 100 : 1)
+  const r = chiamaSubito("archivio", "imposta_campo", k, valore)
+  if (r.ok) {
+    avviso("Saved", "giusto")
+    if (k === "lichess_token") statoLichess(r.valore)
+    return
+  }
+  input.value = tipo === "percento" ? percento(r.valore ?? 0) : r.valore ?? ""
+  const da = tipo === "percento" ? percento(r.da) + "%" : r.da, a = tipo === "percento" ? percento(r.a) + "%" : r.a
+  avviso(`${testo.replace(/ \(.*\)$/, "")}: from ${da} to ${a}`)
+  evidenzia(input)
+}
 const valoriAccount = () => ({chesscom_user: $("acc-chesscom").value.trim(), lichess_user: $("acc-lichess").value.trim()})
-$("acc-salva").onclick = () => {
+for (const id of ["acc-chesscom", "acc-lichess"]) $(id).addEventListener("change", () => {
   chiamaSubito("archivio", "imposta", valoriAccount())
   avviso("Accounts saved", "giusto")
-}
-$("imp-salva").onclick = () => {
-  const valori = valoriAccount()        // what is written in Your accounts is not lost either
-  document.querySelectorAll("#imp-campi [data-k]").forEach(i => {
-    valori[i.dataset.k] = i.type === "checkbox" ? i.checked : i.type === "number" ? (i.value === "" ? null : Number(i.value)) : i.value
-  })
-  chiamaSubito("archivio", "imposta", valori)
-  avviso("Settings saved", "giusto")
-  APRI.impostazioni()
-}
+})
 
 // ================================================================== Sign in with Lichess
 // Lichess's own sign-in for pages (OAuth 2 with PKCE, no secret and no server):
