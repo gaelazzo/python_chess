@@ -8,6 +8,7 @@ use the desktop's presets, base names and counts (modes/improve.py,
 modes/study_advisor.py).
 """
 import asyncio
+import collections
 import os
 import time
 
@@ -371,23 +372,52 @@ async def migliora(user, color, focus, effort, limit=None, lichess_user=None, si
 # --------------------------------------------------------------------------- #
 # Study advisor (modes/study_advisor.py)
 # --------------------------------------------------------------------------- #
+def _base_consiglio(user, eco):
+    nicks = SA._parse_nicks(user)
+    return f"{'-'.join(nicks)}_{eco}" if len(nicks) > 1 else f"{user}_{eco}"
+
+
+def _giocatori(path, quanti=3):
+    """The names that play most games in the file, for a name that is not there."""
+    conta = collections.Counter()
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        while True:
+            h = chess.pgn.read_headers(fh)
+            if h is None:
+                break
+            for k in ("White", "Black"):
+                if h.get(k) and h.get(k) != "?":
+                    conta[h[k]] += 1
+    return [n for n, _ in conta.most_common(quanti)]
+
+
 def consiglio(user, color, pgn):
-    path = os.path.join(pgngamelist.PGN_FOLDER, pgn + ".pgn")
     if not SA._parse_nicks(user):
-        return {"ok": False, "messaggio": "Enter your user name"}
-    if not os.path.isfile(path):
-        return {"ok": False, "messaggio": "Choose a PGN file"}
+        return {"ok": False, "messaggio": "Write your user name"}
+    path = os.path.join(pgngamelist.PGN_FOLDER, (pgn or "") + ".pgn")
+    if not pgn or not os.path.isfile(path):
+        return {"ok": False, "messaggio": "Choose the file of your games"}
     stats = SA.analyze_pgn(path, user, color)
-    return {"ok": True, "righe": [{"eco": s.eco, "partite": s.num_games, "w": s.wins, "d": s.draws,
-                                   "l": s.losses, "win": round(s.win_rate * 100), "deficit": round(s.score, 1)}
-                                  for s in stats]}
+    righe = []
+    for s in stats:
+        base = _base_consiglio(user, s.eco)
+        lb = learningBases.get(base)
+        righe.append({"eco": s.eco, "partite": s.num_games, "w": s.wins, "d": s.draws, "l": s.losses,
+                      "win": round(s.win_rate * 100), "deficit": round(s.score, 1), "base": base,
+                      "da_ripassare": _conti(lb)[1] if lb is not None else None})
+    out = {"ok": True, "righe": righe, "partite": sum(s.num_games for s in stats)}
+    if not righe:
+        nomi = _giocatori(path)
+        out["messaggio"] = f"No games of '{user}' in {pgn}.pgn" + (
+            f": the names that play most there are {', '.join(nomi)}" if nomi else "")
+    return out
 
 
 async def consiglio_apertura(eco, user, color, pgn):
     """Click on a row: analyse only that ECO into <user>_<ECO> and practise it."""
     path = os.path.join(pgngamelist.PGN_FOLDER, pgn + ".pgn")
     nicks = SA._parse_nicks(user)
-    base_name = f"{'-'.join(nicks)}_{eco}" if len(nicks) > 1 else f"{user}_{eco}"
+    base_name = _base_consiglio(user, eco)
     lb = learningBases.get(base_name)
     if lb is None:
         lb = LearningBase(16, 80, 0.5, True)
@@ -410,8 +440,13 @@ async def consiglio_apertura(eco, user, color, pgn):
     lb.save()
     archivio.salva()
     if not lb.positions:
-        return {"ok": False, "messaggio": f"No mistake positions found for {eco}."}
-    return {"ok": True, "base": base_name, "posizioni": len(lb.positions)}
+        if stopped:
+            return {"ok": False, "messaggio": f"Stopped: no mistakes found in the {eco} games analysed so far"}
+        return {"ok": False, "a_improve": True, "messaggio":
+                f"In the first {lb.movesToAnalyze} moves of your {total} {eco} game{'s' if total != 1 else ''} the "
+                f"engine finds no mistake of yours: the points were lost later. Improve looks for the mistakes "
+                f"in the whole game."}
+    return {"ok": True, "base": base_name, "posizioni": len(lb.positions), "da_ripassare": _conti(lb)[1]}
 
 
 AZIONI = {

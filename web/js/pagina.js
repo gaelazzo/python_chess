@@ -1292,10 +1292,24 @@ function allenati(base) {
 }
 
 // ================================================================== study advisor
+// the names of the ECO codes (web/dati/eco.json, from the Lichess openings, public domain)
+let NOMI_ECO = null
+async function nomiEco() {
+  if (!NOMI_ECO) {
+    try { const r = await fetch("dati/eco.json"); NOMI_ECO = r.ok ? await r.json() : {} } catch (e) { NOMI_ECO = {} }
+  }
+  return NOMI_ECO
+}
+// the file that is Your games, without .pgn
+const tuePartite = () => (chiamaSubito("archivio", "impostazioni").reference_db || "").split(/[\\/]/).pop().replace(/\.pgn$/i, "")
 APRI.consiglio = () => {
-  opzioni($("c-pgn"), chiamaSubito("archivio", "nomi_pgn", "pgn"), preferenze()["c-pgn"])
+  const nomi = chiamaSubito("archivio", "nomi_pgn", "pgn")
+  opzioni($("c-pgn"), nomi, preferenze()["c-pgn"] || tuePartite(), nomi.length ? undefined : "no games yet")
+  $("c-benvenuto").hidden = nomi.length > 0
+  $("c-via").disabled = $("c-pgn").disabled = !nomi.length
+  if (!nomi.length) $("c-azioni").replaceChildren(azioniPartite(() => APRI.consiglio()))
   const a = account()
-  if (!$("c-user").value.trim()) $("c-user").value = [a.chesscom, a.lichess].filter(Boolean).join(",")
+  if (!$("c-user").value.trim()) $("c-user").value = [a.chesscom, a.lichess].filter(Boolean).join(", ")
 }
 $("c-pgn").addEventListener("change", () => ricorda("c-pgn", $("c-pgn").value))
 $("c-via").onclick = async () => {
@@ -1304,23 +1318,38 @@ $("c-via").onclick = async () => {
   const box = $("c-esito")
   box.innerHTML = ""
   if (!r) return
-  if (!r.ok) { box.append(el("p", {class: "esito-ko"}, r.messaggio)); return }
-  if (!r.righe.length) { box.append(el("p", {}, `No games by '${user}' found in ${pgn}.pgn`)); return }
-  const massimo = Math.max(...r.righe.map(x => x.deficit), 1)
-  const tab = el("table", {}, el("tr", {}, el("th", {}, "ECO"), el("th", {class: "n"}, "Games"), el("th", {class: "n"}, "W/D/L"),
-                                     el("th", {class: "n"}, "Win %"), el("th", {}, "Points lost"), el("th", {}, "")))
-  r.righe.forEach(x => tab.append(el("tr", {class: "cliccabile", title: "Analyse these games and practise their mistakes",
-    onclick: async () => {
-      const y = await lavoro(`Analysing your ${x.eco} games…`, () => chiama("lavori", "consiglio_apertura", x.eco, user, colore, pgn))
-      if (!y) return
-      if (!y.ok) { finestra(x.eco, y.messaggio); return }
-      allenati(y.base)
-    }},
-    el("td", {}, x.eco), el("td", {class: "n"}, x.partite), el("td", {class: "n"}, `${x.w}/${x.d}/${x.l}`),
-    el("td", {class: "n"}, x.win + "%"),
-    el("td", {}, el("div", {class: "barra", style: `width:${Math.max(2, 100 * x.deficit / massimo)}%`, title: x.deficit})),
-    el("td", {}, el("button", {class: "piccolo"}, "Practise")))))
-  box.append(el("p", {class: "nota"}, `${r.righe.reduce((a, x) => a + x.partite, 0)} games, ${r.righe.length} ECO codes, the costliest first.`), tab)
+  if (!r.ok || !r.righe.length) { box.append(el("p", {class: "esito-ko"}, r.messaggio)); return }
+  const eco = await nomiEco()
+  const perse = r.righe.filter(x => x.deficit > 0), altre = r.righe.filter(x => !(x.deficit > 0))
+  const massimo = Math.max(...perse.map(x => x.deficit), 1)
+  const pratica = x => x.da_ripassare ? `Practise (${x.da_ripassare})` : "Practise"
+  const riga = x => {
+    const bottone = el("button", {class: "piccolo"}, pratica(x))
+    return el("tr", {class: "cliccabile", title: "Look for your mistakes in these games and practise them",
+      onclick: async () => {
+        const y = await lavoro(`Analysing your ${x.eco} games…`, () => chiama("lavori", "consiglio_apertura", x.eco, user, colore, pgn))
+        if (!y) return
+        if (!y.ok) { finestra(`${x.eco} ${eco[x.eco] || ""}`, y.messaggio, y.a_improve ? [["Improve", () => scegliModo("migliora")]] : []); return }
+        bottone.textContent = pratica(y)
+        allenati(y.base)
+      }},
+      el("td", {}, x.eco), el("td", {}, eco[x.eco] || ""), el("td", {class: "n"}, x.partite), el("td", {class: "n"}, `${x.w}/${x.d}/${x.l}`),
+      el("td", {class: "n"}, x.win + "%"),
+      el("td", {}, x.deficit > 0 ? el("div", {class: "punti"},
+        el("div", {class: "barra", style: `width:${Math.max(2, Math.round(90 * x.deficit / massimo))}px`}), el("span", {}, String(x.deficit))) : ""),
+      el("td", {}, bottone))
+  }
+  const tabella = righe => el("table", {},
+    el("tr", {}, el("th", {}, "ECO"), el("th", {}, "Opening"), el("th", {class: "n"}, "Games"), el("th", {class: "n"}, "W/D/L"),
+       el("th", {class: "n", title: "A draw is half a point"}, "Score %"),
+       el("th", {title: "The points below 50%: a loss is 1, a draw a half"}, "Points lost"), el("th", {}, "")),
+    righe.map(riga))
+  box.append(el("p", {class: "nota"}, `${plurale(r.partite, "game")} of ${user} in ${plurale(r.righe.length, "opening")}. `
+    + (perse.length ? "At the top those that cost you the most points: click one to look for your mistakes in its first 16 moves and practise them."
+                    : "You score 50% or more in every opening.")))
+  if (perse.length) box.append(tabella(perse))
+  if (altre.length) box.append(el("details", {id: "c-altre"},
+    el("summary", {}, `${plurale(altre.length, "opening")} where you score 50% or more`), tabella(altre)))
 }
 
 // ================================================================== files & bases

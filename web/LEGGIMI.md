@@ -28,7 +28,9 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
 - **BrainMaster**: le lezioni del servizio BrainMaster, come `modes/brainmaster.py` (vedi sotto), e la creazione di
   un corso da una base con lezioni, come Tools → Create Course for BrainMaster.
 - **Improve** e **Study advisor**: le procedure del desktop (`modes/improve.py`, `modes/study_advisor.py`), con le
-  stesse impostazioni e gli stessi nomi delle basi.
+  stesse impostazioni e gli stessi nomi delle basi. I nomi delle aperture accanto ai codici ECO stanno in
+  `web/dati/eco.json`, fatto da `web/dati/crea_eco.py` con l'elenco aperto delle aperture di Lichess
+  (lichess-org/chess-openings, pubblico dominio, CC0): per ogni codice la riga più corta della famiglia più frequente.
 - **Files & bases**: le basi (crea, ripristina le imparate, togli, allena), gli strumenti (aggiorna una base con un
   PGN, srotola un PGN, scarica le partite da Chess.com o Lichess), i file delle cartelle da caricare, scaricare,
   togliere. Le basi del desktop si portano caricando `base_<nome>.json` e `<nome>.csv` in `data`.

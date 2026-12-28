@@ -260,10 +260,44 @@ def test_study_advisor_and_focused_analysis(motore, cartelle):
     assert r["ok"]
     righe = {x["eco"]: x for x in r["righe"]}
     assert righe["C20"]["partite"] == 2 and righe["C50"]["partite"] == 1
-    assert not lavori.consiglio("", None, "games")["ok"]
-    assert not lavori.consiglio("me", None, "missing")["ok"]
+    assert righe["C20"]["base"] == "me_C20" and righe["C20"]["da_ripassare"] is None
+    assert r["partite"] == 3
+    assert lavori.consiglio("", None, "games")["messaggio"] == "Write your user name"
+    assert lavori.consiglio("me", None, "missing")["messaggio"] == "Choose the file of your games"
+    assert lavori.consiglio("me", None, "")["messaggio"] == "Choose the file of your games"
     y = esegui(lavori.consiglio_apertura("C20", "me", None, "games"))
-    assert y["base"] == "me_C20"
+    assert y["base"] == "me_C20" and y["da_ripassare"] == y["posizioni"] > 0
     lb = learningBases["me_C20"]
     assert (lb.movesToAnalyze, lb.blunderValue, lb.ponderTime, lb.useBook) == (16, 80, 0.5, True)
     assert not esegui(lavori.consiglio_apertura("A00", "me", None, "games"))["ok"]
+    # the row now says how many positions are to practise
+    assert {x["eco"]: x for x in lavori.consiglio("me", None, "games")["righe"]}["C20"]["da_ripassare"] == y["da_ripassare"]
+
+
+def test_study_advisor_a_name_not_in_the_file_gets_the_names_that_are(cartelle):
+    scrivi_pgn(cartelle / "pgn", "games.pgn", PARTITE)
+    r = lavori.consiglio("nobody", None, "games")
+    assert r["ok"] and r["righe"] == []
+    assert r["messaggio"] == "No games of 'nobody' in games.pgn: the names that play most there are me, other"
+
+
+def test_study_advisor_no_mistake_in_the_first_moves_says_where_to_look(cartelle, monkeypatch):
+    scrivi_pgn(cartelle / "pgn", "games.pgn", PARTITE)
+
+    async def niente(*a, **k):
+        return False
+    monkeypatch.setattr(lavori, "analizza_pgn", niente)
+    y = esegui(lavori.consiglio_apertura("C20", "me", None, "games"))
+    assert not y["ok"] and y["a_improve"]
+    assert y["messaggio"] == ("In the first 16 moves of your 2 C20 games the engine finds no mistake of yours: "
+                              "the points were lost later. Improve looks for the mistakes in the whole game.")
+
+
+def test_the_names_of_the_eco_codes():
+    """web/dati/eco.json, from the Lichess openings (public domain): the shortest
+    line of the most frequent family of each code."""
+    with open(os.path.join(os.path.dirname(lavori.__file__), "..", "dati", "eco.json"), encoding="utf-8") as fh:
+        nomi = json.load(fh)
+    assert len(nomi) == 500 and min(nomi) == "A00" and max(nomi) == "E99"
+    assert nomi["B07"] == "Pirc Defense" and nomi["C20"] == "King's Pawn Game" and nomi["B20"] == "Sicilian Defense"
+    assert nomi["C44"] == "Scotch Game, Ponziani Opening…"

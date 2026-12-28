@@ -117,6 +117,18 @@ prova("finali: without files the page offers the basic endgames", async p => {
   await aspettaMessaggio(p, /Press U to set up the position/)
 })
 
+prova("consiglio: without games the page offers to get them", async p => {
+  await modo(p, "consiglio")
+  verifica(!(await p.valuta(`document.querySelector("#c-benvenuto").hidden`)), "no first-visit panel without games")
+  verifica(await p.valuta(`document.querySelector("#c-via").disabled && document.querySelector("#c-pgn").disabled`), "Analyse is on without games")
+  verifica((await p.testo("#c-pgn")) === "no games yet", "games: " + await p.testo("#c-pgn"))
+  const bottoni = await p.valuta(`[...document.querySelectorAll("#c-azioni button")].map(b => b.innerText).join("|")`)
+  verifica(bottoni === "Write your Chess.com or Lichess user|Upload a PGN of your games…", "buttons: " + bottoni)
+  await p.clicSu("#c-azioni button.primario")
+  verifica(await p.valuta(`document.querySelector('.schermo[data-modo="impostazioni"]').classList.contains("attivo")`), "not sent to Your accounts")
+  await modo(p, "analisi")
+})
+
 prova("file: upload the PGNs and create a base", async p => {
   await modo(p, "file")
   await p.carica("#carica-pgn", path.join(DATI, "miepartite.pgn"))
@@ -365,12 +377,29 @@ prova("consiglio: results by opening, then practice", async p => {
   await modo(p, "consiglio")
   await p.scrivi("#c-user", "me")
   await p.scegli("#c-pgn", "miepartite")
+  verifica(await p.valuta(`document.querySelector("#c-benvenuto").hidden`), "first-visit panel with games")
+  // a name that is not in the file: the names that are
+  await p.scrivi("#c-user", "nobody")
+  await p.clicSu("#c-via")
+  await p.aspetta(`document.querySelector("#c-esito").innerText.includes("No games of 'nobody'")`)
+  verifica((await p.testo("#c-esito")) === "No games of 'nobody' in miepartite.pgn: the names that play most there are me, other",
+           "wrong name: " + await p.testo("#c-esito"))
+  // me scores 50% in C20 (a win and a loss): the opening is among the others, with its name
+  await p.scrivi("#c-user", "me")
   await p.clicSu("#c-via")
   await p.aspetta(`document.querySelectorAll("#c-esito tr").length === 2`)
-  verifica((await p.testo("#c-esito")).includes("C20"), "no C20 row")
-  await p.clicSu("#c-esito tr:nth-child(2)")
+  const esito = await p.testo("#c-esito")
+  verifica(esito.startsWith("2 games of me in 1 opening. You score 50% or more in every opening.")
+           && esito.includes("1 opening where you score 50% or more"), "advisor: " + esito)
+  await p.clicSu("#c-altre summary")
+  verifica(/^C20\s+King's Pawn Game\s+2\s+1\/0\/1\s+50%/.test(await p.testo("#c-altre tr:nth-child(2)")),
+           "C20 row: " + await p.testo("#c-altre tr:nth-child(2)"))
+  await p.clicSu("#c-altre tr:nth-child(2)")
   await p.aspetta(`document.querySelector('.schermo[data-modo="posizioni"]').classList.contains("attivo")`, 60000)
   verifica((await p.testo("#p-conti")).includes("me_C20"), "not training me_C20: " + await p.testo("#p-conti"))
+  // back: the row says how many positions are to practise
+  await modo(p, "consiglio")
+  verifica(/^Practise \(\d+\)$/.test(await p.testo("#c-altre tr:nth-child(2) button")), "button: " + await p.testo("#c-altre tr:nth-child(2) button"))
 })
 
 prova("impostazioni and storage survive a reload", async p => {

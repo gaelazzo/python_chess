@@ -137,9 +137,22 @@ versionamento [semantico](https://semver.org/lang/it/).
   games since the last time: your bases are as before»; un nome sbagliato
   «Lichess: there is no user 'x'» senza altre righe. All'apertura le basi già
   fatte per quei nomi, con le posizioni da ripassare e **Practise**.
-- **Test della versione web**: `tests/web/` (117 test, con la suite: un motore
+- **Web, Study advisor più chiaro.** Senza partite un riquadro dice che
+  l'advisor legge le tue partite e offre **Download my games** (gli account di
+  Setup; senza account porta a Your accounts) e **Upload a PGN**; Analyse è
+  spento. Games parte dal file che è Your games; il campo è «Your names», già
+  riempito dagli account; un nome che non c'è dice i nomi più presenti nel
+  file. Accanto al codice il nome dell'apertura («B50 Sicilian Defense: Modern
+  Variations»), da `web/dati/eco.json` (l'elenco aperto delle aperture di
+  Lichess, pubblico dominio; lo rifà `web/dati/crea_eco.py`). In testa le
+  aperture dove perdi punti, con il numero accanto alla barra; le altre in
+  «27 openings where you score 50% or more», da aprire; «Win %» diventa
+  «Score %». Se nelle prime 16 mosse non c'è un errore lo dice («the points
+  were lost later. Improve looks for the mistakes in the whole game»), con
+  **Improve**; un'apertura già analizzata mostra **Practise (3)**.
+- **Test della versione web**: `tests/web/` (120 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
-  confrontata con quella del desktop) e `web/test/prove.mjs` (23 test nella
+  confrontata con quella del desktop) e `web/test/prove.mjs` (24 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
   finto e BrainMaster con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un

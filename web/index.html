@@ -392,10 +392,14 @@
     <div class="schermo largo" data-modo="consiglio">
       <div class="pannello">
         <h2>Study advisor</h2>
-        <p class="nota">Which openings cost you the most points: your results by ECO code. Click a row to analyse
-          only those games and practise their mistakes.</p>
+        <p class="nota">Which openings cost you the most points: your results opening by opening, from your games.
+          Click one to look for your mistakes in its first moves and practise them.</p>
+        <div class="benvenuto" id="c-benvenuto" hidden>
+          <p>The Study advisor reads your games, and there are none in this browser yet.</p>
+          <div id="c-azioni"></div>
+        </div>
         <div class="campi">
-          <label>You (nicks separated by commas) <input id="c-user"></label>
+          <label title="Your names in the games, separated by commas when more than one">Your names <input id="c-user" placeholder="name, other name"></label>
           <label>You play <select id="c-colore"><option value="">Both</option><option value="w">White</option><option value="b">Black</option></select></label>
           <label>Games <select id="c-pgn"></select></label>
         </div>
