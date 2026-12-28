@@ -37,6 +37,10 @@ class SenzaAccesso(RuntimeError):
     more. The page then offers Sign in with Lichess."""
 
 
+class NonTrovato(RuntimeError):
+    """The site has no user with that name (a 404 on the games)."""
+
+
 def progresso(testo):
     """A line of progress for the page (the long jobs)."""
     try:
@@ -169,7 +173,7 @@ async def scarica_chesscom(user, output_file, color=None, max_games=None):
     firme, cutoff = CC._read_existing_state(percorso)
     stato, testo = await _testo(f"https://api.chess.com/pub/player/{user.lower()}/games/archives")
     if stato == 404:
-        raise RuntimeError(f"Chess.com user '{user}' not found")
+        raise NonTrovato(f"Chess.com user '{user}' not found")
     if stato != 200:
         raise RuntimeError(f"Chess.com answered {stato}")
     archivi = json.loads(testo).get("archives") or []
@@ -236,7 +240,7 @@ async def scarica_lichess(user, output_file, color=None, max_games=None):
     stato, testo = await _testo(f"https://lichess.org/api/games/user/{user}?" + urllib.parse.urlencode(params),
                                 {"Accept": "application/x-chess-pgn"})
     if stato == 404:
-        raise RuntimeError(f"Lichess user '{user}' not found")
+        raise NonTrovato(f"Lichess user '{user}' not found")
     if stato != 200:
         raise RuntimeError(f"Lichess answered {stato}")
     tenute = []

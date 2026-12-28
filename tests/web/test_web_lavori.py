@@ -62,7 +62,8 @@ def test_same_base_as_the_desktop(motore, pagina, cartelle):
     esegui(lavori.analizza_pgn("games", "me", web, "test", 3))
     assert _istantanea(web) == _istantanea(desktop)
     assert len(web.positions) > 0
-    assert pagina.righe[-1] == "test: analyzing 3/3"
+    # the game and, after two games, the time left
+    assert pagina.righe[-3:] == ["test: game 1 of 3", "test: game 2 of 3", "test: game 3 of 3 · less than a minute left"]
 
 
 def test_same_watermark_and_rerun_dedup(motore, cartelle):
@@ -185,7 +186,52 @@ def test_improve_makes_your_games_when_none_is_set(motore, internet, cartelle):
 def test_improve_reports_a_site_without_games(internet):
     internet["https://lichess.org/api/games/user/me"] = (200, "")
     r = esegui(lavori.migliora("", None, "tactics", "quick", None, "me", "lichess"))
-    assert r["risultati"] == [] and "No games" in r["avvisi"][0]
+    assert r["risultati"] == [] and r["avvisi"] == ["Lichess: 'me' has no games"] and r["titolo"] == ""
+
+
+def test_improve_says_what_it_read_and_the_second_time_that_nothing_is_new(motore, internet, cartelle):
+    internet["https://lichess.org/api/games/user/me"] = (200, PARTITE)
+    r = esegui(lavori.migliora("", None, "both", "quick", None, "me", "lichess"))
+    assert r["titolo"] == "Analysis complete"
+    assert r["letture"] == ["Lichess: 3 new games of me", "me_games.pgn is now Your games in Analysis"]
+    tattica = r["risultati"][0]
+    assert tattica["lette"] == 3 and tattica["nuovi_errori"] == tattica["posizioni"] == tattica["da_ripassare"] > 0
+    r = esegui(lavori.migliora("", None, "both", "quick", None, "me", "lichess"))
+    assert r["titolo"] == "No new games since the last time: your bases are as before"
+    assert r["letture"] == ["Lichess: no new games of me"]
+    assert [(x["lette"], x["nuovi_errori"]) for x in r["risultati"]] == [(0, 0), (0, 0)]
+    assert r["risultati"][0]["da_ripassare"] == tattica["da_ripassare"]
+
+
+def test_improve_a_user_that_does_not_exist_and_no_names(internet):
+    internet["https://lichess.org/api/games/user/ghost"] = (404, "")
+    r = esegui(lavori.migliora("", None, "tactics", "quick", None, "ghost", "lichess"))
+    assert r["avvisi"] == ["Lichess: there is no user 'ghost'"] and r["risultati"] == [] and r["titolo"] == ""
+    assert esegui(lavori.migliora("", None, "tactics", "quick", None, "", "lichess"))["messaggio"] == "Write your Lichess user"
+    assert esegui(lavori.migliora("", None, "tactics", "quick", None, "", "both"))["messaggio"] == \
+        "Write your Chess.com or Lichess user"
+
+
+def test_improve_estimate_in_plain_words():
+    """Measured in the page on real games: about 10 seconds a game with Quick
+    and both kinds of analysis, about 18 with Balanced."""
+    assert lavori.durata(30) == "less than a minute"
+    assert lavori.durata(600) == "about 10 minutes"
+    assert lavori.durata(9000) == "about 2.5 hours"
+    assert lavori.stima(100, "both", "quick") == "about 16 minutes"
+    assert lavori.stima(100, "both", "balanced") == "about 34 minutes"
+    assert lavori.stima(None, "both", "quick") == ""
+
+
+def test_improve_bases_already_made_for_who_comes_back(motore, internet, cartelle):
+    assert lavori.basi_di("", "me", "lichess") == []
+    internet["https://lichess.org/api/games/user/me"] = (200, PARTITE)
+    esegui(lavori.migliora("", None, "both", "quick", None, "me", "lichess"))
+    b = lavori.basi_di("", "me", "lichess")
+    assert [(x["base"], x["etichetta"], x["fino"]) for x in b] == [
+        ("me_tactics", "Tactics", "2026-12-10"), ("me_openings", "Openings", "2026-12-10")]
+    assert b[0]["da_ripassare"] == b[0]["posizioni"] > 0
+    assert lavori.basi_di("someone", "", "chesscom") == []
 
 
 def test_stop_during_a_chesscom_download_writes_nothing(internet, cartelle, monkeypatch):

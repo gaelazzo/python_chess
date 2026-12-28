@@ -370,19 +370,20 @@
     <div class="schermo largo" data-modo="migliora">
       <div class="pannello">
         <h2>Improve from your games</h2>
-        <p class="nota">Build a personalised training set from your own online games: download them, let the engine
-          find your mistakes, and practise them. Each account keeps its own bases, and every run only reads the games
-          played since the previous one.</p>
+        <p class="nota">Downloads your games from Chess.com or Lichess, the engine looks for your mistakes and you
+          practise them in Solve positions. The next time only the new games are read.</p>
+        <div id="i-basi"></div>
         <div class="campi">
           <label>Chess.com user <input id="i-chesscom"></label>
           <label>Lichess user <input id="i-lichess"></label>
           <label>Site <select id="i-sito"><option value="chesscom">Chess.com</option><option value="lichess">Lichess</option><option value="both">Both</option></select></label>
-          <label>You play <select id="i-colore"><option value="w">White</option><option value="b">Black</option><option value="">Both</option></select></label>
-          <label>Games <select id="i-quante"><option value="500">Last 500</option><option value="1000" selected>Last 1000</option><option value="2000">Last 2000</option><option value="">All</option></select></label>
-          <label>Focus <select id="i-focus"><option value="tactics">Tactics</option><option value="openings">Openings</option><option value="both" selected>Both</option></select></label>
-          <label>Accuracy <select id="i-sforzo"><option value="quick">Quick</option><option value="balanced" selected>Balanced</option><option value="thorough">Thorough</option></select></label>
+          <label>You play <select id="i-colore"><option value="" selected>Both</option><option value="w">White</option><option value="b">Black</option></select></label>
+          <label>Games <select id="i-quante"><option value="50">Last 50</option><option value="100" selected>Last 100</option><option value="200">Last 200</option><option value="500">Last 500</option><option value="1000">Last 1000</option><option value="2000">Last 2000</option><option value="">All</option></select></label>
+          <label title="Tactics: the mistakes in the whole game. Openings: the first moves, checked with the book">Focus <select id="i-focus"><option value="tactics">Tactics: whole game</option><option value="openings">Openings: first moves</option><option value="both" selected>Both</option></select></label>
+          <label title="Thorough is slower and finds more">Accuracy <select id="i-sforzo"><option value="quick">Quick</option><option value="balanced" selected>Balanced</option><option value="thorough">Thorough (slower)</option></select></label>
         </div>
         <div class="riga"><button id="i-via" class="primario">Start</button></div>
+        <p class="nota" id="i-stima"></p>
         <div id="i-esito"></div>
       </div>
     </div>

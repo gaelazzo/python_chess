@@ -507,6 +507,46 @@ prova("account: written once, used by Improve, Download and Your games", async p
   }
 })
 
+// ------------------------------------------------------------------ Improve
+// The games of Tester answered by the test; the accounts of Setup are those of
+// the test before.
+prova("improve: the estimate, what it read, the bases for who comes back", async p => {
+  const partite = (await readFile(path.join(DATI, "miepartite.pgn"), "utf-8")).replaceAll('"me"', '"Tester"')
+  await p.intercetta("https://lichess.org/*", req => req.method === "OPTIONS" ? {status: 204} : {body: partite})
+  try {
+    await modo(p, "migliora")
+    // the site from the names written, both colours, the last 100 games, with the time it takes
+    const campi = await p.valuta(`["i-sito", "i-colore", "i-quante"].map(id => document.getElementById(id).value).join("|")`)
+    verifica(campi === "both||100", "Improve starts from: " + campi)
+    let stima = await p.testo("#i-stima")
+    verifica(stima.startsWith("The first time it takes about 34 minutes"), "estimate: " + stima)
+    await p.scegli("#i-sito", "lichess")
+    await p.scegli("#i-sforzo", "quick")
+    stima = await p.testo("#i-stima")
+    verifica(stima.startsWith("The first time it takes about 16 minutes"), "estimate with Quick: " + stima)
+    await p.clicSu("#i-via")
+    await p.aspetta(`document.querySelector("#i-esito").innerText.includes("Analysis complete")`, 120000)
+    const esito = await p.testo("#i-esito")
+    verifica(esito.includes("Lichess: 2 new games of Tester")
+             && /Tactics: 2 games analysed, \d+ new mistakes? · \d+ positions? to practise/.test(esito), "result: " + esito)
+    // again: nothing new, and it says so
+    await p.clicSu("#i-via")
+    await p.aspetta(`document.querySelector("#i-esito").innerText.includes("No new games since the last time")`, 60000)
+    verifica((await p.testo("#i-esito")).includes("Lichess: no new games of Tester"), "second run: " + await p.testo("#i-esito"))
+    // who comes back sees the bases made, and practises them
+    await p.valuta(`document.querySelector("#i-esito").innerHTML = ""`)
+    await modo(p, "analisi")
+    await modo(p, "migliora")
+    const basi = await p.testo("#i-basi")
+    verifica(/^Your bases\s+Tactics: \d+ positions? to practise · games up to 2026-11-05/.test(basi), "bases: " + basi)
+    await p.clicSu("#i-basi button.primario")
+    await p.aspetta(`document.querySelector("#p-stato").innerText.includes("to move")`)
+  } finally {
+    await p.intercetta(null)
+  }
+  await modo(p, "analisi")
+})
+
 // ------------------------------------------------------------------ BrainMaster
 // A BrainMaster answered by the test (as the service with cors_origins: the
 // preflight allows the student headers), so the screen is tried without a service.

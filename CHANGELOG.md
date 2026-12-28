@@ -122,9 +122,24 @@ versionamento [semantico](https://semver.org/lang/it/).
   **Start a lesson**. **Create a course** si vede solo col token di
   amministratore in Setup. Una frase dice che i progressi restano su
   BrainMaster per questo browser.
-- **Test della versione web**: `tests/web/` (113 test, con la suite: un motore
+- **Web, Improve più chiaro.** La nota dice cosa fa (scarica le partite, il
+  motore cerca gli errori, si ripassano in Solve positions; la volta dopo solo
+  le partite nuove). Nel web si parte da **You play: Both** (prima White: le
+  partite col Nero restavano fuori senza dirlo) e da **Last 100**, con 50 e
+  200 in più; Site segue i nomi scritti. Sotto Start quanto dura la prima
+  volta («about 16 minutes»: misurato nella pagina su partite vere, circa 10
+  secondi a partita con Quick e 18 con Balanced) e che la pagina deve restare
+  aperta. L'avanzamento dice il tempo che manca («Tactics: game 12 of 100 ·
+  about 8 minutes left», anche in Update learning base e Study advisor). I
+  risultati in parole semplici: le partite nuove scaricate, quali sono
+  diventate Your games, per ciascuna analisi le partite lette, gli errori
+  nuovi, le posizioni da ripassare e **Practise**; la seconda volta «No new
+  games since the last time: your bases are as before»; un nome sbagliato
+  «Lichess: there is no user 'x'» senza altre righe. All'apertura le basi già
+  fatte per quei nomi, con le posizioni da ripassare e **Practise**.
+- **Test della versione web**: `tests/web/` (117 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
-  confrontata con quella del desktop) e `web/test/prove.mjs` (22 test nella
+  confrontata con quella del desktop) e `web/test/prove.mjs` (23 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
   finto e BrainMaster con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un

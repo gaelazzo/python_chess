@@ -9,6 +9,7 @@ modes/study_advisor.py).
 """
 import asyncio
 import os
+import time
 
 import chess
 import chess.pgn
@@ -118,12 +119,22 @@ class PgnAnalizzatore(analyzer.PgnAnalyzer):
 
 async def analizza_pgn(pgn, player, lb, etichetta, totale, eco=None, use_analyzed_range=False,
                        min_date=None, base_conteggio=0):
-    """analyzer.analyzePgn with the page's engine; True if the user stopped it."""
+    """analyzer.analyzePgn with the page's engine; True if the user stopped it.
+    The progress line says the game and, after two games, the time left."""
     pg = PgnAnalizzatore(player, pgn, lb, eco=eco, use_analyzed_range=use_analyzed_range, min_date=min_date)
+    inizio = time.monotonic()
 
     def progress(n):
+        fatte = n - 1                      # games finished in this call
         n += base_conteggio
-        rete.progresso(f"{etichetta}: analyzing {n}/{totale}" if totale else f"{etichetta}: analyzing game {n}")
+        if not totale:
+            rete.progresso(f"{etichetta}: game {n}")
+        else:
+            testo = f"{etichetta}: game {n} of {totale}"
+            if fatte >= 2:
+                resto = (time.monotonic() - inizio) / fatte * (totale - n + 1)
+                testo += f" · {durata(resto)} left"
+            rete.progresso(testo)
         return rete.interrotto()
     return await pg.analizza_archivio(progress)
 
@@ -225,14 +236,77 @@ async def scarica_mie():
 # --------------------------------------------------------------------------- #
 # Improve from your games (modes/improve.py)
 # --------------------------------------------------------------------------- #
+def durata(secondi):
+    """A time in plain words: "less than a minute", "about 8 minutes", "about 2.5 hours"."""
+    if secondi < 60:
+        return "less than a minute"
+    minuti = round(secondi / 60)
+    if minuti < 90:
+        return f"about {minuti} minute{'s' if minuti != 1 else ''}"
+    ore = round(secondi / 1800) / 2
+    return f"about {ore:g} hours"
+
+
+# Seconds of analysis for a game of the sites, measured in the page on real games
+# (about 55 half-moves): the openings analyse every move up to their limit, the
+# tactics stop at the first mistake, so about three quarters of the game.
+SEMIMOSSE = 55
+
+
+def _secondi_a_partita(focus, effort):
+    s = 0
+    for f in (["tactics", "openings"] if focus == "both" else [focus]):
+        prm = IM.PRESETS[f][effort]
+        if prm.useBook:
+            s += prm.movesToAnalyze * prm.ponderTime
+        else:
+            s += min(prm.movesToAnalyze, SEMIMOSSE) * prm.ponderTime * 0.75
+    return s
+
+
+def stima(limit, focus, effort):
+    """How long the first run takes, in plain words; "" for All (it depends on
+    how many games there are)."""
+    if not limit:
+        return ""
+    return durata(limit * _secondi_a_partita(focus, effort))
+
+
+def _conti(lb):
+    imparate = sum(1 for p in lb.positions.values() if p.skip)
+    return len(lb.positions), len(lb.positions) - imparate
+
+
+def basi_di(user, lichess_user, site):
+    """The Improve bases already made for these names: who comes back practises
+    them without analysing again."""
+    accounts = IM._accounts(user, lichess_user, site)
+    multi = len(accounts) > 1
+    out = []
+    for site_key, nick in accounts:
+        for f in ("tactics", "openings"):
+            lb = learningBases.get(f"{nick}_{f}")
+            if lb is None:
+                continue
+            posizioni, da_ripassare = _conti(lb)
+            fino = lb.lastAnalyzed(nick)
+            out.append({"focus": f, "base": f"{nick}_{f}", "nick": nick, "posizioni": posizioni,
+                        "da_ripassare": da_ripassare, "fino": fino.isoformat() if fino else None,
+                        "etichetta": f"{IM._FOCUS_LABEL[f]} - {nick}" if multi else IM._FOCUS_LABEL[f]})
+    return out
+
+
 async def migliora(user, color, focus, effort, limit=None, lichess_user=None, site="chesscom"):
     accounts = IM._accounts(user, lichess_user, site)
     if not accounts:
-        return {"ok": False, "messaggio": "Enter the user name for the site you chose", "risultati": []}
+        nomi = {"chesscom": "your Chess.com user", "lichess": "your Lichess user",
+                "both": "your Chess.com or Lichess user"}
+        return {"ok": False, "messaggio": f"Write {nomi.get(site, nomi['both'])}", "risultati": []}
     focuses = ["tactics", "openings"] if focus == "both" else [focus]
     multi = len(accounts) > 1
     results = []
     avvisi = []
+    letture = []
     stopped = False
     for site_key, nick in accounts:
         site_label = IM.SITES[site_key][0]
@@ -242,38 +316,56 @@ async def migliora(user, color, focus, effort, limit=None, lichess_user=None, si
         rete.progresso(f"Downloading {nick}'s games from {site_label} ({n_txt})...")
         try:
             if site_key == "lichess":
-                await rete.scarica_lichess(nick, pgn, color, limit)
+                nuove = await rete.scarica_lichess(nick, pgn, color, limit)
             else:
-                await rete.scarica_chesscom(nick, pgn, color, limit)
+                nuove = await rete.scarica_chesscom(nick, pgn, color, limit)
         except rete.Fermato as e:
             avvisi.append(f"{site_label}: {e}")
             stopped = True
             break
+        except rete.NonTrovato:
+            avvisi.append(f"{site_label}: there is no user '{nick}'")
+            continue
         except Exception as e:
-            avvisi.append(f"{site_label} download error: {e}")
+            avvisi.append(f"{site_label}: the games cannot be downloaded ({e})")
             continue
         archivio.salva()
         if not os.path.exists(path) or os.path.getsize(path) == 0:
-            avvisi.append(f"No games for '{nick}' on {site_label} (user does not exist or has no games).")
+            avvisi.append(f"{site_label}: '{nick}' has no games")
             continue
-        archivio.usa_come_partite(pgn)       # Your games in Analysis, when none is set yet
+        letture.append(f"{site_label}: {nuove} new game{'s' if nuove != 1 else ''} of {nick}" if nuove
+                       else f"{site_label}: no new games of {nick}")
+        if archivio.usa_come_partite(pgn):       # Your games in Analysis, when none is set yet
+            letture.append(f"{pgn} is now Your games in Analysis")
         min_date = IM._limit_cutoff_date(path, nick, limit)
         for f in focuses:
             prm = IM.PRESETS[f][effort]
             nome = f"{nick}_{f}"
             lb = IM._ensure_base(nome, prm)
+            prima = len(lb.positions)
             to_do = analyzer.countGamesToAnalyze(path, nick, lb, min_date)
             label = f"{IM._FOCUS_LABEL[f]} - {nick}" if multi else IM._FOCUS_LABEL[f]
             stopped = await analizza_pgn(pgn, nick, lb, label, to_do, use_analyzed_range=True, min_date=min_date)
             lb.save()
-            results.append({"focus": f, "base": nome, "posizioni": len(lb.positions), "nick": nick,
-                            "etichetta": label})
+            posizioni, da_ripassare = _conti(lb)
+            results.append({"focus": f, "base": nome, "posizioni": posizioni, "nick": nick,
+                            "etichetta": label, "lette": to_do, "nuovi_errori": posizioni - prima,
+                            "da_ripassare": da_ripassare})
             if stopped:
                 break
         if stopped:
             break
     archivio.salva()
-    return {"ok": True, "risultati": results, "avvisi": avvisi, "fermato": stopped}
+    if not results:
+        titolo = ""                          # the warnings say why
+    elif stopped:
+        titolo = "Stopped: what was analysed is kept; the next run goes on from there"
+    elif not any(x["lette"] for x in results):
+        titolo = "No new games since the last time: your bases are as before"
+    else:
+        titolo = "Analysis complete"
+    return {"ok": True, "risultati": results, "avvisi": avvisi, "fermato": stopped, "letture": letture,
+            "titolo": titolo}
 
 
 # --------------------------------------------------------------------------- #
@@ -327,6 +419,8 @@ AZIONI = {
     "scarica": scarica,
     "scarica_mie": scarica_mie,
     "migliora": migliora,
+    "stima": stima,
+    "basi_di": basi_di,
     "consiglio": consiglio,
     "consiglio_apertura": consiglio_apertura,
 }

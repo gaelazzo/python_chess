@@ -1222,14 +1222,48 @@ ricordaCampi("i-chesscom", "i-lichess", "i-sito", "i-colore", "i-quante", "i-foc
              "c-user", "c-colore", "t-player", "d-user", "d-sito", "p-ordine", "p-intro", "p-mosse", "o-intro", "o-mosse",
              "g-colore", "g-elo", "g-max")
 forzaElo()
+const plurale = (k, cosa) => `${k} ${cosa}${k === 1 ? "" : "s"}`
+// Site follows the names written, until the user chooses it
+function sitoDaiNomi() {
+  if (preferenze()["i-sito"] !== undefined) return
+  const c = $("i-chesscom").value.trim(), l = $("i-lichess").value.trim()
+  if (c || l) $("i-sito").value = c && l ? "both" : c ? "chesscom" : "lichess"
+}
+function stimaMigliora() {
+  const q = $("i-quante").value
+  const t = q ? chiamaSubito("lavori", "stima", Number(q), $("i-focus").value, $("i-sforzo").value) : ""
+  $("i-stima").textContent = (t ? `The first time it takes ${t}, the next times only the new games. `
+                                : "With All the time depends on how many games you have. ")
+    + "Keep the page open while it works: Stop keeps what is done."
+}
+function praticaMigliora(x) {
+  return x.da_ripassare ? el("button", {class: "primario", title: `Solve positions on ${x.base}`, onclick: () => allenati(x.base)},
+                             `Practise ${x.etichetta.toLowerCase()}`) : ""
+}
+// the bases already made for these names, for who comes back
+function basiMigliora() {
+  const box = $("i-basi")
+  box.innerHTML = ""
+  if ($("i-esito").childElementCount) return
+  const b = chiamaSubito("lavori", "basi_di", $("i-chesscom").value, $("i-lichess").value, $("i-sito").value)
+  if (!b.length) return
+  box.append(el("h3", {}, "Your bases"))
+  b.forEach(x => box.append(el("div", {class: "riga"},
+    el("span", {}, `${x.etichetta}: ${plurale(x.da_ripassare, "position")} to practise` + (x.fino ? ` · games up to ${x.fino}` : "")),
+    praticaMigliora(x))))
+}
 // the user names come from Your accounts when the fields are empty
 APRI.migliora = () => {
   const a = account()
   if (!$("i-chesscom").value.trim()) $("i-chesscom").value = a.chesscom
   if (!$("i-lichess").value.trim()) $("i-lichess").value = a.lichess
-  if (preferenze()["i-sito"] === undefined && (a.chesscom || a.lichess))
-    $("i-sito").value = a.chesscom && a.lichess ? "both" : a.chesscom ? "chesscom" : "lichess"
+  sitoDaiNomi()
+  stimaMigliora()
+  basiMigliora()
 }
+for (const id of ["i-chesscom", "i-lichess"]) $(id).addEventListener("input", () => { sitoDaiNomi(); basiMigliora() })
+$("i-sito").addEventListener("change", basiMigliora)
+for (const id of ["i-quante", "i-focus", "i-sforzo"]) $(id).addEventListener("change", stimaMigliora)
 $("i-via").onclick = async () => {
   const q = $("i-quante").value
   const r = await lavoro("Starting…", () => chiama("lavori", "migliora", $("i-chesscom").value, $("i-colore").value || null,
@@ -1238,13 +1272,16 @@ $("i-via").onclick = async () => {
   box.innerHTML = ""
   if (!r) return
   if (!r.ok) { box.append(el("p", {class: "esito-ko"}, r.messaggio)); return }
+  $("i-basi").innerHTML = ""
   r.avvisi.forEach(a => box.append(el("p", {class: "esito-ko"}, a)))
-  if (r.fermato) box.append(el("p", {class: "nota"}, "Stopped: what was analysed is kept; the next run goes on from there."))
-  if (!r.risultati.some(x => x.posizioni)) { box.append(el("p", {}, "No mistakes found to train on.")); return }
-  box.append(el("h3", {}, "Analysis complete"))
+  if (r.titolo) box.append(el("h3", {}, r.titolo))
+  r.letture.forEach(t => box.append(el("p", {class: "nota"}, t)))
   r.risultati.forEach(x => box.append(el("div", {class: "riga"},
-    el("span", {}, `${x.etichetta}: ${x.posizioni} positions`),
-    x.posizioni ? el("button", {class: "primario", onclick: () => allenati(x.base)}, `Train ${x.etichetta.toLowerCase()}`) : "")))
+    el("span", {}, `${x.etichetta}: `
+      + (x.lette && !r.fermato ? `${plurale(x.lette, "game")} analysed, ${plurale(x.nuovi_errori, "new mistake")} · ` : "")
+      + `${plurale(x.da_ripassare, "position")} to practise`),
+    praticaMigliora(x))))
+  if (r.risultati.length && r.risultati.every(x => !x.posizioni)) box.append(el("p", {}, "No mistakes found in these games."))
 }
 
 function allenati(base) {
