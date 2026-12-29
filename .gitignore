@@ -34,6 +34,7 @@ __pycache__/
 /data - Copia
 # the catalog service on this PC: its configuration and its database
 /catalogo/dati/
+/tattiche/dati/
 /pgn/spanish.ini
 *.cko
 *.cpo
