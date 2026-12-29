@@ -328,3 +328,100 @@ def test_play_result_and_pgn(motore):
     s = gioco.stato()
     assert s["risultato"] == "You win" and not s["umano"]
     assert '[Result "0-1"]' in gioco.pgn()
+
+
+# ================================================================== what the desktop had and the page lacked (29/12/2026)
+def test_openings_take_back_to_play_the_move_again(cartelle):
+    """Z or Left on the desktop: back to the user's previous turn; the line is counted once."""
+    scrivi_pgn(cartelle / "openings", "rep.pgn", "[Event \"r\"]\n\n1. e4 e5 2. Nf3 *\n")
+    aperture.inizia("rep", salta=False, num_mosse=0)
+    aperture.mossa("e2", "e4")
+    s = aperture.mossa("g1", "f3")["stato"]
+    assert s["finita"] and s["linee"] == 1
+    s = aperture.indietro()["stato"]
+    assert s["umano"] and not s["finita"] and s["linea"] == "1.e4 e5"
+    s = aperture.indietro()["stato"]                       # past the computer's reply, to your first move
+    assert s["umano"] and s["fen"] == chess.STARTING_FEN
+    aperture.mossa("e2", "e4")
+    s = aperture.mossa("g1", "f3")["stato"]
+    assert s["finita"] and (s["linee"], s["al_primo"]) == (1, 1)
+    assert "1. e4 e5 2. Nf3" in aperture.pgn()
+    aperture.prossima()
+    while aperture.indietro()["ok"]:
+        pass
+    assert not aperture.indietro()["ok"]
+
+
+def test_openings_take_back_as_black_lets_the_computer_play_again(cartelle):
+    scrivi_pgn(cartelle / "openings", "rep.pgn", "[Event \"r\"]\n\n1. e4 e5 2. Nf3 Nc6 *\n")
+    aperture.inizia("rep", colore="b", salta=False, num_mosse=0)
+    aperture.mossa("e7", "e5")
+    s = aperture.indietro()["stato"]
+    assert s["umano"] and s["linea"] == "1.e4"           # the computer's 1.e4 is played again
+
+
+def test_drills_give_their_pgn(cartelle):
+    scrivi_pgn(cartelle / "endgames", "kqk.pgn", "[Event \"x\"]\n[FEN \"8/8/8/4k3/8/8/8/4K2Q w - - 0 1\"]\n[SetUp \"1\"]\n\n*\n")
+    esegui(finali.inizia("kqk"))
+    assert '[FEN "8/8/8/4k3/8/8/8/4K2Q w - - 0 1"]' in finali.AZIONI["pgn"]()
+    finali.esci()
+    assert finali.AZIONI["pgn"]() == ""
+
+
+def test_play_look_back_the_game_waits_then_goes_on(motore):
+    gioco.inizia("w", 1500)
+    gioco.mossa("e2", "e4")
+    esegui(gioco.risposta())
+    gioco.mossa("d2", "d4")
+    esegui(gioco.risposta())
+    fine = gioco.stato()["fen"]
+    s = gioco.AZIONI["inizio"]()["stato"]
+    assert s["fen"] == chess.STARTING_FEN and not s["alla_fine"] and not s["umano"]
+    assert s["messaggio"].startswith("Looking back")
+    assert not gioco.mossa("e2", "e4")["ok"]               # the game waits
+    assert gioco.AZIONI["bersagli"]("e2") == []
+    before = len(motore.chiamate)
+    esegui(gioco.risposta())
+    assert len(motore.chiamate) == before                  # the computer waits too
+    s = gioco.AZIONI["avanti"]()["stato"]
+    assert s["ultima"] == ["e2", "e4"]
+    s = gioco.AZIONI["guarda_indietro"]()["stato"]
+    assert s["fen"] == chess.STARTING_FEN
+    s = gioco.AZIONI["fine"]()["stato"]
+    assert s["fen"] == fine and s["alla_fine"] and s["umano"]
+    s = gioco.AZIONI["vai"](0)["stato"]
+    assert s["ultima"] == ["e2", "e4"]
+    s = gioco.indietro()["stato"]                          # Take back while looking back: from the end
+    assert s["alla_fine"] and len([x for x in s["token"] if x["t"] == "m"]) == 2
+
+
+def test_play_from_an_earlier_position(motore):
+    gioco.inizia("w", 1500)
+    gioco.mossa("e2", "e4")
+    esegui(gioco.risposta())
+    gioco.mossa("d2", "d4")
+    esegui(gioco.risposta())
+    gioco.AZIONI["vai"](1)                                 # after 1...(reply): your move
+    s = gioco.da_qui()["stato"]
+    assert s["alla_fine"] and s["umano"] and len([x for x in s["token"] if x["t"] == "m"]) == 2
+    assert not gioco.da_qui()["ok"]                        # already at the end
+    gioco.AZIONI["vai"](0)                                 # after 1.e4: the computer's turn
+    s = gioco.da_qui()["stato"]
+    assert not s["umano"] and not s["finita"]
+    s = esegui(gioco.risposta())["stato"]
+    assert s["umano"] and len([x for x in s["token"] if x["t"] == "m"]) == 2
+
+
+def test_play_save_into_a_file_and_coach(motore, cartelle):
+    gioco.inizia("w", 1500)
+    gioco.mossa("e2", "e4")
+    esegui(gioco.risposta())
+    assert not gioco.salva(" ")["ok"]
+    r = gioco.salva("vs_computer.pgn")
+    assert r["ok"] and r["messaggio"].endswith("of vs_computer.pgn")
+    testo = (cartelle / "pgn" / "vs_computer.pgn").read_text(encoding="utf-8")
+    assert '[White "You"]' in testo and "1. e4" in testo and '[Date "????.??.??"]' not in testo
+    r = esegui(gioco.coach())
+    assert r["ok"] and r["titolo"].startswith("Coach - ") and r["testo"]
+    gioco.AZIONI["inizio"]()
+    assert not esegui(gioco.coach())["ok"]                 # the start: no move to review

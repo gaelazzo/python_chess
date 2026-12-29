@@ -186,3 +186,24 @@ def test_a_position_without_its_moves_is_set_from_the_fen():
     s = posizioni.inizia("finali", introduzione="replay")["stato"]
     assert s["fen"] == b.fen() and s["fase"] == "risolvi"
     assert posizioni.mossa("d1", "d8")["esito"] == "giusta"
+
+
+def test_shift_p_gives_the_game_of_the_position():
+    """Shift+P, as the desktop's pos.to_PgnString: the game up to the position."""
+    assert posizioni.pgn() == ""
+    _base()
+    posizioni.inizia("tattiche")
+    testo = posizioni.pgn()
+    assert '[White "me"]' in testo and "3. Bc4 Nf6" in testo and "Qxf7" not in testo
+
+
+def test_shift_p_of_a_position_set_from_its_fen():
+    lb = LearningBase(16, 80, 0.5, False)
+    lb.setFileName("finali")
+    learningBases["finali"] = lb
+    g = chess.pgn.Game()
+    g.headers["FEN"] = "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1"
+    g.headers["SetUp"] = "1"
+    lb.updatePosition("d1d8", "d1d8", g, chess.Board(g.headers["FEN"]), severity=100)
+    posizioni.inizia("finali")
+    assert '[FEN "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1"]' in posizioni.pgn()

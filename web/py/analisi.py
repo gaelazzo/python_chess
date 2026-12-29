@@ -589,8 +589,10 @@ def tattica_anteprima():
 # --------------------------------------------------------------------------- #
 # coach (C)
 # --------------------------------------------------------------------------- #
-async def coach():
-    node = t.gs.node
+async def coach(node=None):
+    """The template coach on the move of `node` (the current one of the analysis
+    board when not given: Play passes its own)."""
+    node = t.gs.node if node is None else node
     if node is None or node.parent is None:
         return {"ok": False, "titolo": "Coach",
                 "testo": "No move to review yet. Step forward to a move first."}

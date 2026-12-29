@@ -41,6 +41,11 @@
       <button data-tasto="fine" title="End (End)">&#x23ED;</button>
       <button data-tasto="gira" title="Flip the board (F)">Flip</button>
       <button id="b-motore" title="Engine on/off (E)">Engine</button>
+      <button id="b-libro-giro" title="Moves of the opening book in this position (B)">Book</button>
+      <button id="b-prossime" title="Show or hide the next moves of the game (M)">Next moves</button>
+      <button id="b-fen" title="Copy the position (FEN) to the clipboard (Shift+F)">Copy FEN</button>
+      <button id="b-pgn" title="Copy the game (PGN) to the clipboard (Shift+P)">Copy PGN</button>
+      <button id="b-aiuto" title="The keys of this screen (? or H)">Keys</button>
     </div>
     <div id="messaggio"></div>
     <div class="riga" id="seguenti"></div>
@@ -49,6 +54,7 @@
       <div id="m-righe"></div>
       <div id="m-stato"></div>
     </div>
+    <div class="pannello" id="libro-giro" hidden></div>
   </section>
 
   <section id="destra">
@@ -173,7 +179,7 @@
         <kbd>F</kbd> flip &middot; <kbd>E</kbd> engine &middot; <kbd>J</kbd> original &middot; <kbd>N</kbd> twin &middot;
         <kbd>L</kbd> lock &middot; <kbd>B</kbd> book &middot; <kbd>Y</kbd> your games &middot; <kbd>D</kbd> Lichess &middot;
         <kbd>G</kbd> plans (then <kbd>1</kbd>&hellip;<kbd>9</kbd> arrows) &middot; <kbd>I</kbd> ideas &middot; <kbd>X</kbd> gaps &middot;
-        <kbd>C</kbd> coach &middot; <kbd>K</kbd> tactic
+        <kbd>C</kbd> coach &middot; <kbd>K</kbd> tactic &middot; <kbd>?</kbd> or <kbd>H</kbd> all the keys
       </div>
     </div>
 
@@ -199,9 +205,16 @@
         <div class="riga">
           <button id="g-indietro" title="Take back your last move (&larr;)">Take back</button>
           <button id="g-abbandona" title="End the game: the computer wins">Resign</button>
+          <button id="g-coach" title="What the coach says about the move shown (C)">Coach</button>
+          <button id="g-salva" title="Add the game to a file of the folder pgn (S)">Save to file&hellip;</button>
           <button id="g-analizza" title="Open this game on the analysis board">Analyse the game</button>
         </div>
         <div id="g-mosse" class="mosse-semplici"></div>
+        <div class="riga" id="g-indietro-vista" hidden>
+          <button id="g-fine" class="primario" title="Back to the game (End)">Back to the game</button>
+          <button id="g-da-qui" title="Drop the moves after this position and go on playing from here">Play from here</button>
+        </div>
+        <div class="nota">Click a move, or use Home, End and the arrows under the board, to look at the game again.</div>
       </div>
     </div>
 
@@ -281,6 +294,7 @@
         <div id="o-linea"></div>
         <div id="o-conti" class="nota"></div>
         <div class="riga">
+          <button id="o-indietro" title="Take back to your previous move (Z or &larr;)">Take back</button>
           <button id="o-suggerimento" title="Show the next correct move (H)">Hint</button>
           <button id="o-prossima" class="primario" title="Next line (N)">Next</button>
           <button id="o-ripassa" hidden>Review my mistakes</button>

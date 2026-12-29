@@ -273,6 +273,17 @@ def soluzione():
     return {"ok": True, "stato": stato()}
 
 
+def pgn():
+    """Shift+P: the game of the position (pos.to_PgnString, as the desktop); a
+    position set up from its FEN gives the board's own PGN, with the FEN."""
+    t, pos = S["tavola"], S["pos"]
+    if t is None or pos is None:
+        return ""
+    if t.gs.getPgn().headers.get("FEN"):
+        return t.gs.to_PgnString()
+    return pos.to_PgnString()
+
+
 def esci():
     S.update(tavola=None, fase="fine")
     return {"ok": True}
@@ -290,6 +301,7 @@ AZIONI = {
     "continua": continua,
     "altre_mosse": altre_mosse,
     "soluzione": soluzione,
+    "pgn": pgn,
     "gira": lambda: (S["tavola"].gira(), {"ok": True, "stato": stato()})[1],
     "esci": esci,
 }

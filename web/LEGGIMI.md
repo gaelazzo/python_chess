@@ -14,13 +14,27 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
   incollare, da file, da copiare o scaricare; partite di un file delle cartelle (O) e salvataggio in un file (S);
   posizione da FEN o con l'editor grafico (U), come `position_setup.py`: tavolozza dei pezzi (clic destro o gomma
   per togliere), tratto, arrocchi, scacchiera vuota o iniziale, FEN da incollare; Invio applica, Esc annulla, e una
-  posizione impossibile resta nell'editor col messaggio del desktop.
+  posizione impossibile resta nell'editor col messaggio del desktop. Come sul desktop: → a un bivio fa scegliere la
+  variante (↑ ↓, Invio; Esc annulla); ↑ ↓ portano alla mossa della riga sopra o sotto nel testo delle mosse; A
+  annota con tutti i simboli del desktop, anche quelli della posizione (= ∞ ⩲ ± +− ⨀…); T il commento, V le mosse,
+  P promuove, Canc tronca e Backspace toglie la variante, con la domanda prima; Shift+J cerca una posizione, Shift+X
+  rifà la ricerca delle lacune; R partita nuova; nelle idee **View masters report** mostra tutto il rapporto dei
+  maestri salvato da G; i testi dei pannelli e delle finestre si copiano (**Copy**).
 - **Play**: partita contro il motore, colore, ELO o ELO MAX, libro di aperture che il motore segue; riprendi la
-  mossa; la partita passa alla scacchiera di analisi.
+  mossa; il coach sulla mossa (C) e il salvataggio in un file della cartella `pgn` (S) durante la partita; Home, End,
+  le frecce o un clic su una mossa fanno rivedere la partita, che intanto aspetta (End ci torna, **Play from here**
+  toglie le mosse dopo e riprende da lì: sul desktop diventano una variante, qui la partita resta una riga sola, come
+  per la mossa ritirata); la partita passa alla scacchiera di analisi.
 - **Solve positions**: il ripasso di una base, con le regole di `modes/replay.py` (posizioni in gioco, risposte
   giuste di fila per uscire, posizioni imparate), filtro ECO, ordine, introduzione Skip o Replay, mosse da mostrare.
 - **Study openings**: il repertorio contro il PGN, come `modes/openings.py`; gli errori nella base
-  `openings_<file>`.
+  `openings_<file>`; Z o ← (o **Take back**) riportano alla mossa di prima, da rigiocare (la linea si conta una volta).
+- **In ogni schermata con la scacchiera**, come sul desktop: Shift+F copia la posizione (FEN), Shift+P la partita
+  (PGN: negli esercizi quella della posizione o del repertorio); M mostra le mosse seguenti; B, fuori da Analysis,
+  il libro delle aperture sotto la scacchiera; < e > rallentano e accelerano le mosse sulla scacchiera e le
+  ripetizioni degli esercizi; ? (e H in Analysis e Play) mostra i tasti della schermata. Negli esercizi libro e mosse
+  seguenti, come il motore, aspettano la risposta. Non ci sono: la scelta del motore (nel browser c'è solo quello
+  della pagina), l'indirizzo di BrainMaster (lo fissa il sito), Watch e la voce.
 - **Endgames**: i finali di un file, come `modes/endgames.py`. Il desktop legge le tablebase Syzygy dal disco, la
   pagina chiede al servizio delle tablebase di Lichess (fino a 7 pezzi): le risposte vanno in una tabella con
   l'interfaccia di quella di python-chess e il giudizio è la funzione del desktop. Senza risposta giudica il motore,

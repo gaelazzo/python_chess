@@ -20,6 +20,7 @@ import time
 from datetime import datetime
 
 import chess
+import chess.pgn
 from pyodide.http import pyfetch
 
 import BrainMaster as BM
@@ -278,6 +279,22 @@ def _mostra(pos):
     return {"ok": True, "stato": stato()}
 
 
+def pgn():
+    """Shift+P: the moves of the question, as a game (the desktop's pos.to_PgnString)."""
+    pos = S["pos"]
+    if S["tavola"] is None or not pos:
+        return ""
+    g = chess.pgn.Game()
+    g.headers["Event"] = f"BrainMaster {S['corso']}".strip()
+    nodo = g
+    for u in (pos.get("question") or "").split():
+        try:
+            nodo = nodo.add_variation(chess.Move.from_uci(u))
+        except ValueError:
+            break
+    return str(g)
+
+
 def passo_introduzione():
     """Replay lead-in: one more move of the question."""
     t = S["tavola"]
@@ -511,6 +528,7 @@ AZIONI = {
     "continua": continua,
     "altre_mosse": altre_mosse,
     "soluzione": soluzione,
+    "pgn": pgn,
     "prossima": prossima,
     "invia": invia,
     "esci": esci,

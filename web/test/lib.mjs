@@ -105,9 +105,11 @@ export async function apriChrome(cartella, porta = 9333) {
   }
   p.casella = q => p.clicSu(`#board [data-square="${q}"]`)
   p.mossa = async (da, a) => { await p.casella(da); await p.casella(a); await pausa(250) }
-  p.tasto = async (key, code) => {
-    await p.cdp("Input.dispatchKeyEvent", {type: "keyDown", key, code: code || key})
-    await p.cdp("Input.dispatchKeyEvent", {type: "keyUp", key, code: code || key})
+  // shift: true for Shift+key (the key is then the capital letter, "F")
+  p.tasto = async (key, code, shift = false) => {
+    const modifiers = shift ? 8 : 0
+    await p.cdp("Input.dispatchKeyEvent", {type: "keyDown", key, code: code || key, modifiers})
+    await p.cdp("Input.dispatchKeyEvent", {type: "keyUp", key, code: code || key, modifiers})
     await pausa(250)
   }
   p.scrivi = async (sel, testo) => {

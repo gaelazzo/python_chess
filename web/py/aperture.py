@@ -30,7 +30,7 @@ from tavola import Tavola, linea
 S = {"tavola": None, "nome": "", "colore": "w", "lista": None, "lb": None, "partita": None,
      "salta": True, "num_mosse": 4, "continua": 0, "in_continua": False, "errori": 0,
      "fine": False, "messaggio": None,
-     "linee": 0, "al_primo": 0, "sbagliate": 0, "errata": False}
+     "linee": 0, "al_primo": 0, "sbagliate": 0, "errata": False, "contata": False}
 
 
 def colore_del_file(nome):
@@ -56,9 +56,10 @@ def stato():
 
 
 def _finita():
-    """The line is over: counted once."""
-    if not S["fine"]:
-        S["fine"] = True
+    """The line is over: counted once, also when it is taken back and played again."""
+    S["fine"] = True
+    if not S["contata"]:
+        S["contata"] = True
         S["linee"] += 1
         if not S["errata"]:
             S["al_primo"] += 1
@@ -127,7 +128,8 @@ def prossima():
         gs.undoMove()
     t = Tavola(ModePolicy(), gs=gs)
     t.s.white_up = S["colore"] == "b"
-    S.update(tavola=t, continua=0, in_continua=False, errori=0, fine=False, messaggio=None, errata=False)
+    S.update(tavola=t, continua=0, in_continua=False, errori=0, fine=False, messaggio=None, errata=False,
+             contata=False)
     _risposte()
     return {"ok": True, "stato": stato()}
 
@@ -222,12 +224,24 @@ def suggerimento():
 
 
 def indietro():
+    """Z or Left: take back to the user's previous turn, as the desktop's undo (one
+    half-move, then the computer's answer is taken back too, so the user can play
+    again). The line is counted once even when it is played again."""
     t = S["tavola"]
-    if t is not None:
+    if t is None or not t.gs.moveLog:
+        return {"ok": False, "stato": stato()}
+    t.gs.undoMove()
+    while t.gs.moveLog and t.gs.colorToMove() != S["colore"]:
         t.gs.undoMove()
-        t.s.refresh()
-        S["fine"] = False
+    S.update(fine=False, in_continua=False, continua=0, errori=0, messaggio=None)
+    _risposte()                     # back at the start with the computer to move: it plays again
     return {"ok": True, "stato": stato()}
+
+
+def pgn():
+    """Shift+P: the game of the repertoire being studied."""
+    t = S["tavola"]
+    return t.gs.to_PgnString() if t is not None else ""
 
 
 def esci():
@@ -246,6 +260,7 @@ AZIONI = {
     "continua": continua,
     "suggerimento": suggerimento,
     "indietro": indietro,
+    "pgn": pgn,
     "gira": lambda: (S["tavola"].gira(), {"ok": True, "stato": stato()})[1],
     "esci": esci,
 }

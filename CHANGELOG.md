@@ -7,6 +7,18 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Nella pagina, i comandi del desktop che mancavano** (confronto voce per voce
+  con il desktop): Shift+F e Shift+P copiano posizione e partita in ogni
+  schermata con la scacchiera; B e M (libro e mosse seguenti) anche negli
+  esercizi, nascosti finché si cerca la risposta; < e > per la velocità delle
+  mosse; ? e H per i tasti della schermata; in Study openings si ritira la mossa
+  (Z, ←, **Take back**); in Play il coach (C), il salvataggio in un file (S) e la
+  partita da rivedere con Home, End, le frecce e i clic sulle mosse, con
+  **Play from here**; in Analysis → a un bivio fa scegliere la variante, ↑ ↓
+  per righe nelle mosse, A con tutti i 16 simboli (anche quelli della
+  posizione), T, V, P, Canc e Backspace (con la domanda prima, come sul
+  desktop), Shift+J, Shift+X, R; **View masters report** nelle idee; **Copy**
+  nei testi dei pannelli e delle finestre.
 - **Il servizio del catalogo (`catalogo/`)**: aperture, tattiche e finali
   comuni a tutti. Chiunque sfoglia, scarica e segnala; chi è entrato con
   Lichess propone un insieme, che il servizio pulisce (restano solo posizioni
@@ -202,10 +214,10 @@ versionamento [semantico](https://semver.org/lang/it/).
   di prima. Senza libri un rimando a Files & bases, senza partite **Download
   my games** e **Upload a PGN**. L'indirizzo di BrainMaster non c'è più: lo
   fissa il sito.
-- **Test della versione web**: `tests/web/` (133 test, con la suite: un motore
+- **Test della versione web**: `tests/web/` (141 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
   confrontata con quella del desktop; il catalogo della pagina parla col
-  servizio vero) e `web/test/prove.mjs` (25 test nella
+  servizio vero) e `web/test/prove.mjs` (28 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
   finto, BrainMaster e il catalogo con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un

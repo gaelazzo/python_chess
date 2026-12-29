@@ -68,6 +68,16 @@ function avviso(testo, tipo = "pieno") {
   $("messaggio").className = testo ? tipo : ""
 }
 
+// the clipboard, with a word on the page that it happened (the desktop flashes it on the board)
+async function copia(testo, detto) {
+  try { await navigator.clipboard.writeText(testo) }
+  catch (e) {
+    const t = el("textarea", {style: "position:fixed;opacity:0"}, testo)
+    document.body.append(t); t.select(); document.execCommand("copy"); t.remove()
+  }
+  if (detto) avviso(detto, "giusto")
+}
+
 function finestra(titolo, corpo, azioni = []) {
   $("fi-titolo").textContent = titolo
   const c = $("fi-corpo")
@@ -76,6 +86,11 @@ function finestra(titolo, corpo, azioni = []) {
   const a = $("fi-azioni")
   a.innerHTML = ""
   for (const [testo, fn] of azioni) a.append(el("button", {onclick: async () => { $("finestra").close(); await fn() }}, testo))
+  // a text (coach, reports, messages) can be copied, as the desktop's popups copy theirs
+  if (typeof corpo === "string") {
+    const b = el("button", {id: "fi-copia", onclick: async () => { await copia(corpo); b.textContent = "Copied" }}, "Copy")
+    a.append(b)
+  }
   a.append(el("button", {class: "primario", onclick: () => $("finestra").close()}, "Close"))
   $("finestra").showModal()
 }
@@ -203,16 +218,77 @@ function disegna(s) {
   disegnaBoard(s)
   const f = DISEGNA[modo]
   if (f) f(s)
+  disegnaSeguenti(s)
+  disegnaLibroGiro()
 }
 
+// The next moves of the game (M, the desktop's moves panel: the next main move and
+// the variations that branch here). In Analysis the branches are always there, to
+// click; with M on, also a single next move, and in the other screens too. Hidden
+// while the user looks for the answer, as the engine.
+let mostraSeguenti = false
+let sceltaVariante = null        // Right at a branch: the variation being chosen (index), as the desktop's picker
 function disegnaSeguenti(s) {
   const seg = $("seguenti")
   seg.innerHTML = ""
-  if (modo !== "analisi" || !s.seguenti || s.seguenti.length < 2) return
-  seg.append(el("span", {class: "nota"}, "Continuations:"))
-  s.seguenti.forEach(m => seg.append(el("button", {title: m.i === 0 ? "main line" : null,
-                                                    onclick: () => azione("seguente", m.i)}, m.san)))
+  $("b-prossime").classList.toggle("scelto", mostraSeguenti)
+  if (!s || !s.seguenti || !SU_BOARD[modo]) return
+  const nascosta = $("b-motore").disabled
+  if (mostraSeguenti && nascosta) { seg.append(el("span", {class: "nota"}, "Next moves: they come back after your answer")); return }
+  const quante = mostraSeguenti && !nascosta ? 1 : (modo === "analisi" ? 2 : Infinity)
+  if (s.seguenti.length < quante) { if (mostraSeguenti && !nascosta) seg.append(el("span", {class: "nota"}, "Next moves: none, end of the line")); return }
+  if (sceltaVariante !== null && sceltaVariante >= s.seguenti.length) sceltaVariante = null
+  seg.append(el("span", {class: "nota"}, sceltaVariante !== null ? "Choose the move (↑ ↓, Enter; Esc cancels):"
+                                                                 : modo === "analisi" ? "Continuations:" : "Next moves:"))
+  s.seguenti.forEach(m => seg.append(modo === "analisi" || modo === "gioco"
+    ? el("button", {title: m.i === 0 ? "main line" : null, class: sceltaVariante === m.i ? "scelto" : null,
+                    onclick: () => { sceltaVariante = null; modo === "analisi" ? azione("seguente", m.i) : tasto("avanti") }}, m.san)
+    : el("span", {class: "mossa-seguente"}, m.san + (m.i === 0 ? "" : " (variation)"))))
 }
+function attivaSeguenti() {
+  mostraSeguenti = !mostraSeguenti
+  ricorda("seguenti", mostraSeguenti)
+  disegnaSeguenti(stato)
+}
+
+// The opening book under the board in the other screens (B; Analysis has its own,
+// with the other study tools). Hidden while the user looks for the answer.
+let libroGiro = false
+function disegnaLibroGiro() {
+  const box = $("libro-giro")
+  $("b-libro-giro").classList.toggle("scelto", libroGiro)
+  box.hidden = !(libroGiro && modo !== "analisi" && SU_BOARD[modo] && stato)
+  if (box.hidden) return
+  box.innerHTML = ""
+  if ($("b-motore").disabled) { box.append(el("span", {class: "nota"}, "Book: it comes back after your answer")); return }
+  const r = chiamaSubito("analisi", "libro", stato.fen)
+  if (r.mosse === null) { box.append(el("span", {class: "nota"}, "No opening book chosen yet: Book in Analysis lets you choose or upload one.")); return }
+  if (!r.mosse.length) { box.append(el("span", {class: "nota"}, `Book ${r.libro}: out of book`)); return }
+  box.append(el("b", {}, `Book ${r.libro}: `), r.mosse.slice(0, 10).map(m => el("span", {class: "mossa-seguente"}, `${m.san} ${m.quota}%`)))
+}
+function attivaLibroGiro() {
+  libroGiro = !libroGiro
+  disegnaLibroGiro()
+}
+
+// Shift+F and Shift+P: the position and the game to the clipboard, in every screen with the board
+function copiaFen() { if (stato) copia(stato.fen, "Position (FEN) copied to the clipboard") }
+function copiaPgn() {
+  if (!stato) return
+  const testo = modo === "analisi" ? stato.pgn : chiamaSubito(modo, "pgn")
+  if (testo) copia(testo, "Game (PGN) copied to the clipboard")
+}
+
+// < and >: the moves on the board slower or faster (the desktop's animation factor);
+// the replays of the drills follow the same pace
+let ritmo = 1
+function velocita(fattore) {
+  ritmo = Math.min(4, Math.max(0.25, ritmo * fattore))
+  board.props.style.animationDuration = Math.round(180 * ritmo)
+  ricorda("ritmo", ritmo)
+  avviso(`Move animation ${ritmo === 1 ? "normal" : ritmo > 1 ? "slower" : "faster"} (${Math.round(180 * ritmo)} ms)`, "")
+}
+const attesa = ms => pausa(ms * ritmo)
 
 let dopo = null   // state after a move made on the board, drawn when the input finishes
 
@@ -336,8 +412,11 @@ function scegliModo(nuovo) {
   document.querySelectorAll("#modi button").forEach(b => b.classList.toggle("scelto", b.dataset.modo === modo))
   document.querySelectorAll(".schermo").forEach(s => s.classList.toggle("attivo", s.dataset.modo === modo))
   $("main").classList.toggle("senza-board", !SU_BOARD[modo])
-  $("navigazione").querySelectorAll("[data-tasto]").forEach(b => b.hidden = modo !== "analisi" && b.dataset.tasto !== "gira")
+  // the arrows move along the game in Analysis and Play (there the game waits while you look back)
+  $("navigazione").querySelectorAll("[data-tasto]").forEach(b => b.hidden = modo !== "analisi" && modo !== "gioco" && b.dataset.tasto !== "gira")
+  $("b-libro-giro").hidden = modo === "analisi"
   $("seguenti").innerHTML = ""
+  sceltaVariante = null
   avviso("")
   motoreSpento(false)
   frecceMotore = true
@@ -393,7 +472,6 @@ DISEGNA.analisi = s => {
   if (g.Result && g.Result !== "*") $("giocatori").append(el("small", {}, "  " + g.Result))
   if (s.caricata) $("giocatori").append(el("small", {}, `  · game ${s.caricata.indice + 1} of ${s.caricata.file}.pgn`))
   disegnaMosse(s.token)
-  disegnaSeguenti(s)
   $("b-promuovi").disabled = !s.in_variante
   $("b-togli-linea").disabled = !s.in_variante
   $("b-togli").disabled = s.radice
@@ -413,12 +491,26 @@ DISEGNA.analisi = s => {
   if (infoAperta && infoAperta !== "lacune" && infoAperta !== "piani") aggiornaInfo()
 }
 
-document.querySelectorAll("button[data-a]").forEach(b => b.onclick = () => azione(b.dataset.a))
+// what cannot be undone asks first, as on the desktop (Del, Backspace)
+const CONFERMA = {tronca: "Delete the moves after this position?",
+                  togli_variante: "Delete this move and the moves after it?",
+                  togli_linea: "Delete this variation?"}
+function azioneConfermata(nome) {
+  if (CONFERMA[nome] && !confirm(CONFERMA[nome])) return
+  azione(nome)
+}
+document.querySelectorAll("button[data-a]").forEach(b => b.onclick = () => azioneConfermata(b.dataset.a))
 document.querySelectorAll("button[data-tasto]").forEach(b => b.onclick = () => tasto(b.dataset.tasto))
 
+// In Play the arrows only look at the game: back is a view (the key Left takes back)
+const VISTA_GIOCO = {inizio: "inizio", indietro: "guarda_indietro", avanti: "avanti", fine: "fine"}
 function tasto(nome) {
   if (!pronta || !stato || !SU_BOARD[modo]) return
-  if (nome === "gira" || modo === "analisi") azione(nome)
+  if (nome === "gira" || modo === "analisi") return azione(nome)
+  if (modo === "gioco" && VISTA_GIOCO[nome]) {
+    const r = azione(VISTA_GIOCO[nome])
+    if (r && r.stato) riprendiPartita(r.stato)
+  }
 }
 
 $("commento").addEventListener("input", e => {
@@ -623,6 +715,10 @@ function info(titolo, ...corpo) {
   const c = $("a-info-corpo")
   c.innerHTML = ""
   c.append(...corpo)
+  // the text of a report (Lichess database, masters plans, gaps) copies, as the desktop's popups
+  const testo = [...c.querySelectorAll("pre.testo, p:not(.nota), table")].map(x => x.innerText).join("\n\n").trim()
+  if (testo) c.append(el("div", {class: "riga"}, el("button", {id: "a-info-copia", title: "Copy this text to the clipboard",
+    onclick: () => copia(testo, "Copied to the clipboard")}, "Copy")))
 }
 function chiudiInfo() { infoAperta = null; $("a-info").hidden = true; frecceMotore = true }
 // when Lichess refused the request: the way to sign in, right there
@@ -670,7 +766,9 @@ function aggiornaInfo() {
          el("p", {class: "nota"}, "Separate the plans with /"),
          el("div", {class: "riga"}, el("button", {class: "primario", onclick: () => {
            chiamaSubito("analisi", "salva_idee", pw.value, pb.value); avviso("Ideas saved for this structure"); aggiornaInfo()
-         }}, "Save ideas")),
+         }}, "Save ideas"),
+           // the whole report of the masters saved by G, as the desktop's "View masters report"
+           r.notes ? el("button", {id: "a-rapporto", onclick: () => finestra("Masters report", r.notes)}, "View masters report") : null),
          r.righe && r.righe.length ? el("pre", {class: "testo"}, r.righe.join("\n")) : "")
   }
 }
@@ -786,9 +884,12 @@ DISEGNA.gioco = s => {
   const forza = s.elo ? `ELO ${s.elo}` : "ELO MAX"
   $("g-titolo").textContent = `You play ${s.colore === "w" ? "White" : "Black"} · ${forza}` + (s.apertura ? ` · repertoire ${s.apertura}` : "")
   statoPartita(s)
+  if (!s.alla_fine) { $("g-stato").textContent = "Looking back at the game"; $("g-stato").className = "" }
   $("g-indietro").disabled = s.abbandonata || !s.mosse_tue
   $("g-abbandona").disabled = s.finita
-  // the moves played: one line (a take back removes what it takes back)
+  $("g-coach").disabled = s.radice
+  $("g-indietro-vista").hidden = s.alla_fine
+  // the moves played: one line (a take back removes what it takes back); a click looks at that position
   const box = $("g-mosse")
   box.innerHTML = ""
   let dentro = 0
@@ -797,9 +898,14 @@ DISEGNA.gioco = s => {
     else if (t.t === ")") dentro--
     else if (t.t === "m" && !dentro) {
       if (t.num) box.append(el("span", {class: "num"}, t.num))
-      box.append(el("span", {class: "m" + (t.cur ? " cur" : "")}, t.san), " ")
+      box.append(el("span", {class: "m" + (t.cur ? " cur" : ""), onclick: () => {
+        const r = azione("vai", t.id); if (r && r.stato) riprendiPartita(r.stato) }}, t.san), " ")
     }
   }
+}
+// back at the end of the game with the computer to move (it was left waiting while you looked back)
+function riprendiPartita(s) {
+  if (modo === "gioco" && s.alla_fine && !s.umano && !s.finita && !occupato) dopoMossa({ok: true, stato: s})
 }
 DOPO.gioco = async r => {
   if (!r.ok) return
@@ -815,6 +921,31 @@ $("g-via").onclick = async () => {
   await dopoMossa({ok: true, stato: r.stato})
 }
 $("g-indietro").onclick = () => azione("indietro")
+$("g-fine").onclick = () => tasto("fine")
+$("g-da-qui").onclick = () => {
+  if (!confirm("Play from this position? The moves after it are dropped.")) return
+  const r = azione("da_qui")
+  if (r && r.stato) riprendiPartita(r.stato)
+}
+$("g-coach").onclick = async () => {
+  if (!stato || modo !== "gioco") return
+  const r = await lavoro("The coach is looking at the move…", () => chiama("gioco", "coach"))
+  if (r) finestra(r.titolo, r.testo)
+}
+$("g-salva").onclick = () => {
+  if (!stato || modo !== "gioco") return
+  const nomi = chiamaSubito("archivio", "nomi_pgn", "pgn")
+  const nome = el("input", {id: "g-salva-nome", list: "g-salva-nomi", value: preferenze().partite_salvate || "my_games_vs_computer"})
+  finestra("Save the game", el("div", {},
+    el("p", {}, "The game, as it is now, is added to a file of the folder pgn."),
+    el("div", {class: "campi"}, el("label", {}, "File", nome)),
+    el("datalist", {id: "g-salva-nomi"}, ...nomi.map(n => el("option", {value: n})))),
+    [["Save", () => {
+      ricorda("partite_salvate", nome.value)
+      const r = chiamaSubito("gioco", "salva", nome.value)
+      avviso(r.messaggio, r.ok ? "giusto" : "pieno")
+    }]])
+}
 $("g-abbandona").onclick = () => {
   if (confirm("Resign this game? The computer wins.")) azione("abbandona")
 }
@@ -877,7 +1008,7 @@ DISEGNA.posizioni = s => {
 }
 async function introduzione(s) {
   while (s && s.fase === "introduzione") {
-    await pausa(600)
+    await attesa(600)
     if (modo !== "posizioni") return
     s = chiamaSubito("posizioni", "passo_introduzione").stato
     disegna(s)
@@ -888,7 +1019,7 @@ async function continuazione() {
     const r = await chiama("posizioni", "continua")
     disegna(r.stato)
     if (!r.altre) break
-    await pausa(500)
+    await attesa(500)
   }
 }
 DOPO.posizioni = async r => {
@@ -1252,7 +1383,7 @@ DISEGNA.lezioni = s => {
 }
 async function introduzioneLezione(s) {
   while (s && s.fase === "introduzione") {
-    await pausa(600)
+    await attesa(600)
     if (modo !== "lezioni") return
     s = chiamaSubito("lezioni", "passo_introduzione").stato
     disegna(s)
@@ -1263,7 +1394,7 @@ async function continuazioneLezione() {
     const r = await chiama("lezioni", "continua")
     disegna(r.stato)
     if (!r.altre) break
-    await pausa(500)
+    await attesa(500)
   }
 }
 DOPO.lezioni = async r => {
@@ -1363,6 +1494,7 @@ DISEGNA.aperture = s => {
   const n = (k, cosa) => `${k} ${cosa}${k === 1 ? "" : "s"}`
   $("o-conti").textContent = `${n(s.linee, "line")} done · ${s.al_primo} right at the first try · ${n(s.sbagliate, "wrong move")}`
   $("o-suggerimento").disabled = !s.umano
+  $("o-indietro").disabled = !s.token.length
   $("o-ripassa").hidden = !s.sbagliate
   $("o-ripassa").title = `Solve positions on ${s.base}`
   motoreSpento(!s.finita)
@@ -1370,7 +1502,7 @@ DISEGNA.aperture = s => {
 $("o-ripassa").onclick = () => stato && allenati(stato.base)
 async function continuaApertura(s) {
   while (modo === "aperture" && s && s.in_continua && !s.finita) {
-    await pausa(600)
+    await attesa(600)
     const r = await chiama("aperture", "continua")
     s = r.stato
     disegna(s)
@@ -1397,6 +1529,8 @@ $("o-via").onclick = () => {
 }
 $("o-prossima").onclick = () => stato && nuovaLinea(chiamaSubito("aperture", "prossima"))
 $("o-suggerimento").onclick = () => azione("suggerimento")
+// Z or Left: back to your previous move, to play it again
+$("o-indietro").onclick = () => { if (stato && !occupato) azione("indietro") }
 
 // ================================================================== endgames
 function fileDiFinali(scelto) {
@@ -1456,7 +1590,7 @@ DISEGNA.finali = s => {
 $("e-ripassa").onclick = () => stato && allenati(stato.base)
 async function rispostaFinale(s) {
   while (modo === "finali" && s && !s.finita && !s.umano) {
-    await pausa(350)
+    await attesa(350)
     const r = await chiama("finali", "risposta")
     s = r.stato
     disegna(s)
@@ -1935,7 +2069,80 @@ $("lichess-esci").onclick = async () => {
   APRI.impostazioni()
 }
 
-// ================================================================== keyboard
+// ================================================================== keys and help
+// The keys of each screen, as the desktop's help (H, or the right mouse button there)
+const TASTI_COMUNI = [
+  ["E", "engine on and off"], ["F", "flip the board"], ["Shift+F", "copy the position (FEN)"],
+  ["Shift+P", "copy the game (PGN)"], ["M", "show or hide the next moves"], ["<  >", "moves on the board slower, faster"],
+  ["?", "this list"]]
+const TASTI = {
+  analisi: [["← →", "previous, next move (at a branch → lets you choose the variation: ↑ ↓, Enter; Esc cancels)"],
+            ["Home  End", "first, last move"], ["↑ ↓", "the move on the line above, below in the moves"],
+            ["Click on a move", "the board goes there; a move played from there becomes a variation"],
+            ["A", "annotate the move (! ? !? ± …)"], ["T", "comment the move"], ["V", "the moves"],
+            ["P", "promote the variation to main line"], ["Del", "delete the moves after this position"],
+            ["Backspace", "delete the variation you are in"], ["J  N", "original, next twin of this position"],
+            ["Shift+J", "find a position (FEN) in the game"], ["L", "lock the board orientation"],
+            ["B", "opening book"], ["Y", "this position in your games"], ["D", "Lichess database"],
+            ["G", "masters plans, then 1…9 their arrows"], ["I", "your ideas for this pawn structure"],
+            ["X", "next repertoire gap"], ["Shift+X", "search the gaps again"], ["C", "coach on the move"],
+            ["K", "save the move as a tactic"], ["U", "set up a position"], ["O", "games of the file"],
+            ["S", "save to a file"], ["R", "new game"], ["H", "this list"], ["Esc", "close the panel"]],
+  gioco: [["←", "take back your last move"], ["Home  End  →", "look at the game again (the game waits; End goes back)"],
+          ["Click on a move", "look at that position"], ["C", "coach on the move shown"], ["S", "save the game to a file"],
+          ["B", "opening book"], ["H", "this list"]],
+  posizioni: [["H", "show the solution"], ["+", "two more moves of the continuation"], ["N", "next position"],
+              ["B", "opening book (after your answer)"]],
+  lezioni: [["H", "show the solution"], ["+", "two more moves"], ["N", "next question"], ["Q", "end the lesson"],
+            ["B", "opening book (after your answer)"]],
+  aperture: [["Z  ←", "take back to your previous move"], ["H", "hint: the next correct move"], ["N", "next line"],
+             ["B", "opening book (after the line)"]],
+  finali: [["H", "hint: the correct move"], ["N", "next endgame"]],
+}
+function aiuto() {
+  const righe = [...(TASTI[modo] || []), ...(SU_BOARD[modo] ? TASTI_COMUNI : [])]
+  if (!righe.length) { finestra("Keys", "This screen has no keys of its own: Analysis, Play and the drills have them."); return }
+  const nome = document.querySelector(`#modi [data-modo="${modo}"]`).textContent
+  finestra(`Keys: ${nome}`, el("table", {class: "tasti-aiuto"},
+    righe.map(([t, cosa]) => el("tr", {}, el("td", {}, el("kbd", {}, t)), el("td", {}, cosa)))))
+}
+
+// A: the annotation of the move, all the desktop's symbols (move and position)
+function annota() {
+  if (!stato || stato.radice) { avviso("Play or select a move to annotate it"); return }
+  const scelte = chiamaSubito("analisi", "scelte_nag")
+  finestra("Annotate the move", el("div", {class: "riga", id: "nag-scelta"},
+    scelte.map(x => el("button", {class: x.nag === stato.nag ? "scelto" : null, title: x.label.replace(/^\S+\s+/, ""),
+      onclick: () => { $("finestra").close(); azione("nag", x.nag) }}, x.label)),
+    el("button", {onclick: () => { $("finestra").close(); azione("nag", 0) }}, "(remove all)")))
+}
+
+// ↑ ↓ in Analysis: the move on the line above or below in the moves, the nearest one (the desktop's notation panel)
+function rigaMosse(verso) {
+  const mosse = [...document.querySelectorAll("#mosse .m")]
+  if (!mosse.length) return
+  const cur = document.querySelector("#mosse .m.cur")
+  if (!cur) { mosse[verso > 0 ? 0 : mosse.length - 1].click(); return }
+  const q = cur.getBoundingClientRect()
+  const altre = mosse.map(m => [m, m.getBoundingClientRect()])
+                     .filter(([, r]) => verso > 0 ? r.top >= q.bottom - 2 : r.bottom <= q.top + 2)
+  if (!altre.length) return
+  const y = verso > 0 ? Math.min(...altre.map(([, r]) => r.top)) : Math.max(...altre.map(([, r]) => r.top))
+  const riga = altre.filter(([, r]) => Math.abs(r.top - y) < 4)
+  riga.sort((a, b) => Math.abs(a[1].left - q.left) - Math.abs(b[1].left - q.left))
+  riga[0][0].click()
+}
+
+// Right at a branch: choose the variation, as the desktop's picker
+function sceltaConTasti(k) {
+  const n = stato.seguenti.length
+  if (k === "arrowdown") sceltaVariante = (sceltaVariante + 1) % n
+  else if (k === "arrowup") sceltaVariante = (sceltaVariante + n - 1) % n
+  else if (k === "enter" || k === "arrowright") { const i = sceltaVariante; sceltaVariante = null; azione("seguente", i); return }
+  else if (k === "arrowleft" || k === "escape") sceltaVariante = null
+  disegnaSeguenti(stato)
+}
+
 document.addEventListener("keydown", e => {
   if (!pronta || e.target.closest("textarea, input, select") || $("finestra").open || !$("lavoro").hidden) return
   if (e.ctrlKey || e.altKey || e.metaKey) return
@@ -1945,10 +2152,25 @@ document.addEventListener("keydown", e => {
     if (k === "escape") { e.preventDefault(); chiudiEditor() }
     return
   }
-  if (modo === "analisi" && k === "u") { e.preventDefault(); apriEditor(); return }
-  if (SU_BOARD[modo] && k === "e") { e.preventDefault(); $("b-motore").disabled || accendiMotore(); return }
-  if (SU_BOARD[modo] && k === "f") { e.preventDefault(); tasto("gira"); return }
+  if (e.key === "?") { e.preventDefault(); aiuto(); return }
+  if (!SU_BOARD[modo]) return
+  if (e.shiftKey && k === "f") { e.preventDefault(); copiaFen(); return }
+  if (e.shiftKey && k === "p") { e.preventDefault(); copiaPgn(); return }
+  if (e.key === "<") { e.preventDefault(); velocita(1.2); return }
+  if (e.key === ">") { e.preventDefault(); velocita(1 / 1.2); return }
+  if (k === "e") { e.preventDefault(); $("b-motore").disabled || accendiMotore(); return }
+  if (k === "f") { e.preventDefault(); tasto("gira"); return }
+  if (k === "m") { e.preventDefault(); attivaSeguenti(); return }
+  if (k === "b" && modo !== "analisi") { e.preventDefault(); attivaLibroGiro(); return }
   if (modo === "analisi") {
+    if (sceltaVariante !== null && stato && ["arrowup", "arrowdown", "arrowleft", "arrowright", "enter", "escape"].includes(k)) {
+      e.preventDefault(); sceltaConTasti(k); return
+    }
+    if (k === "arrowright" && stato && stato.seguenti.length > 1) { e.preventDefault(); sceltaVariante = 0; disegnaSeguenti(stato); return }
+    if (k === "arrowup" || k === "arrowdown") { e.preventDefault(); rigaMosse(k === "arrowdown" ? 1 : -1); return }
+    if (e.shiftKey && k === "j") { e.preventDefault(); evidenzia($("a-fen")); avviso("Write or paste the FEN, then Find in game", ""); return }
+    if (e.shiftKey && k === "x") { e.preventDefault(); infoAperta = null; strumento("lacune"); return }
+    if (k === "u") { e.preventDefault(); apriEditor(); return }
     const nav = {arrowleft: "indietro", arrowright: "avanti", home: "inizio", end: "fine", j: "originale", n: "gemella", l: "blocca"}
     const str = {b: "libro", y: "statistiche", d: "db_lichess", g: "piani", i: "idee", x: "lacune", c: "coach", k: "tattica"}
     if (nav[k]) { e.preventDefault(); azione(nav[k]); return }
@@ -1956,6 +2178,14 @@ document.addEventListener("keydown", e => {
     if (/^[0-9]$/.test(k) && infoAperta === "piani") { frecce(Number(k)); return }
     if (k === "o") { elencoPartite(0); return }
     if (k === "s") { $("b-salva").onclick(); return }
+    if (k === "h") { e.preventDefault(); aiuto(); return }
+    if (k === "a") { e.preventDefault(); annota(); return }
+    if (k === "t") { e.preventDefault(); if (!$("commento").disabled) evidenzia($("commento")); return }
+    if (k === "v") { e.preventDefault(); evidenzia($("a-albero")); return }
+    if (k === "p") { e.preventDefault(); $("b-promuovi").disabled || azione("promuovi"); return }
+    if (k === "delete") { e.preventDefault(); azioneConfermata("tronca"); return }
+    if (k === "backspace") { e.preventDefault(); $("b-togli-linea").disabled || azioneConfermata("togli_linea"); return }
+    if (k === "r") { e.preventDefault(); $("b-nuova").onclick(); return }
     if (k === "escape") chiudiInfo()
   } else if (modo === "posizioni") {
     if (k === "h") $("p-soluzione").disabled || $("p-soluzione").onclick()
@@ -1969,25 +2199,40 @@ document.addEventListener("keydown", e => {
   } else if (modo === "aperture") {
     if (k === "h") $("o-suggerimento").onclick()
     if (k === "n") $("o-prossima").onclick()
+    if (k === "z" || k === "arrowleft") { e.preventDefault(); $("o-indietro").disabled || $("o-indietro").onclick() }
   } else if (modo === "finali") {
     if (k === "h") $("e-suggerimento").onclick()
     if (k === "n") $("e-prossima").onclick()
   } else if (modo === "gioco") {
-    if (k === "arrowleft") $("g-indietro").onclick()
+    if (k === "arrowleft") { e.preventDefault(); $("g-indietro").disabled || $("g-indietro").onclick() }
+    const vista = {home: "inizio", end: "fine", arrowright: "avanti"}
+    if (vista[k]) { e.preventDefault(); tasto(vista[k]) }
+    if (k === "c" && !$("g-partita").hidden) $("g-coach").disabled || $("g-coach").onclick()
+    if (k === "s" && !$("g-partita").hidden) $("g-salva").onclick()
+    if (k === "h") aiuto()
   }
 })
 $("b-motore").onclick = () => pronta && !editando && accendiMotore()
+$("b-fen").onclick = () => pronta && copiaFen()
+$("b-pgn").onclick = () => pronta && copiaPgn()
+$("b-prossime").onclick = () => pronta && attivaSeguenti()
+$("b-libro-giro").onclick = () => pronta && attivaLibroGiro()
+$("b-aiuto").onclick = () => pronta && aiuto()
 
 // ================================================================== start
 avvia(t => $("caricamento").textContent = t).then(async () => {
   const daLichess = await ritornoDaLichess()
   await serviziDelSito()
   const nag = $("nag")
-  chiamaSubito("analisi", "scelte_nag").filter(x => x.nag <= 7).forEach(x => {
+  // every symbol of the desktop: the move (! ? …) and the position (= ∞ ± …)
+  chiamaSubito("analisi", "scelte_nag").forEach(x => {
     const b = el("button", {"data-nag": x.nag, title: x.label.replace(/^\S+\s+/, "")}, x.label.split(" ")[0])
     b.onclick = () => azione("nag", Number(b.dataset.nag) === stato.nag ? 0 : x.nag)
     nag.append(b)
   })
+  const pref = preferenze()
+  mostraSeguenti = !!pref.seguenti
+  if (pref.ritmo) { ritmo = pref.ritmo; board.props.style.animationDuration = Math.round(180 * ritmo) }
   pronta = true
   let salvata = null
   try { salvata = localStorage.getItem(MEMORIA) } catch (e) {}

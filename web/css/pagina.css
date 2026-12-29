@@ -122,3 +122,11 @@ dialog::backdrop { background: rgba(34, 37, 42, .35); }
 .evidenziato { outline: 3px solid #f3dc6b; outline-offset: 2px; transition: outline-color 1.5s; }
 .esito-ok { color: var(--ok); }
 .esito-ko { color: var(--ko); }
+/* the next moves (M) and the book under the board (B) in the drills */
+.mossa-seguente { display: inline-block; padding: 1px 6px; margin-right: 4px; border: 1px solid var(--line); border-radius: 4px; }
+#libro-giro { margin-top: 8px; }
+.mosse-semplici .m { cursor: pointer; }
+/* the keys of a screen (? or H) */
+table.tasti-aiuto td { padding: 2px 8px 2px 0; vertical-align: top; }
+table.tasti-aiuto kbd { white-space: nowrap; font-size: 12px; }
+#nag-scelta button { min-width: 120px; text-align: left; }

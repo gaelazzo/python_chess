@@ -357,6 +357,7 @@ AZIONI = {
     "mossa": mossa,
     "risposta": risposta,
     "suggerimento": suggerimento,
+    "pgn": lambda: S["tavola"].gs.to_PgnString() if S["tavola"] is not None else "",
     "gira": lambda: (S["tavola"].gira(), {"ok": True, "stato": stato()})[1],
     "esci": esci,
 }

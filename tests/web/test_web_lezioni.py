@@ -70,6 +70,7 @@ def test_a_lesson_as_the_desktop(servizio):
     assert s["tocca"] == "Black" and s["descrizione"] == "New questions"
     assert (s["domande"], s["totale"], s["giuste"], s["da_ripetere"]) == (1, 2, 0, 0)
     assert not lezioni.soluzione()["ok"]          # no solution on a new question
+    assert lezioni.pgn().startswith('[Event "BrainMaster c"]')     # Shift+P: the moves of the question
     # D1 right at the first try
     r = lezioni.mossa("b8", "c6")
     assert r["esito"] == "giusta" and r["stato"]["messaggio"] == "Right" and r["stato"]["fase"] == "continua"
