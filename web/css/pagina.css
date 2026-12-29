@@ -90,7 +90,9 @@ tr.cliccabile { cursor: pointer; }
 tr.cliccabile:hover { background: var(--accent-soft); }
 .barra { height: 8px; background: var(--ko); border-radius: 4px; }
 .punti { display: flex; align-items: center; gap: 6px; }
-#c-altre, #imp-avanzate { margin-top: 12px; }
+#c-altre, #imp-avanzate, #k-a-registro { margin-top: 12px; }
+#k-a-registro summary { cursor: pointer; font-weight: 600; }
+ul.segnali { margin: 4px 0 0; padding-left: 18px; }
 #imp-avanzate summary { cursor: pointer; font-weight: 600; }
 #c-altre summary { cursor: pointer; color: var(--muted, #666); }
 #lavoro { position: fixed; inset: 0; background: rgba(34, 37, 42, .35); display: flex; align-items: center;

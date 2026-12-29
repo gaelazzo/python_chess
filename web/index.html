@@ -375,6 +375,30 @@
         <h3>Your proposals</h3>
         <div id="k-mie" class="nota"></div>
       </div>
+      <div class="pannello" id="k-amministra" hidden>
+        <h2>Administration</h2>
+        <p class="nota">You are an administrator of the catalog. A set appears only after your approval. Under each
+          set, the facts to decide on: what was removed, the positions without the game they come from (they could be
+          composed studies), those in public-domain collections, the same content rejected before, what the author
+          proposed so far. Look at the content before approving.</p>
+        <div class="campi">
+          <label>Sets <select id="k-a-stato"><option value="pending">Waiting</option><option value="approved">In the catalog</option><option value="rejected">Rejected</option><option value="removed">Removed</option></select></label>
+        </div>
+        <div id="k-a-insiemi" class="nota"></div>
+        <h3>Reports</h3>
+        <div class="campi">
+          <label>Reports <select id="k-a-segn-stato"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option></select></label>
+        </div>
+        <div id="k-a-segnalazioni" class="nota"></div>
+        <h3>Accounts</h3>
+        <p class="nota">A blocked account can still browse and take sets, but cannot propose them.</p>
+        <div class="campi">
+          <label>Lichess account <input id="k-a-account" size="16" autocomplete="off" spellcheck="false"></label>
+          <label class="lungo">Reason <input id="k-a-motivo" maxlength="500" placeholder="said to the account when it tries to propose"></label>
+        </div>
+        <div class="riga"><button id="k-a-blocca">Block</button><button id="k-a-sblocca">Unblock</button></div>
+        <details id="k-a-registro"><summary>What was done (log)</summary><div id="k-a-righe" class="nota"></div></details>
+      </div>
     </div>
 
     <!-- ============================================================ BrainMaster -->

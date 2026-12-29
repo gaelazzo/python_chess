@@ -26,6 +26,12 @@ versionamento [semantico](https://semver.org/lang/it/).
   (`web/sito.json`, `"catalogo"`). Il catalogo si raggiunge anche dai pannelli
   di benvenuto di Solve positions, Study openings ed Endgames, e da Files &
   bases (**Propose one to the Catalog**).
+- **Administration nel Catalog**, solo per gli amministratori del catalogo:
+  gli insiemi per stato coi fatti per decidere, Look sul contenuto (e il PGN
+  in Analysis), Approve, Reject e Remove col motivo, Block the author; le
+  segnalazioni da chiudere con l'esito; blocco e sblocco di un account; il
+  registro. Il servizio non conta come scaricamento lo sguardo
+  dell'amministratore o dell'autore.
 - **Versione web (`web/`)**: il programma nel browser, accanto al desktop che
   resta com'è, con le stesse regole (i moduli del desktop girano con Pyodide
   così come sono). Dieci schermate: **Analysis** (varianti, commenti e simboli,
@@ -196,10 +202,10 @@ versionamento [semantico](https://semver.org/lang/it/).
   di prima. Senza libri un rimando a Files & bases, senza partite **Download
   my games** e **Upload a PGN**. L'indirizzo di BrainMaster non c'è più: lo
   fissa il sito.
-- **Test della versione web**: `tests/web/` (131 test, con la suite: un motore
+- **Test della versione web**: `tests/web/` (133 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
   confrontata con quella del desktop; il catalogo della pagina parla col
-  servizio vero) e `web/test/prove.mjs` (24 test nella
+  servizio vero) e `web/test/prove.mjs` (25 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
   finto, BrainMaster e il catalogo con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un

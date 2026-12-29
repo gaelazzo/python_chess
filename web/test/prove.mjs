@@ -767,7 +767,120 @@ prova("catalogo: browse, add, report, propose against a fake service", async p =
   } finally {
     await p.intercetta(null)
   }
+  await modo(p, "impostazioni")
+  await p.scrivi('#imp-campi [data-k="lichess_token"]', "")
   await p.apri(URL_PAGINA)                     // back to the site's sito.json
+  await modo(p, "analisi")
+})
+
+prova("catalogo: the administrator looks, approves, rejects, closes a report, blocks", async p => {
+  const K = "http://catalogo.finto/"
+  const visto = {decisioni: [], chiusure: [], blocchi: []}
+  const insieme = (id, title, state, extra = {}) => ({id, genre: "openings", title, description: "", level: "beginner",
+    themes: [], eco: [], author: "Anna", author_id: "anna", origin: "Her own analysis", created: "2027-01-02T10:00:00Z",
+    elements: 5, format: "pgn", downloads: 0, state, decided: null, reason: null, author_blocked: false,
+    author_history: {pending: 2}, report: {elements: 5, comments_removed: 1, symbols_removed: 0, headers_removed: 2,
+    fields_removed: 0, duplicates_removed: 0, without_game: 0, public: {}, same_content_before: {rejected: 1}}, ...extra})
+  const insiemi = [insieme(1, "Italian Game", "pending"), insieme(2, "Scotch", "pending")]
+  const segnalazioni = [{id: 7, set: 3, set_title: "Back rank", set_state: "approved", type: "rights", text: "From my book",
+                         contact: "me@example.org", author: null, created: "2027-01-04T10:00:00Z", state: "open",
+                         outcome: null, closed: null, reports_on_set: 1}]
+  await p.intercetta("*", req => {
+    const u = new URL(req.url)
+    if (u.pathname === "/web/sito.json") return {body: {brainmaster: "", catalogo: K}}
+    if (u.host === "lichess.org" && u.pathname === "/api/account") return {body: {id: "gaelazzo", username: "GaeLazzo"}}
+    if (u.host !== "catalogo.finto") return null
+    if (req.method === "OPTIONS") return {status: 204}
+    const via = u.pathname.replace("/api/", "")
+    if (via === "sets") return {body: {sets: []}}
+    if (via === "me") return {body: {user: "GaeLazzo", admin: true, blocked: false, reason: null, proposals: []}}
+    if (via === "admin/sets") return {body: {sets: insiemi.filter(s => s.state === u.searchParams.get("state"))}}
+    if (via === "sets/1/content") return {body: {id: 1, genre: "openings", title: "Italian Game", format: "pgn",
+                                                 content: '[Event "Italian"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 *\n'}}
+    let m = via.match(/^admin\/sets\/(\d+)\/(approve|reject|remove)$/)
+    if (m) {
+      const corpo = JSON.parse(req.postData || "{}")
+      visto.decisioni.push([Number(m[1]), m[2], corpo.reason])
+      if (m[2] === "reject" && (corpo.reason || "").length < 3) return {status: 400, body: {error: "Reason: at least 3 characters"}}
+      const s = insiemi.find(x => x.id === Number(m[1]))
+      s.state = {approve: "approved", reject: "rejected", remove: "removed"}[m[2]]
+      s.reason = corpo.reason || null
+      return {body: s}
+    }
+    if (via === "admin/reports") return {body: {reports: segnalazioni.filter(x => u.searchParams.get("state") === "all" || x.state === u.searchParams.get("state"))}}
+    m = via.match(/^admin\/reports\/(\d+)\/close$/)
+    if (m) { const x = segnalazioni[0]; x.state = "closed"; x.outcome = JSON.parse(req.postData).outcome; visto.chiusure.push(x.outcome); return {body: {id: 7, state: "closed"}} }
+    m = via.match(/^admin\/users\/([^/]+)\/(block|unblock)$/)
+    if (m) { visto.blocchi.push([m[1], m[2], JSON.parse(req.postData || "{}").reason]); return {body: {user: m[1], blocked: m[2] === "block"}} }
+    if (via === "admin/log") return {body: {log: [{id: 1, quando: "2027-01-05T09:00:00Z", chi: "gaelazzo", azione: "approve", insieme: 1, nota: ""}]}}
+    return {status: 404, body: {error: "There is no such address in the catalog"}}
+  })
+  try {
+    await p.apri(URL_PAGINA)
+    await modo(p, "impostazioni")
+    await p.scrivi('#imp-campi [data-k="lichess_token"]', "lio_finto")
+    await modo(p, "catalogo")
+    await p.aspetta(`!document.querySelector("#k-amministra").hidden && document.querySelectorAll("#k-a-tabella tr[data-id]").length === 2`, 10000)
+    verifica(/administrator of the catalog/.test(await p.testo("#k-chi")), "who: " + await p.testo("#k-chi"))
+    const riga = await p.testo('#k-a-tabella tr[data-id="1"]')
+    verifica(/Removed: 1 comment, 2 headers/.test(riga) && /The same content was rejected 1 time before/.test(riga) &&
+             /Anna: 2 waiting/.test(riga) && /Origin, as declared: Her own analysis/.test(riga), "facts: " + riga)
+    // look, then open it in Analysis
+    await p.clicSu('#k-a-tabella tr[data-id="1"] button.guarda')
+    await p.aspetta(`document.querySelector("#finestra").open`, 10000)
+    verifica((await p.testo("#fi-corpo")).startsWith('[Event "Italian"]'), "content: " + await p.testo("#fi-corpo"))
+    await p.clicSu("#fi-azioni button")                  // Open in Analysis
+    await pausa(300)
+    verifica(await p.valuta(`document.querySelector('.schermo[data-modo="analisi"]').classList.contains("attivo")`), "not in Analysis")
+    // approve the first; reject the second, first without a reason
+    await modo(p, "catalogo")
+    await p.aspetta(`document.querySelectorAll("#k-a-tabella tr[data-id]").length === 2`, 10000)
+    await p.clicSu('#k-a-tabella tr[data-id="1"] button.approva')
+    await aspettaMessaggio(p, /^Italian Game approved: it is in the catalog$/)
+    await p.aspetta(`document.querySelectorAll("#k-a-tabella tr[data-id]").length === 1`, 10000)
+    await p.clicSu('#k-a-tabella tr[data-id="2"] button.rifiuta')
+    await p.aspetta(`document.querySelector("#finestra").open`, 5000)
+    await p.clicSu("#fi-azioni button")                  // Reject, without a reason
+    await aspettaMessaggio(p, /^Reason: at least 3 characters$/)
+    await p.clicSu('#k-a-tabella tr[data-id="2"] button.rifiuta')
+    await p.aspetta(`document.querySelector("#finestra").open`, 5000)
+    await p.scrivi("#k-a-testo", "Only one line")
+    await p.clicSu("#fi-azioni button")
+    await aspettaMessaggio(p, /^Scotch rejected$/)
+    await p.aspetta(`document.querySelector("#k-a-insiemi").innerText === "No set waiting."`, 10000)
+    verifica(JSON.stringify(visto.decisioni) === '[[1,"approve",""],[2,"reject",""],[2,"reject","Only one line"]]',
+             "decisions: " + JSON.stringify(visto.decisioni))
+    // the rejected ones, with the reason
+    await p.scegli("#k-a-stato", "rejected")
+    await p.aspetta(`/Reason: Only one line/.test(document.querySelector("#k-a-insiemi").innerText)`, 10000)
+    // a report: closed with its outcome
+    verifica(/rights: From my book/.test(await p.testo("#k-a-segnalazioni")) &&
+             /from someone not signed in · contact: me@example.org/.test(await p.testo("#k-a-segnalazioni")),
+             "report: " + await p.testo("#k-a-segnalazioni"))
+    await p.clicSu('#k-a-segn-tabella tr[data-id="7"] button.chiudi')
+    await p.aspetta(`document.querySelector("#finestra").open`, 5000)
+    await p.scrivi("#k-a-testo", "Asked the author")
+    await p.clicSu("#fi-azioni button")
+    await aspettaMessaggio(p, /^Report closed$/)
+    await p.aspetta(`document.querySelector("#k-a-segnalazioni").innerText === "No reports."`, 10000)
+    verifica(visto.chiusure[0] === "Asked the author", "outcome: " + visto.chiusure)
+    // an account blocked and unblocked
+    await p.scrivi("#k-a-account", "Anna")
+    await p.scrivi("#k-a-motivo", "Copied twice")
+    await p.clicSu("#k-a-blocca")
+    await aspettaMessaggio(p, /^anna blocked: it cannot propose sets$/)
+    await p.clicSu("#k-a-sblocca")
+    await aspettaMessaggio(p, /^anna can propose sets again$/)
+    verifica(JSON.stringify(visto.blocchi) === '[["anna","block","Copied twice"],["anna","unblock",""]]', "blocks: " + JSON.stringify(visto.blocchi))
+    // the log
+    await p.valuta(`document.querySelector("#k-a-registro").open = true`)
+    await p.aspetta(`/gaelazzo\\s+approve\\s+set 1/.test(document.querySelector("#k-a-righe").innerText)`, 10000)
+  } finally {
+    await p.intercetta(null)
+  }
+  await modo(p, "impostazioni")
+  await p.scrivi('#imp-campi [data-k="lichess_token"]', "")
+  await p.apri(URL_PAGINA)
   await modo(p, "analisi")
 })
 

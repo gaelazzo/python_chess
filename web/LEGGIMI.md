@@ -32,7 +32,12 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
   (`data/catalog.json` ricorda che cosa è diventato, e la riga dice **Open**); **Report** manda una segnalazione,
   anche senza entrare. Chi è entrato con Lichess (Setup) propone un repertorio, un file di finali o una base: la
   pagina manda il token di Lichess al servizio, che chiede a Lichess chi è; il servizio tiene solo posizioni e mosse e
-  la pagina dice che cosa ha tolto. Sotto, le proprie proposte con lo stato. L'indirizzo lo fissa il sito
+  la pagina dice che cosa ha tolto. Sotto, le proprie proposte con lo stato. Agli amministratori del catalogo (gli
+  account Lichess della configurazione del servizio) la schermata mostra anche **Administration**: gli insiemi per
+  stato, ognuno coi fatti per decidere (che cosa è stato tolto, posizioni senza partita, posizioni in pubblico
+  dominio, lo stesso contenuto già rifiutato o tolto, che cosa ha già proposto l'autore), **Look** sul contenuto (il
+  PGN si apre anche in Analysis), **Approve**, **Reject…** e **Remove…** col motivo, **Block the author…**; le
+  segnalazioni da chiudere con l'esito; il blocco e lo sblocco di un account; il registro. L'indirizzo lo fissa il sito
   (`web/sito.json`, `"catalogo"`); finché è vuoto la schermata dice che il catalogo non c'è ancora.
 - **BrainMaster**: le lezioni del servizio BrainMaster, come `modes/brainmaster.py` (vedi sotto), e la creazione di
   un corso da una base con lezioni, come Tools → Create Course for BrainMaster.
@@ -136,7 +141,9 @@ in 3 secondi. Con `?modo=gioco` (o `posizioni`, `aperture`, `finali`...) si apre
   risponde al posto suo): rifiuto e bottone nel pannello, accesso, utente in Setup, uscita con la revoca, rinuncia.
   BrainMaster si prova con un servizio finto: registrazione, domanda sbagliata e poi giusta 3 volte, risposte mandate.
   Il catalogo anche: senza indirizzo del sito, poi l'elenco, il filtro, un insieme di ogni genere aggiunto e aperto
-  nella sua schermata, una segnalazione, la proposta con l'accesso a Lichess (senza e con la dichiarazione).
+  nella sua schermata, una segnalazione, la proposta con l'accesso a Lichess (senza e con la dichiarazione); e
+  l'amministratore: i fatti, Look e Analysis, approva, rifiuta senza e con motivo, chiude una segnalazione, blocca e
+  sblocca, il registro.
   Nei test Python (`tests/web/test_web_catalogo.py`) il catalogo della pagina parla invece col servizio vero.
 - **BrainMaster vero** (`node web/test/prove.mjs brainmaster`): gira solo con `HIRES_BRAINMASTER_URL` (un BrainMaster
   avviato per le prove, col suo database e con `http://127.0.0.1:8799` in `cors_origins`) e `HIRES_BRAINMASTER_ADMIN`

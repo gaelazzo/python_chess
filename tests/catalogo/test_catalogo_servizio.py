@@ -106,6 +106,11 @@ def test_a_proposal_is_cleaned_waits_and_appears_only_when_approved(ambiente):
     assert k["format"] == "pgn" and "Rossi" not in k["content"] and "Giuoco" not in k["content"]
     assert "1. e4 e5 2. Nf3 Nc6 3. Bc4" in k["content"]
     assert c.get(f"/api/sets/{id_}").json["downloads"] == 1
+    c.get(f"/api/sets/{id_}/content", headers=h("t-nino"))       # the administrator looking: not a download
+    c.get(f"/api/sets/{id_}/content", headers=h("t-anna"))       # nor the author
+    assert c.get(f"/api/sets/{id_}").json["downloads"] == 1
+    c.get(f"/api/sets/{id_}/content", headers=h("t-bruno"))
+    assert c.get(f"/api/sets/{id_}").json["downloads"] == 2
 
 
 def test_tactics_and_endgames(ambiente):

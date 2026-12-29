@@ -198,6 +198,73 @@ def test_a_report(servizio, cartelle, monkeypatch):
     assert [(x["type"], x["text"], x["contact"]) for x in rep] == [("rights", "Copied from my book", "me@example.org")]
 
 
+def test_the_administrator_decides(servizio, cartelle, monkeypatch):
+    client, chiamate = servizio
+    scrivi_pgn(cartelle / "openings", "italian.pgn", REPERTORIO)
+    scrivi_pgn(cartelle / "endgames", "rooks.pgn", FINALI)
+    _base_con_posizioni("my tactics")
+    entra(monkeypatch)
+    proponi("openings", "italian", "Italian Game")
+    proponi("endgames", "rooks", "Lucena")
+    proponi("tactics", "my tactics", "Two tactics")
+    # not an administrator: the service refuses
+    r = esegui(K.insiemi_da_decidere())
+    assert r == {"ok": False, "messaggio": "Only an administrator of the catalog can do this"}
+    entra(monkeypatch, "t-nino")
+    assert esegui(K.mie())["admin"] is True
+    r = esegui(K.insiemi_da_decidere())
+    assert [s["title"] for s in r["sets"]] == ["Italian Game", "Lucena", "Two tactics"]
+    it, lucena, tattiche = r["sets"]
+    assert it["segnali"] == ["Removed: 1 comment, 1 symbol, 2 headers (names, dates, places).", "Anna: 3 waiting"]
+    assert lucena["segnali"][1] == ("1 of 1 positions without the game they come from: they could be composed "
+                                    "studies or problems, check the origin")
+    assert tattiche["segnali"][1].startswith("1 of 2 positions without the game")
+    # look at the content: PGN as it is, positions in words
+    g = esegui(K.contenuto(it["id"]))
+    assert g["ok"] and g["testo"].startswith('[Event "Italian"]')
+    t = esegui(K.contenuto(tattiche["id"]))
+    assert "→  Ng5 · after 6 moves of a game" in t["testo"] and "→  Ra8+ · no game" in t["testo"]
+    # approve, reject without and with a reason, remove
+    assert esegui(K.decidi(it["id"], "approve"))["messaggio"] == "Italian Game approved: it is in the catalog"
+    r = esegui(K.decidi(lucena["id"], "reject", ""))
+    assert not r["ok"] and "Reason" in r["messaggio"]
+    assert esegui(K.decidi(lucena["id"], "reject", "A composed study: whose?"))["messaggio"] == "Lucena rejected"
+    assert esegui(K.decidi(it["id"], "remove", "Copied"))["messaggio"] == "Italian Game removed from the catalog"
+    assert [s["title"] for s in esegui(K.insiemi_da_decidere("removed"))["sets"]] == ["Italian Game"]
+    assert esegui(K.decidi(1, "delete"))["ok"] is False
+    # the reports
+    esegui(K.decidi(tattiche["id"], "approve"))
+    esegui(K.segnala(tattiche["id"], "mistake", "Ra8 is not mate"))
+    s = esegui(K.segnalazioni())
+    assert [(x["set_title"], x["type"], x["author"]) for x in s["reports"]] == [("Two tactics", "mistake", "gaelazzo")]
+    assert esegui(K.chiudi_segnalazione(s["reports"][0]["id"], "Right, it is check"))["messaggio"] == "Report closed"
+    assert esegui(K.segnalazioni())["reports"] == []
+    # the accounts
+    assert esegui(K.blocca("", "x"))["messaggio"] == "Write the Lichess account"
+    assert "Reason" in esegui(K.blocca("anna", ""))["messaggio"]
+    assert esegui(K.blocca("Anna", "Copied twice"))["messaggio"] == "anna blocked: it cannot propose sets"
+    entra(monkeypatch, "t-anna")
+    assert "Copied twice" in proponi("openings", "italian", "Again")["messaggio"]
+    entra(monkeypatch, "t-nino")
+    assert esegui(K.blocca("anna", "", False))["messaggio"] == "anna can propose sets again"
+    log = esegui(K.registro())["log"]
+    assert [x["azione"] for x in log][:3] == ["unblock", "block", "close report"]
+
+
+def test_the_facts_for_the_administrator_in_words():
+    s = {"genre": "tactics", "elements": 40, "author": "Anna", "author_blocked": True,
+         "author_history": {"approved": 2, "rejected": 1},
+         "report": {"fields_removed": 3, "without_game": 5, "public": {"lichess puzzles": 12},
+                    "same_content_before": {"rejected": 1, "removed": 2}}}
+    assert K.segnali(s) == [
+        "Removed: 3 fields (names, dates, statistics).",
+        "5 of 40 positions without the game they come from: they could be composed studies or problems, check the origin",
+        "12 of 40 positions are in public-domain collections (lichess puzzles 12)",
+        "The same content was rejected 1 time and removed 2 times before",
+        "Anna: 2 approved, 1 rejected",
+        "Anna is blocked"]
+
+
 def test_the_catalog_cannot_be_reached(monkeypatch):
     async def giu(url, **kw):
         raise OSError("down")

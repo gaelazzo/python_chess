@@ -219,9 +219,11 @@ def crea_app(cfg: dict, identita=None, deposito=None) -> Flask:
 
     @app.get("/api/sets/<int:id_>/content")
     def contenuto(id_):
-        s, _ = da_vedere(id_, contenuto=True)
-        if s["stato"] == "approved":
-            deposito.scaricato(id_)
+        s, u = da_vedere(id_, contenuto=True)
+        if s["stato"] == "approved" and token():
+            u = chi(obbligatorio=False)
+        if s["stato"] == "approved" and not vede(s, u):
+            deposito.scaricato(id_)          # an administrator or the author looking at it is not a download
         return jsonify(id=s["id"], genre=s["genere"], title=s["titolo"], format=s["formato"],
                        content=s["contenuto"])
 

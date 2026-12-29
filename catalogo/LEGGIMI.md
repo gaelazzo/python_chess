@@ -56,7 +56,7 @@ Tutte rispondono JSON; un errore è `{"error": "<frase per l'utente>"}` col suo 
 | `GET /api/info` | tutti | generi, livelli, tipi di segnalazione, limiti |
 | `GET /api/sets?genre=&level=&theme=&eco=&q=&order=popular\|new` | tutti | gli insiemi approvati, senza contenuto |
 | `GET /api/sets/<id>` | tutti | un insieme approvato (l'autore e gli amministratori lo vedono in ogni stato, col rapporto) |
-| `GET /api/sets/<id>/content` | tutti | il contenuto (`format`: `pgn` o `positions`); conta uno scaricamento |
+| `GET /api/sets/<id>/content` | tutti | il contenuto (`format`: `pgn` o `positions`); conta uno scaricamento, ma non quando guarda un amministratore o l'autore |
 | `POST /api/sets/<id>/report` | tutti | `{type: mistake\|rights\|other, text, contact?}` |
 | `GET /api/me` | entrato | utente, amministratore, bloccato, le sue proposte con lo stato |
 | `POST /api/proposals` | entrato | `{genre, title, description, level, themes[], eco[], origin, declaration: true, content}`; `content` è il PGN, o per le tattiche l'elenco delle posizioni |

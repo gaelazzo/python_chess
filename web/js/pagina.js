@@ -1036,12 +1036,15 @@ async function mieProposte() {
   elenco.innerHTML = ""
   $("k-entra").hidden = r.entrato && r.ok
   if (!r.entrato) {
+    $("k-amministra").hidden = true
     chi.textContent = "Sign in with Lichess to propose a set: your Lichess name is shown as its author."
     modulo.hidden = true
     elenco.textContent = "Sign in to see them."
     return
   }
+  $("k-amministra").hidden = !(r.ok && r.admin)
   if (!r.ok) { chi.textContent = r.messaggio; modulo.hidden = true; return }
+  if (r.admin) { amministra(); segnalazioniAdmin() }
   chi.textContent = `Signed in with Lichess as ${r.utente}` + (r.admin ? " · administrator of the catalog" : "")
   modulo.hidden = !!r.bloccato
   if (r.bloccato) chi.textContent += ` · your account cannot propose sets${r.motivo ? ": " + r.motivo : ""}`
@@ -1053,6 +1056,115 @@ async function mieProposte() {
       el("td", {class: p.state === "approved" ? "esito-ok" : p.state === "pending" ? "" : "esito-ko"},
          STATO_PROPOSTA[p.state] + (p.reason ? `: ${p.reason}` : ""))))))
 }
+
+// ---- administrators: decide the proposals, the reports, the accounts
+const TIPO_SEGNALAZIONE = {mistake: "a mistake", rights: "rights", other: "other"}
+const NESSUNO = {pending: "No set waiting.", approved: "No set in the catalog.", rejected: "No set rejected.",
+                 removed: "No set removed."}
+
+// a short text asked in the dialog (a reason, an outcome), then fn(text)
+function chiediTesto(titolo, etichetta, azione, fn, segnaposto = "") {
+  const campo = el("input", {id: "k-a-testo", maxlength: 500, placeholder: segnaposto})
+  finestra(titolo, el("div", {class: "campi"}, el("label", {class: "lungo"}, etichetta + " ", campo)),
+           [[azione, () => fn(campo.value.trim())]])
+  campo.focus()
+}
+
+async function amministra() {
+  const stato_ = $("k-a-stato").value
+  const r = await chiama("catalogo_sito", "insiemi_da_decidere", stato_)
+  const box = $("k-a-insiemi")
+  box.innerHTML = ""
+  if (!r.ok) { box.textContent = r.messaggio; return }
+  if (!r.sets.length) { box.textContent = NESSUNO[stato_]; return }
+  box.append(el("table", {id: "k-a-tabella"},
+    el("tr", {}, el("th", {}, "Set"), el("th", {}, "Author"), el("th", {}, "")),
+    r.sets.map(s => el("tr", {"data-id": s.id},
+      el("td", {}, el("b", {}, s.title), ` · ${GENERE[s.genre]} · ${LIVELLO[s.level]} · ${conta(s.elements, ...ELEMENTI[s.genre])}`,
+         s.description ? el("div", {class: "nota"}, s.description) : null,
+         el("div", {class: "nota"}, `Origin, as declared: ${s.origin}`),
+         el("ul", {class: "segnali nota"}, s.segnali.map(x => el("li", {}, x))),
+         s.reason ? el("div", {class: "nota"}, `Reason: ${s.reason}`) : null),
+      el("td", {}, s.author, el("div", {class: "nota"}, `proposed ${s.created.slice(0, 10)}`)),
+      el("td", {}, el("div", {class: "riga"},
+        el("button", {class: "guarda", onclick: () => guardaInsieme(s.id, s.title, s.format)}, "Look"),
+        s.state === "pending" ? [
+          el("button", {class: "primario approva", onclick: () => decidiInsieme(s.id, "approve", "")}, "Approve"),
+          el("button", {class: "rifiuta", onclick: () => chiediTesto(`Reject: ${s.title}`, "Reason", "Reject",
+            m => decidiInsieme(s.id, "reject", m), "said to the author")}, "Reject…"),
+          el("button", {class: "blocca", title: "The author cannot propose any more", onclick: () => chiediTesto(
+            `Block ${s.author}`, "Reason", "Block", m => bloccaAccount(s.author_id, m, true),
+            "said to the account when it tries to propose")}, "Block the author…")] : null,
+        s.state === "approved" ? el("button", {class: "togli", onclick: () => chiediTesto(`Remove: ${s.title}`, "Reason",
+          "Remove", m => decidiInsieme(s.id, "remove", m), "said to the author")}, "Remove…") : null))))))
+}
+
+async function guardaInsieme(id, titolo, formato) {
+  const r = await chiama("catalogo_sito", "contenuto", id)
+  if (!r.ok) { finestra(titolo, r.messaggio); return }
+  finestra(titolo, r.testo, formato === "pgn" ? [["Open in Analysis", () => {
+    chiamaSubito("analisi", "carica_pgn", r.content)
+    scegliModo("analisi")
+  }]] : [])
+}
+
+async function decidiInsieme(id, azione, motivo) {
+  const r = await chiama("catalogo_sito", "decidi", id, azione, motivo)
+  avviso(r.messaggio, r.ok ? "giusto" : "pieno")
+  amministra()
+  segnalazioniAdmin()
+  cercaNelCatalogo()
+}
+
+async function bloccaAccount(account, motivo, blocca) {
+  const r = await chiama("catalogo_sito", "blocca", account, motivo, blocca)
+  avviso(r.messaggio, r.ok ? "giusto" : "pieno")
+  if (r.ok) amministra()
+}
+
+async function segnalazioniAdmin() {
+  const r = await chiama("catalogo_sito", "segnalazioni", $("k-a-segn-stato").value)
+  const box = $("k-a-segnalazioni")
+  box.innerHTML = ""
+  if (!r.ok) { box.textContent = r.messaggio; return }
+  if (!r.reports.length) { box.textContent = "No reports."; return }
+  box.append(el("table", {id: "k-a-segn-tabella"},
+    el("tr", {}, el("th", {}, "Set"), el("th", {}, "Report"), el("th", {}, "")),
+    r.reports.map(x => el("tr", {"data-id": x.id},
+      el("td", {}, el("b", {}, x.set_title), el("div", {class: "nota"},
+        `${STATO_PROPOSTA[x.set_state]} · ${conta(x.reports_on_set, "report", "reports")} on this set`)),
+      el("td", {}, `${TIPO_SEGNALAZIONE[x.type]}: ${x.text}`,
+         el("div", {class: "nota"}, [x.author ? `from ${x.author}` : "from someone not signed in",
+                                     x.contact ? `contact: ${x.contact}` : "", x.created.slice(0, 10)].filter(Boolean).join(" · ")),
+         x.state === "closed" ? el("div", {class: "nota"}, `Closed: ${x.outcome}`) : null),
+      el("td", {}, el("div", {class: "riga"},
+        el("button", {class: "guarda", onclick: () => guardaInsieme(x.set, x.set_title, null)}, "Look"),
+        x.state === "open" && x.set_state === "approved" ? el("button", {class: "togli", onclick: () => chiediTesto(
+          `Remove: ${x.set_title}`, "Reason", "Remove", m => decidiInsieme(x.set, "remove", m), "said to the author")},
+          "Remove the set…") : null,
+        x.state === "open" ? el("button", {class: "chiudi", onclick: () => chiediTesto("Close the report", "Outcome",
+          "Close", async m => {
+            const c = await chiama("catalogo_sito", "chiudi_segnalazione", x.id, m)
+            avviso(c.messaggio, c.ok ? "giusto" : "pieno")
+            segnalazioniAdmin()
+          }, "what was done")}, "Close…") : null))))))
+}
+
+async function registroAdmin() {
+  const r = await chiama("catalogo_sito", "registro")
+  const box = $("k-a-righe")
+  box.innerHTML = ""
+  if (!r.ok) { box.textContent = r.messaggio; return }
+  box.append(el("table", {}, r.log.map(x => el("tr", {},
+    el("td", {}, x.quando.replace("T", " ").replace("Z", "")), el("td", {}, x.chi), el("td", {}, x.azione),
+    el("td", {}, x.insieme ? `set ${x.insieme}` : ""), el("td", {}, x.nota)))))
+}
+
+$("k-a-stato").onchange = amministra
+$("k-a-segn-stato").onchange = segnalazioniAdmin
+$("k-a-registro").addEventListener("toggle", () => { if ($("k-a-registro").open) registroAdmin() })
+$("k-a-blocca").onclick = () => bloccaAccount($("k-a-account").value, $("k-a-motivo").value.trim(), true)
+$("k-a-sblocca").onclick = () => bloccaAccount($("k-a-account").value, "", false)
 
 APRI.catalogo = () => {
   cercaNelCatalogo()

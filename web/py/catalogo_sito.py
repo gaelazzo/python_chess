@@ -286,7 +286,120 @@ async def mie():
             "motivo": r.get("reason"), "proposte": r["proposals"]}
 
 
+# --------------------------------------------------------------------------- #
+# administrators (the Lichess accounts of the service's configuration)
+# --------------------------------------------------------------------------- #
+def segnali(s):
+    """The facts an administrator decides on, in words: what the cleaning
+    removed, where the positions come from, the same content before, the author."""
+    r = s.get("report") or {}
+    n = s.get("elements", 0)
+    cosa = "move" if s.get("genre") == "openings" else "position"
+    out = [frase(r)]
+    senza = r.get("without_game", 0)
+    if senza:
+        out.append(f"{senza} of {n} {cosa}s without the game they come from: they could be composed studies or "
+                   "problems, check the origin")
+    pubblici = r.get("public") or {}
+    if pubblici:
+        out.append(f"{sum(pubblici.values())} of {n} {cosa}s are in public-domain collections (" +
+                   ", ".join(f"{k} {v}" for k, v in sorted(pubblici.items())) + ")")
+    prima = r.get("same_content_before") or {}
+    parole = {"rejected": "rejected", "removed": "removed"}
+    gia = [f"{parole[k]} {v} time{'' if v == 1 else 's'}" for k, v in sorted(prima.items()) if k in parole and v]
+    if gia:
+        out.append("The same content was " + " and ".join(gia) + " before")
+    storia = s.get("author_history") or {}
+    if storia:
+        nomi = {"approved": "approved", "pending": "waiting", "rejected": "rejected", "removed": "removed"}
+        out.append(f"{s.get('author')}: " + ", ".join(f"{storia[k]} {nomi[k]}" for k in nomi if storia.get(k)))
+    if s.get("author_blocked"):
+        out.append(f"{s.get('author')} is blocked")
+    return out
+
+
+async def _amministra(percorso, corpo=None):
+    try:
+        return {"ok": True, **(await _chiama(percorso, corpo, accesso=True) or {})}
+    except Servizio as e:
+        return {"ok": False, "messaggio": str(e)}
+
+
+async def insiemi_da_decidere(stato="pending"):
+    """The sets of a state, with the facts to decide on."""
+    r = await _amministra(f"admin/sets?state={stato}")
+    if r["ok"]:
+        for s in r["sets"]:
+            s["segnali"] = segnali(s)
+    return r
+
+
+async def contenuto(id_):
+    """The content of a set in any state (administrators and the author), as text."""
+    r = await _amministra(f"sets/{int(id_)}/content")
+    if not r["ok"]:
+        return r
+    if r["format"] == "positions":
+        righe = []
+        for k, p in enumerate(r["content"], 1):
+            b = chess.Board(p["fen"])
+            mossa = b.san(chess.Move.from_uci(p["ok"]))
+            da = f" · after {len(p['moves'].split())} moves of a game" if p.get("moves") else " · no game"
+            righe.append(f"{k}. {p['fen']}  →  {mossa}{da}")
+        r["testo"] = "\n".join(righe)
+    else:
+        r["testo"] = r["content"]
+    return r
+
+
+async def decidi(id_, azione, motivo=""):
+    """Approve, reject or remove a set (a reason to reject or remove)."""
+    if azione not in ("approve", "reject", "remove"):
+        return {"ok": False, "messaggio": "approve, reject or remove"}
+    r = await _amministra(f"admin/sets/{int(id_)}/{azione}", {"reason": motivo or ""})
+    if r["ok"]:
+        fatto = {"approve": "approved: it is in the catalog", "reject": "rejected",
+                 "remove": "removed from the catalog"}[azione]
+        r["messaggio"] = f"{r['title']} {fatto}"
+    return r
+
+
+async def segnalazioni(stato="open"):
+    return await _amministra(f"admin/reports?state={stato}")
+
+
+async def chiudi_segnalazione(id_, esito):
+    r = await _amministra(f"admin/reports/{int(id_)}/close", {"outcome": esito or ""})
+    if r["ok"]:
+        r["messaggio"] = "Report closed"
+    return r
+
+
+async def blocca(account, motivo="", bloccato=True):
+    account = (account or "").strip().lower()
+    if not account:
+        return {"ok": False, "messaggio": "Write the Lichess account"}
+    from urllib.parse import quote
+    r = await _amministra(f"admin/users/{quote(account)}/{'block' if bloccato else 'unblock'}",
+                          {"reason": motivo or ""})
+    if r["ok"]:
+        r["messaggio"] = f"{account} {'blocked: it cannot propose sets' if bloccato else 'can propose sets again'}"
+    return r
+
+
+async def registro():
+    return await _amministra("admin/log")
+
+
 AZIONI = {
+    "insiemi_da_decidere": insiemi_da_decidere,
+    "contenuto": contenuto,
+    "decidi": decidi,
+    "segnalazioni": segnalazioni,
+    "chiudi_segnalazione": chiudi_segnalazione,
+    "blocca": blocca,
+    "registro": registro,
+    "segnali": segnali,
     "predefinito": predefinito,
     "servizio": servizio,
     "elenco": elenco,
