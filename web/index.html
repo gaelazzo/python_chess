@@ -19,6 +19,7 @@
     <button data-modo="posizioni" title="Review the positions of a learning base">Solve positions</button>
     <button data-modo="aperture" title="Play your repertoire against the PGN">Study openings</button>
     <button data-modo="finali" title="Endgame positions judged by the tablebase">Endgames</button>
+    <button data-modo="catalogo" title="Openings, tactics and endgames shared by everyone: take them, propose yours">Catalog</button>
     <button data-modo="lezioni" title="Lessons planned by the BrainMaster service">BrainMaster</button>
     <button data-modo="migliora" title="Build training from your online games">Improve</button>
     <button data-modo="consiglio" title="Which openings to study first">Study advisor</button>
@@ -212,9 +213,11 @@
           <li><b>Analysis</b>: on a position press <kbd>K</kbd> and save the move as the right one;</li>
           <li><b>Study openings</b>: your mistakes in a repertoire go into a base by themselves;</li>
           <li><b>Improve</b>: it builds bases from the mistakes in your online games;</li>
-          <li><b>Files &amp; bases</b>: create a base and fill it from a PGN file of your games.</li>
+          <li><b>Files &amp; bases</b>: create a base and fill it from a PGN file of your games;</li>
+          <li><b>Catalog</b>: tactics shared by everyone, ready to solve.</li>
         </ul>
         <div class="riga">
+          <button data-vai="catalogo">Catalog</button>
           <button data-vai="analisi">Analysis</button>
           <button data-vai="aperture">Study openings</button>
           <button class="primario" data-vai="migliora">Improve</button>
@@ -253,9 +256,10 @@
         <p><b>No repertoires yet.</b> A repertoire is a PGN file with your opening lines: the main line holds
           your moves, the variations the opponent's answers you want to be ready for (for example
           <i>1.e4 e5 (1...c5 2.Nf3) 2.Nf3</i>). Upload one, or build it in Analysis and save it into the folder
-          <i>openings</i>.</p>
+          <i>openings</i>. Or take one shared by others from the Catalog.</p>
         <div class="riga">
           <button class="primario" id="o-carica">Upload a repertoire</button>
+          <button id="o-catalogo">From the Catalog</button>
           <button id="o-analisi">Build it in Analysis</button>
         </div>
       </div>
@@ -293,6 +297,7 @@
           rook against pawn.</p>
         <div class="riga">
           <button class="primario" id="e-base">Add the basic endgames</button>
+          <button id="e-catalogo">From the Catalog</button>
           <button id="e-carica">Upload a file</button>
           <button id="e-analisi">Set up a position in Analysis</button>
         </div>
@@ -316,6 +321,59 @@
           <button id="e-prossima" class="primario" title="Next endgame (N)">Next</button>
           <button id="e-ripassa" hidden>Review my mistakes</button>
         </div>
+      </div>
+    </div>
+
+    <!-- ============================================================ catalog -->
+    <div class="schermo largo" data-modo="catalogo">
+      <div class="pannello benvenuto" id="k-benvenuto" hidden>
+        <p><b>The catalog is not available on this site yet.</b> The catalog holds openings, tactics and endgames
+          that anyone can take for free, and that you can propose.</p>
+      </div>
+      <div class="pannello" id="k-sfoglia">
+        <h2>Catalog</h2>
+        <p class="nota">Openings, tactics and endgames shared by everyone, free. A set you add is yours, in this
+          browser: an opening set becomes a repertoire for Study openings, a tactics set a learning base for Solve
+          positions, an endgame set a file for Endgames.</p>
+        <div class="campi">
+          <label>What <select id="k-genere"><option value="">Everything</option><option value="openings">Openings</option><option value="tactics">Tactics</option><option value="endgames">Endgames</option></select></label>
+          <label>Level <select id="k-livello"><option value="">Any</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label>
+          <label title="A theme of the set, such as fork or mate in 2">Theme <input id="k-tema" size="10"></label>
+          <label title="An ECO code, or only its letter: B, B07">ECO <input id="k-eco" size="4"></label>
+          <label title="Words of the title or of the description">Words <input id="k-testo" size="12"></label>
+          <label>Order <select id="k-ordine"><option value="popular">Most taken</option><option value="new">Newest</option></select></label>
+          <button id="k-cerca" class="primario">Search</button>
+        </div>
+        <div id="k-stato" class="nota"></div>
+        <div id="k-elenco"></div>
+      </div>
+      <div class="pannello" id="k-proponi">
+        <h2>Propose a set</h2>
+        <p class="nota">Share one of your repertoires, endgame files or learning bases. Only the positions and the
+          moves are sent: comments, symbols, the names of the players and the dates are removed. An administrator
+          looks at it before it appears in the catalog, with your Lichess name as its author.</p>
+        <div class="riga" id="k-accesso">
+          <span id="k-chi" class="nota"></span>
+          <button id="k-entra" class="primario" hidden>Sign in with Lichess</button>
+        </div>
+        <div id="k-modulo">
+          <div class="campi">
+            <label>What <select id="k-p-genere"><option value="openings">Openings: a repertoire</option><option value="tactics">Tactics: a learning base</option><option value="endgames">Endgames: an endgame file</option></select></label>
+            <label>From <select id="k-p-sorgente"></select></label>
+            <label>Level <select id="k-p-livello"><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label>
+            <label class="lungo">Title <input id="k-p-titolo" maxlength="80"></label>
+            <label class="lungo" title="Words separated by commas">Themes <input id="k-p-temi" placeholder="for example: fork, pin, mate in 2"></label>
+            <label class="lungo" title="Codes separated by commas">ECO <input id="k-p-eco" placeholder="for example: C50, C54"></label>
+            <label class="lungo">Where the material comes from <input id="k-p-origine" maxlength="500" placeholder="for example: my own games; my own analysis; a public-domain collection (say which)"></label>
+          </div>
+          <label class="nota" for="k-p-descrizione">Description</label>
+          <textarea id="k-p-descrizione" rows="3" maxlength="1000" placeholder="What the set is for, and for whom"></textarea>
+          <label class="spunta"><input type="checkbox" id="k-p-dichiaro"> The material is mine or free to use, it is
+            not copied from a book, a database or a course, and anyone may use it.</label>
+          <div class="riga"><button id="k-p-invia" class="primario">Propose</button></div>
+        </div>
+        <h3>Your proposals</h3>
+        <div id="k-mie" class="nota"></div>
       </div>
     </div>
 
@@ -461,6 +519,7 @@
         <p class="nota">Kept in this browser, on this computer: upload them from your computer, download them to keep a
           copy. <span id="f-spazio"></span></p>
         <div id="f-cartelle"></div>
+        <div class="riga"><button id="f-proponi" title="Share a repertoire, an endgame file or a learning base with everyone">Propose one to the Catalog…</button></div>
       </div>
     </div>
 

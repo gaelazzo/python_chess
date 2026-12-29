@@ -20,7 +20,8 @@ const MODULI = [
   "modes/openings.py", "modes/replay.py", "modes/study_advisor.py",
 ]
 const PAGINA = ["finti.py", "tavola.py", "motore_web.py", "archivio.py", "rete.py", "analisi.py",
-                "posizioni.py", "aperture.py", "finali.py", "gioco.py", "lavori.py", "lezioni.py", "pagina.py"]
+                "posizioni.py", "aperture.py", "finali.py", "gioco.py", "lavori.py", "lezioni.py", "catalogo_sito.py",
+                "pagina.py"]
 export const CARTELLE = ["data", "pgn", "openings", "endgames", "books"]
 
 export let py = null

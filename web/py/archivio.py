@@ -106,7 +106,7 @@ def togli(cartella, nome):
     return True
 
 
-INTERNI = ("config.json",)
+INTERNI = ("config.json", "catalog.json")
 
 
 def file_utente():

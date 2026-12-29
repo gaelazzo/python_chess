@@ -842,8 +842,10 @@ APRI.posizioni = () => {
 const VERSO_LE_BASI = {analisi: "Go to a position, then press K to save its right move into a learning base",
                        aperture: "Your mistakes here go into the base openings_<file>",
                        migliora: "Improve downloads your games and builds bases from your mistakes",
-                       file: "Create a base, then fill it from your games with Update learning base"}
+                       file: "Create a base, then fill it from your games with Update learning base",
+                       catalogo: "Choose Tactics, then Add a set: it becomes a learning base"}
 document.querySelectorAll("#p-benvenuto [data-vai]").forEach(b => b.onclick = () => {
+  if (b.dataset.vai === "catalogo") $("k-genere").value = "tactics"
   scegliModo(b.dataset.vai)
   avviso(VERSO_LE_BASI[b.dataset.vai], "")
 })
@@ -919,16 +921,177 @@ $("p-altre").onclick = async () => {
   try { await continuazione() } finally { occupato = false }
 }
 
+// ================================================================== the site's services
+// BrainMaster and the catalog are the site's (web/sito.json): the user does not choose them
+async function serviziDelSito() {
+  try {
+    const r = await fetch("sito.json", {cache: "no-cache"})
+    if (!r.ok) return
+    const sito = await r.json()
+    chiamaSubito("lezioni", "predefinito", sito.brainmaster || "")
+    chiamaSubito("catalogo_sito", "predefinito", sito.catalogo || "")
+  } catch (e) { /* no site file: no BrainMaster, no catalog */ }
+}
+
+// ================================================================== catalog
+// The sets shared by everyone (web/py/catalogo_sito.py, the service in catalogo/).
+const GENERE = {openings: "Openings", tactics: "Tactics", endgames: "Endgames"}
+const LIVELLO = {beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced"}
+const ELEMENTI = {openings: ["move", "moves"], tactics: ["position", "positions"], endgames: ["position", "positions"]}
+const SCHERMATA = {aperture: "Study openings", posizioni: "Solve positions", finali: "Endgames"}
+const STATO_PROPOSTA = {pending: "waiting for an administrator", approved: "in the catalog", rejected: "rejected",
+                        removed: "removed from the catalog"}
+const conta = (n, uno, tanti) => `${n} ${n === 1 ? uno : tanti}`
+
+// a set taken from the catalog, opened in its screen
+function apriPreso(schermata, nome) {
+  scegliModo(schermata)
+  if (schermata === "aperture") repertori(nome)
+  else if (schermata === "finali") fileDiFinali(nome)
+  else if (schermata === "posizioni") $("p-base").value = nome
+}
+
+function filtriCatalogo() {
+  return {genere: $("k-genere").value, livello: $("k-livello").value, tema: $("k-tema").value.trim(),
+          eco: $("k-eco").value.trim(), testo: $("k-testo").value.trim(), ordine: $("k-ordine").value}
+}
+
+let ricercaCatalogo = 0         // only the last search is drawn
+async function cercaNelCatalogo() {
+  const sv = chiamaSubito("catalogo_sito", "servizio")
+  $("k-benvenuto").hidden = !!sv.indirizzo
+  $("k-sfoglia").hidden = $("k-proponi").hidden = !sv.indirizzo
+  if (!sv.indirizzo) return
+  const f = filtriCatalogo()
+  const n = ++ricercaCatalogo
+  $("k-stato").textContent = "Asking the catalog…"
+  const r = await chiama("catalogo_sito", "elenco", f.genere, f.livello, f.tema, f.eco, f.testo, f.ordine)
+  if (n !== ricercaCatalogo) return
+  const box = $("k-elenco")
+  box.innerHTML = ""
+  if (!r.ok) { $("k-stato").textContent = r.messaggio; return }
+  const filtrato = f.genere || f.livello || f.tema || f.eco || f.testo
+  $("k-stato").textContent = r.insiemi.length ? conta(r.insiemi.length, "set", "sets")
+    : filtrato ? "No set matches the search: change it, or choose Everything"
+    : "The catalog is still empty: propose the first set, below"
+  if (!r.insiemi.length) return
+  box.append(el("table", {id: "k-tabella"},
+    el("tr", {}, el("th", {}, "Set"), el("th", {}, "What"), el("th", {}, "Level"), el("th", {class: "n"}, "Size"),
+       el("th", {}, "Author"), el("th", {class: "n", title: "How many times it was added"}, "Taken"), el("th", {}, "")),
+    r.insiemi.map(s => el("tr", {"data-id": s.id},
+      el("td", {}, el("b", {}, s.title),
+         s.description ? el("div", {class: "nota"}, s.description) : null,
+         el("div", {class: "nota"}, [s.themes.length ? `Themes: ${s.themes.join(", ")}` : "",
+                                     s.eco.length ? `ECO ${s.eco.join(", ")}` : "",
+                                     `Origin: ${s.origin}`].filter(Boolean).join(" · "))),
+      el("td", {}, GENERE[s.genre]), el("td", {}, LIVELLO[s.level]),
+      el("td", {class: "n"}, conta(s.elements, ...ELEMENTI[s.genre])),
+      el("td", {}, s.author), el("td", {class: "n"}, String(s.downloads)),
+      el("td", {}, el("div", {class: "riga"},
+        s.preso ? el("button", {title: `In this browser it is ${s.preso}`, onclick: () => apriPreso(s.schermata, s.preso)},
+                     "Open")
+                : el("button", {class: "primario", onclick: () => aggiungiDalCatalogo(s)}, "Add"),
+        el("button", {class: "segnala", title: "A wrong answer, or material that should not be here",
+                      onclick: () => segnalaInsieme(s)},
+           "Report")))))))
+}
+
+async function aggiungiDalCatalogo(s) {
+  const r = await lavoro(`Adding ${s.title}…`, () => chiama("catalogo_sito", "aggiungi", s.id))
+  if (!r) return
+  if (!r.ok) { finestra("Catalog", r.messaggio); return }
+  finestra("Catalog", r.messaggio, [[`Open in ${SCHERMATA[r.schermata]}`, () => apriPreso(r.schermata, r.nome)]])
+  cercaNelCatalogo()
+}
+
+function segnalaInsieme(s) {
+  const tipo = el("select", {id: "k-s-tipo"},
+    el("option", {value: "mistake"}, "A wrong answer or a mistake"),
+    el("option", {value: "rights"}, "It is copied: a problem of rights"),
+    el("option", {value: "other"}, "Something else"))
+  const testo = el("textarea", {id: "k-s-testo", rows: 4, maxlength: 2000,
+                                placeholder: "What is wrong: the position, the move, or where it was copied from"})
+  const contatto = el("input", {id: "k-s-contatto", maxlength: 200, placeholder: "optional: an e-mail, to be answered"})
+  finestra(`Report: ${s.title}`, el("div", {},
+    el("div", {class: "campi"}, el("label", {}, "What ", tipo)), testo,
+    el("div", {class: "campi"}, el("label", {class: "lungo"}, "Contact ", contatto))),
+    [["Send", async () => {
+      const r = await chiama("catalogo_sito", "segnala", s.id, tipo.value, testo.value.trim(), contatto.value.trim())
+      avviso(r.messaggio, r.ok ? "giusto" : "pieno")
+    }]])
+}
+
+function sorgentiProposta() {
+  const g = $("k-p-genere").value
+  const nomi = chiamaSubito("catalogo_sito", "sorgenti", g)
+  opzioni($("k-p-sorgente"), nomi, null, nomi.length ? null
+          : {openings: "no repertoires yet", tactics: "no learning bases yet", endgames: "no endgame files yet"}[g])
+  $("k-p-sorgente").disabled = !nomi.length
+  if (!$("k-p-titolo").value.trim()) $("k-p-titolo").value = $("k-p-sorgente").value
+}
+
+async function mieProposte() {
+  const r = await chiama("catalogo_sito", "mie")
+  const chi = $("k-chi"), modulo = $("k-modulo"), elenco = $("k-mie")
+  elenco.innerHTML = ""
+  $("k-entra").hidden = r.entrato && r.ok
+  if (!r.entrato) {
+    chi.textContent = "Sign in with Lichess to propose a set: your Lichess name is shown as its author."
+    modulo.hidden = true
+    elenco.textContent = "Sign in to see them."
+    return
+  }
+  if (!r.ok) { chi.textContent = r.messaggio; modulo.hidden = true; return }
+  chi.textContent = `Signed in with Lichess as ${r.utente}` + (r.admin ? " · administrator of the catalog" : "")
+  modulo.hidden = !!r.bloccato
+  if (r.bloccato) chi.textContent += ` · your account cannot propose sets${r.motivo ? ": " + r.motivo : ""}`
+  if (!r.proposte.length) { elenco.textContent = "None yet."; return }
+  elenco.append(el("table", {id: "k-mie-tabella"},
+    el("tr", {}, el("th", {}, "Set"), el("th", {}, "What"), el("th", {}, "Proposed"), el("th", {}, "State")),
+    r.proposte.map(p => el("tr", {"data-id": p.id},
+      el("td", {}, p.title), el("td", {}, GENERE[p.genre]), el("td", {}, p.created.slice(0, 10)),
+      el("td", {class: p.state === "approved" ? "esito-ok" : p.state === "pending" ? "" : "esito-ko"},
+         STATO_PROPOSTA[p.state] + (p.reason ? `: ${p.reason}` : ""))))))
+}
+
+APRI.catalogo = () => {
+  cercaNelCatalogo()
+  if (chiamaSubito("catalogo_sito", "servizio").indirizzo) { sorgentiProposta(); mieProposte() }
+}
+ricordaCampi("k-genere", "k-livello", "k-ordine", "k-p-genere", "k-p-livello")
+for (const id of ["k-genere", "k-livello", "k-ordine"]) $(id).addEventListener("change", cercaNelCatalogo)
+for (const id of ["k-tema", "k-eco", "k-testo"])
+  $(id).addEventListener("keydown", e => { if (e.key === "Enter") cercaNelCatalogo() })
+$("k-cerca").onclick = cercaNelCatalogo
+$("k-entra").onclick = () => accediLichess()
+$("k-p-genere").onchange = () => { $("k-p-titolo").value = ""; sorgentiProposta() }
+$("k-p-sorgente").onchange = () => { $("k-p-titolo").value = $("k-p-sorgente").value }
+$("k-p-invia").onclick = async () => {
+  if (!$("k-p-sorgente").value) { avviso("Choose what to propose"); return }
+  if (!$("k-p-dichiaro").checked) {
+    avviso("Tick the declaration: the material is yours or free to use")
+    evidenzia($("k-p-dichiaro"))
+    return
+  }
+  const r = await lavoro("Sending the proposal…", () => chiama("catalogo_sito", "proponi",
+    $("k-p-genere").value, $("k-p-sorgente").value, $("k-p-titolo").value.trim(), $("k-p-descrizione").value.trim(),
+    $("k-p-livello").value, $("k-p-temi").value, $("k-p-eco").value, $("k-p-origine").value.trim(), true))
+  if (!r) return
+  finestra("Propose a set", r.messaggio)
+  if (r.ok) {
+    for (const id of ["k-p-titolo", "k-p-descrizione", "k-p-temi", "k-p-eco", "k-p-origine"]) $(id).value = ""
+    $("k-p-dichiaro").checked = false
+    sorgentiProposta()
+  }
+  mieProposte()
+}
+$("o-catalogo").onclick = () => { $("k-genere").value = "openings"; scegliModo("catalogo") }
+$("f-proponi").onclick = () => { scegliModo("catalogo"); evidenzia($("k-proponi")) }
+$("e-catalogo").onclick = () => { $("k-genere").value = "endgames"; scegliModo("catalogo") }
+
 // ================================================================== BrainMaster lessons
 // The rules are those of the desktop (web/py/lezioni.py); the page only waits
 // for the service, which can take a moment.
-// the site's BrainMaster (web/sito.json): the only one, the user does not choose it
-async function brainmasterDelSito() {
-  try {
-    const r = await fetch("sito.json", {cache: "no-cache"})
-    if (r.ok) chiamaSubito("lezioni", "predefinito", (await r.json()).brainmaster || "")
-  } catch (e) { /* no site file: no BrainMaster */ }
-}
 async function aggiornaCorsi() {
   opzioni($("l-base"), chiamaSubito("lezioni", "basi_con_lezioni"))
   const sv = chiamaSubito("lezioni", "servizio")
@@ -1706,7 +1869,7 @@ $("b-motore").onclick = () => pronta && !editando && accendiMotore()
 // ================================================================== start
 avvia(t => $("caricamento").textContent = t).then(async () => {
   const daLichess = await ritornoDaLichess()
-  await brainmasterDelSito()
+  await serviziDelSito()
   const nag = $("nag")
   chiamaSubito("analisi", "scelte_nag").filter(x => x.nag <= 7).forEach(x => {
     const b = el("button", {"data-nag": x.nag, title: x.label.replace(/^\S+\s+/, "")}, x.label.split(" ")[0])

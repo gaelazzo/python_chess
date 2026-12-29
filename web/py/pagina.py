@@ -18,7 +18,7 @@ finti.install()
 
 import archivio  # noqa: E402  (after the stand-ins)
 
-MODULI = ["analisi", "posizioni", "aperture", "finali", "gioco", "lavori", "lezioni"]
+MODULI = ["analisi", "posizioni", "aperture", "finali", "gioco", "lavori", "lezioni", "catalogo_sito"]
 
 
 def _archivio():

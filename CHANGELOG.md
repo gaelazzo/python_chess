@@ -15,7 +15,17 @@ versionamento [semantico](https://semver.org/lang/it/).
   segnali per l'amministratore (posizioni senza partita, posizioni in
   pubblico dominio, contenuto già rifiutato), registro di proposte e
   decisioni, blocco degli account. Flask e SQLite, separato da BrainMaster.
-  La pagina non lo usa ancora. Vedi `catalogo/LEGGIMI.md`.
+  Vedi `catalogo/LEGGIMI.md`.
+- **Catalog nella pagina**: la schermata per sfogliare il catalogo del sito
+  (genere, livello, tema, ECO, parole; i più presi o i più nuovi), aggiungere
+  un insieme (le aperture diventano un repertorio in `openings`, le tattiche
+  una base per Solve positions, i finali un file in `endgames`, mai sopra un
+  file che c'è già) e segnalarlo; sotto, chi è entrato con Lichess propone un
+  suo repertorio, file di finali o base, con la dichiarazione sull'origine, e
+  vede le sue proposte con lo stato. L'indirizzo lo fissa il sito
+  (`web/sito.json`, `"catalogo"`). Il catalogo si raggiunge anche dai pannelli
+  di benvenuto di Solve positions, Study openings ed Endgames, e da Files &
+  bases (**Propose one to the Catalog**).
 - **Versione web (`web/`)**: il programma nel browser, accanto al desktop che
   resta com'è, con le stesse regole (i moduli del desktop girano con Pyodide
   così come sono). Dieci schermate: **Analysis** (varianti, commenti e simboli,
@@ -186,11 +196,12 @@ versionamento [semantico](https://semver.org/lang/it/).
   di prima. Senza libri un rimando a Files & bases, senza partite **Download
   my games** e **Upload a PGN**. L'indirizzo di BrainMaster non c'è più: lo
   fissa il sito.
-- **Test della versione web**: `tests/web/` (122 test, con la suite: un motore
+- **Test della versione web**: `tests/web/` (131 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
-  confrontata con quella del desktop) e `web/test/prove.mjs` (23 test nella
+  confrontata con quella del desktop; il catalogo della pagina parla col
+  servizio vero) e `web/test/prove.mjs` (24 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
-  finto e BrainMaster con un servizio finto, più 6 sulla rete vera di Lichess e
+  finto, BrainMaster e il catalogo con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un
   BrainMaster vero, solo con `HIRES_BRAINMASTER_URL` e
   `HIRES_BRAINMASTER_ADMIN`).

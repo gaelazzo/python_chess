@@ -25,6 +25,15 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
   pagina chiede al servizio delle tablebase di Lichess (fino a 7 pezzi): le risposte vanno in una tabella con
   l'interfaccia di quella di python-chess e il giudizio è la funzione del desktop. Senza risposta giudica il motore,
   con la regola del desktop.
+- **Catalog**: il materiale comune del sito (il servizio in `catalogo/`, vedi `catalogo/LEGGIMI.md`), da
+  `py/catalogo_sito.py`. Si sfoglia senza entrare (genere, livello, tema, ECO, parole); **Add** fa di un insieme
+  quello che il programma usa già: le aperture un repertorio in `openings`, le tattiche una base per Solve positions,
+  i finali un file in `endgames`, col titolo come nome e mai sopra un file o una base che c'è già
+  (`data/catalog.json` ricorda che cosa è diventato, e la riga dice **Open**); **Report** manda una segnalazione,
+  anche senza entrare. Chi è entrato con Lichess (Setup) propone un repertorio, un file di finali o una base: la
+  pagina manda il token di Lichess al servizio, che chiede a Lichess chi è; il servizio tiene solo posizioni e mosse e
+  la pagina dice che cosa ha tolto. Sotto, le proprie proposte con lo stato. L'indirizzo lo fissa il sito
+  (`web/sito.json`, `"catalogo"`); finché è vuoto la schermata dice che il catalogo non c'è ancora.
 - **BrainMaster**: le lezioni del servizio BrainMaster, come `modes/brainmaster.py` (vedi sotto), e la creazione di
   un corso da una base con lezioni, come Tools → Create Course for BrainMaster.
 - **Improve** e **Study advisor**: le procedure del desktop (`modes/improve.py`, `modes/study_advisor.py`), con le
@@ -96,8 +105,8 @@ Tutto resta nel browser: le cartelle `data`, `pgn`, `openings`, `endgames`, `boo
     desktop che vogliono un motore con le ricerche fatte prima.
   - `rete.py`: Lichess (explorer con la cache del desktop, tablebase, partite), Chess.com.
   - `archivio.py`: cartelle, basi, impostazioni.
-  - `analisi.py`, `gioco.py`, `posizioni.py`, `aperture.py`, `finali.py`, `lezioni.py` (BrainMaster), `lavori.py`:
-    le schermate.
+  - `analisi.py`, `gioco.py`, `posizioni.py`, `aperture.py`, `finali.py`, `catalogo_sito.py` (Catalog),
+    `lezioni.py` (BrainMaster), `lavori.py`: le schermate.
 - `engine/`: Stockfish.js 19.0.2 «lite single-threaded» (circa 1,9 MB), GPL-3.0, vedi `engine/LEGGIMI.md`; il resto
   resta MIT.
 - `wheels/chess-1.11.2-py3-none-any.whl`: la stessa versione di `chess` del desktop (su PyPI c'è solo come
@@ -126,6 +135,9 @@ in 3 secondi. Con `?modo=gioco` (o `posizioni`, `aperture`, `finali`...) si apre
   fotografie dei test falliti vanno in `test/esiti/`. L'accesso a Lichess si prova con lichess.org finto (il test
   risponde al posto suo): rifiuto e bottone nel pannello, accesso, utente in Setup, uscita con la revoca, rinuncia.
   BrainMaster si prova con un servizio finto: registrazione, domanda sbagliata e poi giusta 3 volte, risposte mandate.
+  Il catalogo anche: senza indirizzo del sito, poi l'elenco, il filtro, un insieme di ogni genere aggiunto e aperto
+  nella sua schermata, una segnalazione, la proposta con l'accesso a Lichess (senza e con la dichiarazione).
+  Nei test Python (`tests/web/test_web_catalogo.py`) il catalogo della pagina parla invece col servizio vero.
 - **BrainMaster vero** (`node web/test/prove.mjs brainmaster`): gira solo con `HIRES_BRAINMASTER_URL` (un BrainMaster
   avviato per le prove, col suo database e con `http://127.0.0.1:8799` in `cors_origins`) e `HIRES_BRAINMASTER_ADMIN`
   (il suo token di amministratore). Crea una base da `test/dati/lezione.pgn` srotolata come lezione, ne fa un corso,

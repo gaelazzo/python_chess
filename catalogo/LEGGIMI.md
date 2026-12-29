@@ -7,6 +7,10 @@ corso, lo si crea in BrainMaster come oggi.
 
 Il programma è gratuito e il servizio non chiama niente a pagamento: parla solo con Lichess, per sapere chi è entrato.
 
+La pagina lo usa dalla schermata **Catalog** (`web/py/catalogo_sito.py`); il suo indirizzo lo fissa il sito, in
+`web/sito.json` (`"catalogo": "https://..."`, senza `/api/`), e il servizio deve ammettere la pagina in
+`cors_origins`.
+
 ## Chi è chi
 
 - **Chi sfoglia**: nessun accesso. Vede gli insiemi approvati e li scarica; può segnalarne uno (una risposta

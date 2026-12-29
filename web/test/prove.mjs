@@ -49,7 +49,7 @@ async function aspettaMessaggio(p, re, ms = 20000) {
 }
 
 prova("avvio: every screen opens", async p => {
-  for (const m of ["analisi", "gioco", "posizioni", "aperture", "finali", "lezioni", "migliora", "consiglio", "file", "impostazioni"]) {
+  for (const m of ["analisi", "gioco", "posizioni", "aperture", "finali", "catalogo", "lezioni", "migliora", "consiglio", "file", "impostazioni"]) {
     await modo(p, m)
     verifica(await p.valuta(`document.querySelector('.schermo[data-modo="${m}"]').classList.contains("attivo")`), m + " not shown")
   }
@@ -601,6 +601,173 @@ prova("improve: the estimate, what it read, the bases for who comes back", async
   } finally {
     await p.intercetta(null)
   }
+  await modo(p, "analisi")
+})
+
+// ------------------------------------------------------------------ catalog
+// A catalog answered by the test, with the answers of catalogo/servizio.py:
+// browse, add a set of each kind, report one, propose one signed in with Lichess.
+prova("catalogo: browse, add, report, propose against a fake service", async p => {
+  const K = "http://catalogo.finto/"
+  const insieme = (id, genre, title, elements, extra = {}) => ({id, genre, title, description: `About ${title}`,
+    level: "beginner", themes: [], eco: [], author: "Anna", origin: "Her own analysis", created: "2027-01-02T10:00:00Z",
+    approved: "2027-01-03T10:00:00Z", elements, format: genre === "tactics" ? "positions" : "pgn", downloads: 0, ...extra})
+  const insiemi = [insieme(1, "openings", "Italian Game", 5, {eco: ["C50"], themes: ["development"]}),
+                   insieme(2, "tactics", "Back rank", 1, {level: "intermediate"}),
+                   insieme(3, "endgames", "Lucena", 1)]
+  const contenuti = {
+    1: '[Event "Italian"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "?"]\n[Black "?"]\n[Result "*"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 *\n',
+    2: [{fen: "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", ok: "a1a8", moves: ""}],
+    3: '[Event "Lucena"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "?"]\n[Black "?"]\n[Result "1-0"]\n[SetUp "1"]\n[FEN "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1"]\n\n1-0\n'}
+  const visto = {segnalazioni: [], proposte: [], ricerche: [], accessi: []}
+  const testata = (req, nome) => Object.entries(req.headers).find(([k]) => k.toLowerCase() === nome)?.[1]
+  const sito = {brainmaster: "", catalogo: ""}
+  await p.intercetta("*", req => {
+    const u = new URL(req.url)
+    if (u.pathname === "/web/sito.json") return {body: sito}
+    if (u.host === "lichess.org" && u.pathname === "/api/account") return {body: {id: "tester", username: "Tester"}}
+    if (u.host !== "catalogo.finto") return null
+    if (req.method === "OPTIONS") return {status: 204, headers: {"Access-Control-Allow-Headers": "Content-Type, Authorization"}}
+    const via = u.pathname.replace("/api/", "")
+    const chi = testata(req, "authorization")
+    if (via === "sets") {
+      visto.ricerche.push(u.search)
+      const g = u.searchParams.get("genre")
+      return {body: {sets: insiemi.filter(s => !g || s.genre === g)}}
+    }
+    let m = via.match(/^sets\/(\d+)\/content$/)
+    if (m) {
+      const s = insiemi.find(x => x.id === Number(m[1]))
+      s.downloads++
+      return {body: {id: s.id, genre: s.genre, title: s.title, format: s.format, content: contenuti[s.id]}}
+    }
+    m = via.match(/^sets\/(\d+)\/report$/)
+    if (m) { visto.segnalazioni.push({id: Number(m[1]), ...JSON.parse(req.postData), chi}); return {status: 201, body: {id: 1}} }
+    if (via === "me") {
+      visto.accessi.push(chi)
+      if (chi !== "Bearer lio_finto") return {status: 401, body: {error: "Your Lichess sign-in is no longer valid: sign in again in Setup"}}
+      return {body: {user: "Tester", admin: false, blocked: false, reason: null,
+                     proposals: visto.proposte.map((x, k) => ({id: 10 + k, title: x.title, genre: x.genre,
+                                                               created: "2027-01-05T09:00:00Z", state: "pending", reason: null}))}}
+    }
+    if (via === "proposals") {
+      visto.proposte.push({...JSON.parse(req.postData), chi})
+      return {status: 201, body: {id: 10, state: "pending", report: {elements: 5, comments_removed: 0, symbols_removed: 0,
+                                                                       headers_removed: 0, fields_removed: 0, duplicates_removed: 0,
+                                                                       without_game: 0, public: {}}}}
+    }
+    return {status: 404, body: {error: "There is no such address in the catalog"}}
+  })
+  try {
+    // the site without a catalog: the screen says so, nothing to browse
+    await p.apri(URL_PAGINA)
+    await modo(p, "catalogo")
+    verifica(!(await p.valuta(`document.querySelector("#k-benvenuto").hidden`)) &&
+             await p.valuta(`document.querySelector("#k-sfoglia").hidden && document.querySelector("#k-proponi").hidden`),
+             "a catalog shown without the site's address")
+    verifica((await p.testo("#k-benvenuto")).startsWith("The catalog is not available on this site yet."), "panel: " + await p.testo("#k-benvenuto"))
+    // the site with its catalog
+    sito.catalogo = K
+    await p.apri(URL_PAGINA)
+    await modo(p, "catalogo")
+    await p.scegli("#k-genere", "")
+    await p.aspetta(`document.querySelectorAll("#k-tabella tr[data-id]").length === 3 && !/^Asking/.test(document.querySelector("#k-stato").innerText)`, 10000)
+    verifica((await p.testo("#k-stato")) === "3 sets", "count: " + await p.testo("#k-stato"))
+    const riga1 = await p.testo('#k-tabella tr[data-id="1"]')
+    verifica(/Italian Game/.test(riga1) && /Themes: development · ECO C50 · Origin: Her own analysis/.test(riga1) &&
+             /5 moves/.test(riga1) && /Anna/.test(riga1), "row: " + riga1)
+    // the filter goes to the service
+    await p.scegli("#k-genere", "endgames")
+    await p.aspetta(`document.querySelectorAll("#k-tabella tr[data-id]").length === 1 && !/^Asking/.test(document.querySelector("#k-stato").innerText)`, 10000)
+    verifica(visto.ricerche.at(-1).includes("genre=endgames"), "search: " + visto.ricerche.at(-1))
+    await p.scegli("#k-genere", "")
+    await p.aspetta(`document.querySelectorAll("#k-tabella tr[data-id]").length === 3 && !/^Asking/.test(document.querySelector("#k-stato").innerText)`, 10000)
+    // an opening set: a repertoire, opened in Study openings
+    await p.clicSu('#k-tabella tr[data-id="1"] button.primario')
+    await p.aspetta(`document.querySelector("#finestra").open`, 10000)
+    verifica((await p.testo("#fi-corpo")) === "Added: Italian Game in openings. Open it in Study openings.", "added: " + await p.testo("#fi-corpo"))
+    await p.clicSu("#fi-azioni button")                  // Open in Study openings
+    await pausa(300)
+    verifica(await p.valuta(`document.querySelector('.schermo[data-modo="aperture"]').classList.contains("attivo")`), "not in Study openings")
+    verifica(await p.valuta(`document.querySelector("#o-file").value`) === "Italian Game", "repertoire: " + await p.valuta(`document.querySelector("#o-file").value`))
+    // back in the catalog the set is ours: Open instead of Add
+    await modo(p, "catalogo")
+    await p.aspetta(`document.querySelectorAll("#k-tabella tr[data-id]").length === 3 && !/^Asking/.test(document.querySelector("#k-stato").innerText)`, 10000)
+    verifica((await p.testo('#k-tabella tr[data-id="1"] button')) === "Open", "no Open for a set already added")
+    // a tactics set: a learning base for Solve positions
+    await p.clicSu('#k-tabella tr[data-id="2"] button.primario')
+    await p.aspetta(`document.querySelector("#finestra").open`, 10000)
+    verifica((await p.testo("#fi-corpo")) === "Added: the learning base Back rank, 1 position. Open it in Solve positions.",
+             "added: " + await p.testo("#fi-corpo"))
+    await p.clicSu("#fi-azioni button")
+    await pausa(300)
+    verifica(await p.valuta(`document.querySelector("#p-base").value`) === "Back rank", "base: " + await p.valuta(`document.querySelector("#p-base").value`))
+    // an endgame set
+    await modo(p, "catalogo")
+    verifica(await p.valuta(`document.querySelector('.schermo[data-modo="catalogo"]').classList.contains("attivo")`),
+             "not in the catalog")
+    await p.scegli("#k-genere", "endgames")
+    await p.aspetta(`document.querySelectorAll("#k-tabella tr[data-id]").length === 1 && !/^Asking/.test(document.querySelector("#k-stato").innerText)`, 10000)
+    await p.clicSu('#k-tabella tr[data-id="3"] button.primario')
+    await p.aspetta(`document.querySelector("#finestra").open`, 10000)
+    await p.clicSu("#fi-azioni button")
+    await pausa(300)
+    verifica(await p.valuta(`document.querySelector("#e-file").value`) === "Lucena", "endgames: " + await p.valuta(`document.querySelector("#e-file").value`))
+    // a report, without signing in
+    await modo(p, "catalogo")
+    await p.scegli("#k-genere", "")
+    await p.aspetta(`document.querySelectorAll("#k-tabella tr[data-id]").length === 3 && !/^Asking/.test(document.querySelector("#k-stato").innerText)`, 10000)
+    await p.clicSu('#k-tabella tr[data-id="2"] button.segnala')
+    await p.aspetta(`document.querySelector("#finestra").open`, 5000)
+    await p.scegli("#k-s-tipo", "rights")
+    await p.scrivi("#k-s-testo", "Copied from a book")
+    await p.clicSu("#fi-azioni button")                  // Send
+    await aspettaMessaggio(p, /^Thank you: the report goes to the administrators/)
+    const s = visto.segnalazioni[0] || {}
+    verifica(s.id === 2 && s.type === "rights" && s.text === "Copied from a book" && !s.chi, "report: " + JSON.stringify(s))
+    // proposing: first the Lichess sign-in
+    verifica((await p.testo("#k-chi")).startsWith("Sign in with Lichess to propose a set") &&
+             await p.valuta(`document.querySelector("#k-modulo").hidden && !document.querySelector("#k-entra").hidden`),
+             "proposing offered without signing in: " + await p.testo("#k-chi"))
+    await modo(p, "impostazioni")
+    await p.valuta(`document.querySelector("#imp-avanzate").open = true`)
+    await p.scrivi('#imp-campi [data-k="lichess_token"]', "lio_finto")
+    await modo(p, "file")
+    await p.clicSu("#f-proponi")
+    await p.aspetta(`document.querySelector('.schermo[data-modo="catalogo"]').classList.contains("attivo") && /as Tester/.test(document.querySelector("#k-chi").innerText)`, 10000)
+    verifica(await p.valuta(`!document.querySelector("#k-modulo").hidden && document.querySelector("#k-entra").hidden`), "no form once signed in")
+    verifica((await p.testo("#k-mie")) === "None yet.", "proposals: " + await p.testo("#k-mie"))
+    await p.scegli("#k-p-genere", "openings")
+    verifica(await p.valuta(`[...document.querySelector("#k-p-sorgente").options].some(o => o.value === "Italian Game")`),
+             "the repertoire added is not offered")
+    await p.scegli("#k-p-sorgente", "Italian Game")
+    verifica(await p.valuta(`document.querySelector("#k-p-titolo").value`) === "Italian Game", "the title is not offered")
+    await p.scrivi("#k-p-titolo", "My Italian")
+    await p.scrivi("#k-p-temi", "development, center")
+    await p.scrivi("#k-p-eco", "C50 C54")
+    await p.scrivi("#k-p-origine", "My own analysis")
+    await p.clicSu("#k-p-invia")                        // without the declaration
+    await aspettaMessaggio(p, /^Tick the declaration/, 5000)
+    verifica(!visto.proposte.length, "proposed without the declaration")
+    await p.valuta(`document.querySelector("#k-p-dichiaro").checked = true`)
+    await p.clicSu("#k-p-invia")
+    await p.aspetta(`document.querySelector("#finestra").open`, 10000)
+    verifica((await p.testo("#fi-corpo")).startsWith("Proposed: an administrator looks at it before it appears in the catalog. Nothing to remove."),
+             "proposed: " + await p.testo("#fi-corpo"))
+    await p.clicSu("#fi-azioni button")
+    const x = visto.proposte[0] || {}
+    verifica(x.chi === "Bearer lio_finto" && x.genre === "openings" && x.title === "My Italian" && x.level === "beginner" &&
+             JSON.stringify(x.themes) === '["development","center"]' && JSON.stringify(x.eco) === '["C50","C54"]' &&
+             x.origin === "My own analysis" && x.declaration === true && /1\. e4 e5 2\. Nf3 Nc6 3\. Bc4/.test(x.content),
+             "proposal: " + JSON.stringify(x))
+    await p.aspetta(`/My Italian/.test(document.querySelector("#k-mie").innerText)`, 10000)
+    verifica(/waiting for an administrator/.test(await p.testo("#k-mie")), "proposals: " + await p.testo("#k-mie"))
+    verifica(!(await p.valuta(`document.querySelector("#k-p-dichiaro").checked`)) && !(await p.valuta(`document.querySelector("#k-p-origine").value`)),
+             "the form is not cleared after proposing")
+  } finally {
+    await p.intercetta(null)
+  }
+  await p.apri(URL_PAGINA)                     // back to the site's sito.json
   await modo(p, "analisi")
 })
 
