@@ -360,6 +360,53 @@ def test_openings_take_back_as_black_lets_the_computer_play_again(cartelle):
     assert s["umano"] and s["linea"] == "1.e4"           # the computer's 1.e4 is played again
 
 
+# a repertoire for Black: the variations are White's alternatives
+NERO = """[Event "sicilian"]
+
+1. e4 (1. d4 d5) 1... c5 2. Nf3 (2. c3 d5) 2... d6 *
+"""
+
+
+def test_study_as_opening_the_game_of_analysis(cartelle):
+    """Study as opening: the game of Analysis as it is, not saved, with its variations."""
+    import analisi
+    try:
+        analisi.nuova()
+        r = aperture.inizia_partita()
+        assert not r["ok"] and r["messaggio"].startswith("The game has no moves")
+        analisi.carica_pgn(NERO)
+        r = aperture.inizia_partita(salta=False, num_mosse=0)
+        s = r["stato"]
+        assert r["ok"] and s["colore"] == "b" and s["file"] == "analysis" and s["cartella"] is None
+        assert s["messaggio"] == "You play Black: the main line is yours, the variations are the opponent's answers"
+        assert s["umano"] and s["linea"] in ("1.e4", "1.d4")   # the computer played one of White's moves
+        assert "openings_analysis" in learningBases
+        if s["linea"] == "1.e4":
+            s = aperture.mossa("c7", "c5")["stato"]
+            assert s["linea"] in ("1.e4 c5 2.Nf3", "1.e4 c5 2.c3")
+        # the game of a file keeps the file's name, for the base of the mistakes
+        scrivi_pgn(cartelle / "pgn", "mie.pgn", NERO)
+        assert analisi.apri("pgn", "mie", 0)["ok"]
+        s = aperture.inizia_partita(colore="w", salta=False)["stato"]
+        assert s["file"] == "mie" and s["colore"] == "w" and s["messaggio"] is None and "openings_mie" in learningBases
+    finally:
+        analisi.nuova()
+
+
+def test_games_with_variations_of_the_folder_pgn_are_repertoires(cartelle):
+    import analisi
+    scrivi_pgn(cartelle / "pgn", "con.pgn", "[Event \"a\"]\n\n1. e4 e5 *\n\n" + REPERTORIO)
+    scrivi_pgn(cartelle / "pgn", "senza.pgn", "[Event \"b\"]\n\n1. e4 e5 2. Nf3 *\n")
+    assert aperture.con_varianti("pgn") == ["con"]
+    assert aperture.colore_del_file("con", "pgn") == "w"
+    s = aperture.inizia("con", salta=False, cartella="pgn")["stato"]
+    assert s["cartella"] == "pgn" and s["file"] == "con" and s["colore"] == "w" and s["umano"]
+    assert s["messaggio"].startswith("You play White: the main line is yours")
+    # in the list of the games of a file (O) the games with variations are marked
+    assert [p["varianti"] for p in analisi.partite("pgn", "con")["partite"]] == [False, True]
+    assert [p["varianti"] for p in analisi.partite("pgn", "senza")["partite"]] == [False]
+
+
 def test_drills_give_their_pgn(cartelle):
     scrivi_pgn(cartelle / "endgames", "kqk.pgn", "[Event \"x\"]\n[FEN \"8/8/8/4k3/8/8/8/4K2Q w - - 0 1\"]\n[SetUp \"1\"]\n\n*\n")
     esegui(finali.inizia("kqk"))

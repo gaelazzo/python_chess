@@ -633,8 +633,19 @@ def partite(cartella, nome, da=0, quante=20):
             n = sum(1 for _ in g.mainline_moves())
             out.append({"i": i, "white": h.get("White", "?"), "black": h.get("Black", "?"),
                         "result": h.get("Result", "*"), "date": h.get("Date", ""), "event": h.get("Event", ""),
-                        "mosse": (n + 1) // 2})
+                        "mosse": (n + 1) // 2, "varianti": _con_varianti(g)})
     return {"totale": len(offsets), "partite": out}
+
+
+def _con_varianti(g):
+    """True when the game has a variation somewhere: it can be studied as an opening."""
+    pila = [g]
+    while pila:
+        nodo = pila.pop()
+        if len(nodo.variations) > 1:
+            return True
+        pila.extend(nodo.variations)
+    return False
 
 
 def apri(cartella, nome, indice):

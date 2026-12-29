@@ -105,6 +105,7 @@
           <button data-a="originale" id="b-originale" title="Go to the first occurrence of this position (J)">Original</button>
           <button data-a="gemella" id="b-gemella" title="Next occurrence of this position (N)">Twin</button>
           <button data-a="blocca" id="b-blocca" title="Fixed: the board stays as it is. Otherwise it turns to the side to move (L)">Board: turns to the side to move</button>
+          <button id="b-studia" title="Study this game in Study openings: you must find the moves of the main line, the computer answers with the variations">Study as opening</button>
         </div>
       </div>
 
@@ -269,7 +270,8 @@
         <p><b>No repertoires yet.</b> A repertoire is a PGN file with your opening lines: the main line holds
           your moves, the variations the opponent's answers you want to be ready for (for example
           <i>1.e4 e5 (1...c5 2.Nf3) 2.Nf3</i>). Upload one, or build it in Analysis and save it into the folder
-          <i>openings</i>. Or take one shared by others from the Catalog.</p>
+          <i>openings</i>. Or take one shared by others from the Catalog. Any game with variations works too:
+          in Analysis, <b>Study as opening</b> starts on the game you are looking at.</p>
         <div class="riga">
           <button class="primario" id="o-carica">Upload a repertoire</button>
           <button id="o-catalogo">From the Catalog</button>
@@ -279,7 +281,9 @@
       <div class="pannello">
         <h2>Study openings</h2>
         <p class="nota">Play your repertoire: you must always play the main line, the computer answers with one of
-          the lines stored in the PGN. Your mistakes go into the base <i>openings_&lt;file&gt;</i>, to review in Solve positions.</p>
+          the lines stored in the PGN. Your mistakes go into the base <i>openings_&lt;file&gt;</i>, to review in Solve positions.
+          Any game with variations is a repertoire: the files of the folder <i>pgn</i> that have variations are in the
+          list too, and <b>Study as opening</b> in Analysis starts on the game you are looking at.</p>
         <div class="campi">
           <label>Repertoire <select id="o-file"></select></label>
           <label>You play <select id="o-colore"><option value="">From the file</option><option value="w">White</option><option value="b">Black</option></select></label>

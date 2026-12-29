@@ -7,6 +7,15 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Nella pagina, ogni partita con varianti si studia come apertura**: in
+  Analysis **Study as opening** apre Study openings sulla partita che si sta
+  guardando, anche non salvata (la linea principale è tua, le varianti sono le
+  risposte dell'avversario; il colore si deduce come per i repertori); nelle
+  partite di un file (O) quelle con varianti hanno il bottone **Study as
+  opening**; nella scelta di Study openings, oltre ai repertori della cartella
+  `openings`, ci sono i file della cartella `pgn` che hanno varianti. Il desktop
+  resta com'è (`modes/openings.py` deduce il colore anche da un testo PGN,
+  `detect_user_color_from_text`).
 - **Nella pagina, i comandi del desktop che mancavano** (confronto voce per voce
   con il desktop): Shift+F e Shift+P copiano posizione e partita in ogni
   schermata con la scacchiera; B e M (libro e mosse seguenti) anche negli
@@ -214,10 +223,10 @@ versionamento [semantico](https://semver.org/lang/it/).
   di prima. Senza libri un rimando a Files & bases, senza partite **Download
   my games** e **Upload a PGN**. L'indirizzo di BrainMaster non c'è più: lo
   fissa il sito.
-- **Test della versione web**: `tests/web/` (141 test, con la suite: un motore
+- **Test della versione web**: `tests/web/` (143 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
   confrontata con quella del desktop; il catalogo della pagina parla col
-  servizio vero) e `web/test/prove.mjs` (28 test nella
+  servizio vero) e `web/test/prove.mjs` (29 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
   finto, BrainMaster e il catalogo con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un

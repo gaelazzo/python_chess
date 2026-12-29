@@ -67,6 +67,12 @@ def detect_user_color_from_pgn(pgn_path: str) -> Optional[str]:
             text = f.read()
     except OSError:
         return None
+    return detect_user_color_from_text(text)
+
+
+def detect_user_color_from_text(text: str) -> Optional[str]:
+    """Same as detect_user_color_from_pgn, on the PGN text itself (a game held in
+    memory, as the web page's Study as opening)."""
     matches = _VARIATION_RE.findall(text)
     if not matches:
         return None

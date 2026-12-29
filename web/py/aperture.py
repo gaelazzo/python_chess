@@ -12,11 +12,17 @@ engine past the end of the book.
 The page also shows the moves of the line, says whether the continuation is
 still the stored line or the engine, and counts the lines of the session (done,
 right at the first try, wrong moves).
+
+Any game with variations is a repertoire: besides the folder openings, the page
+offers the files of the folder pgn that have variations, and Study as opening in
+Analysis starts on the game being looked at (inizia_partita).
 """
+import io
 import os
 import random
 
 import chess
+import chess.pgn
 
 import pgngamelist
 from GameState import GameState
@@ -27,17 +33,49 @@ import archivio
 import motore_web
 from tavola import Tavola, linea
 
-S = {"tavola": None, "nome": "", "colore": "w", "lista": None, "lb": None, "partita": None,
+S = {"tavola": None, "nome": "", "cartella": "openings", "colore": "w", "lista": None, "lb": None, "partita": None,
      "salta": True, "num_mosse": 4, "continua": 0, "in_continua": False, "errori": 0,
      "fine": False, "messaggio": None,
      "linee": 0, "al_primo": 0, "sbagliate": 0, "errata": False, "contata": False}
 
 
-def colore_del_file(nome):
+def _cartella(cartella):
+    return OP.OPENINGS_FOLDER if cartella == "openings" else os.path.join(archivio.RADICE, cartella)
+
+
+def colore_del_file(nome, cartella="openings"):
     """'w', 'b' or None, as the desktop detects it from the variations."""
     if not nome:
         return None
-    return OP.detect_user_color_from_pgn(os.path.join(OP.OPENINGS_FOLDER, nome + ".pgn"))
+    return OP.detect_user_color_from_pgn(os.path.join(_cartella(cartella), os.path.basename(nome) + ".pgn"))
+
+
+def con_varianti(cartella="pgn"):
+    """The PGN files of a folder with at least one variation: any game with
+    variations is a repertoire (main line yours, variations the opponent's)."""
+    out = []
+    for nome in archivio.nomi_pgn(cartella):
+        try:
+            with open(os.path.join(_cartella(cartella), nome + ".pgn"), encoding="utf-8", errors="replace") as f:
+                testo = f.read()
+        except OSError:
+            continue
+        if OP._VARIATION_RE.search(testo):
+            out.append(nome)
+    return out
+
+
+class _UnaPartita:
+    """The game of Analysis as a list of one game, for prossima()."""
+
+    def __init__(self, partita):
+        self.games = [partita]
+
+    def isEmpty(self):
+        return False
+
+    def chooseRandomGame(self):
+        return self.games[0]
 
 
 def stato():
@@ -46,7 +84,7 @@ def stato():
         return {"attiva": False}
     t.messaggio = S["messaggio"]
     gs = t.gs
-    return t.stato(attiva=True, modo="aperture", file=S["nome"], colore=S["colore"],
+    return t.stato(attiva=True, modo="aperture", file=S["nome"], cartella=S["cartella"], colore=S["colore"],
                    umano=_tocca_a_me(), finita=S["fine"], in_continua=S["in_continua"],
                    tocca="White" if gs.board().turn == chess.WHITE else "Black",
                    linea=linea(gs), altre=S["continua"],
@@ -71,21 +109,42 @@ def _tocca_a_me():
     return t is not None and not S["fine"] and not S["in_continua"] and t.gs.colorToMove() == S["colore"]
 
 
-def inizia(nome, colore=None, salta=True, num_mosse=4):
-    nome = (nome or "").strip()
+def inizia(nome, colore=None, salta=True, num_mosse=4, cartella="openings"):
+    """A repertoire of the folder openings, or a file of games with variations
+    of the folder pgn: a random game of the file each line."""
+    nome = os.path.basename((nome or "").strip())
     if nome.lower().endswith(".pgn"):
         nome = nome[:-4]
-    lista = pgngamelist.PgnGameList(nome, folder=OP.OPENINGS_FOLDER)
+    lista = pgngamelist.PgnGameList(nome, folder=_cartella(cartella))
     if lista.isEmpty():
         S["tavola"] = None
         return {"ok": False, "messaggio": f"{nome or 'The repertoire'} has no games"}
+    return _avvia(nome, cartella, lista, colore or colore_del_file(nome, cartella), not colore,
+                  "The file", salta, num_mosse)
+
+
+def inizia_partita(colore=None, salta=True, num_mosse=4):
+    """Study as opening: the game of Analysis, as it is now (also unsaved), with
+    its variations; the main line is yours, the variations the opponent's."""
+    import analisi
+    gs = analisi.t.gs
+    partita = chess.pgn.read_game(io.StringIO(gs.to_PgnString()))
+    if partita is None or partita.next() is None:
+        return {"ok": False, "messaggio": "The game has no moves: play your line and the opponent's answers first"}
+    nome = analisi.caricata.get("file") or "analysis"
+    da_file = OP.detect_user_color_from_text(str(partita))
+    return _avvia(nome, None, _UnaPartita(partita), colore or da_file, not colore, "The game", salta, num_mosse)
+
+
+def _avvia(nome, cartella, lista, colore, dedotto, chi, salta, num_mosse):
     avviso = None
     if not colore:
-        colore = colore_del_file(nome)
-        if colore is None:
-            colore = "w"
-            avviso = "The file does not say which colour you play: you play White (change it in You play)"
-    S.update(nome=nome, colore=colore, lista=lista, lb=OP._get_or_create_opening_base(nome),
+        colore = "w"
+        avviso = f"{chi} does not say which colour you play: you play White (change it in You play)"
+    elif dedotto and cartella != "openings":
+        avviso = (f"You play {'White' if colore == 'w' else 'Black'}: the main line is yours, "
+                  "the variations are the opponent's answers")
+    S.update(nome=nome, cartella=cartella, colore=colore, lista=lista, lb=OP._get_or_create_opening_base(nome),
              salta=bool(salta), num_mosse=int(num_mosse or 0), linee=0, al_primo=0, sbagliate=0)
     r = prossima()
     if avviso:
@@ -252,7 +311,9 @@ def esci():
 AZIONI = {
     "stato": lambda: {"ok": True, "stato": stato()},
     "colore_del_file": colore_del_file,
+    "con_varianti": con_varianti,
     "inizia": inizia,
+    "inizia_partita": inizia_partita,
     "prossima": prossima,
     "bersagli": lambda da: S["tavola"].bersagli(da) if _tocca_a_me() else [],
     "promozione": lambda da, a: S["tavola"].e_promozione(da, a),

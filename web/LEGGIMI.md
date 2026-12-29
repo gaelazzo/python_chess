@@ -29,6 +29,9 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
   giuste di fila per uscire, posizioni imparate), filtro ECO, ordine, introduzione Skip o Replay, mosse da mostrare.
 - **Study openings**: il repertorio contro il PGN, come `modes/openings.py`; gli errori nella base
   `openings_<file>`; Z o ← (o **Take back**) riportano alla mossa di prima, da rigiocare (la linea si conta una volta).
+  Ogni partita con varianti è un repertorio: nella scelta ci sono anche i file della cartella `pgn` con varianti, e
+  **Study as opening** (in Analysis, e nelle partite di un file accanto a quelle con varianti) apre la partita che si sta
+  guardando, anche non salvata; gli errori vanno in `openings_<file>`, o `openings_analysis` se non viene da un file.
 - **In ogni schermata con la scacchiera**, come sul desktop: Shift+F copia la posizione (FEN), Shift+P la partita
   (PGN: negli esercizi quella della posizione o del repertorio); M mostra le mosse seguenti; B, fuori da Analysis,
   il libro delle aperture sotto la scacchiera; < e > rallentano e accelerano le mosse sulla scacchiera e le

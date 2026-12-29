@@ -476,6 +476,7 @@ DISEGNA.analisi = s => {
   $("b-togli-linea").disabled = !s.in_variante
   $("b-togli").disabled = s.radice
   $("b-originale").disabled = $("b-gemella").disabled = s.gemelle === 0
+  $("b-studia").disabled = !s.token.length
   $("b-blocca").textContent = s.bloccata ? "Board: fixed" : "Board: turns to the side to move"
   $("b-blocca").classList.toggle("scelto", !!s.bloccata)
   const ta = $("commento")
@@ -500,6 +501,7 @@ function azioneConfermata(nome) {
   azione(nome)
 }
 document.querySelectorAll("button[data-a]").forEach(b => b.onclick = () => azioneConfermata(b.dataset.a))
+$("b-studia").onclick = () => studiaComeApertura()
 document.querySelectorAll("button[data-tasto]").forEach(b => b.onclick = () => tasto(b.dataset.tasto))
 
 // In Play the arrows only look at the game: back is a view (the key Left takes back)
@@ -674,12 +676,20 @@ function elencoPartite(da = 0) {
   box.innerHTML = ""
   box.hidden = false
   const tab = el("table", {}, el("tr", {}, el("th", {class: "n"}, "#"), el("th", {}, "White"), el("th", {}, "Black"),
-                                     el("th", {}, "Result"), el("th", {}, "Date"), el("th", {class: "n"}, "Moves")))
-  r.partite.forEach(p => tab.append(el("tr", {class: "cliccabile", onclick: () => {
+                                     el("th", {}, "Result"), el("th", {}, "Date"), el("th", {class: "n"}, "Moves"),
+                                     el("th", {}, "")))
+  const apri = p => {
     const x = chiamaSubito("analisi", "apri", $("a-cartella").value, nome, p.i)
     if (x.ok) { disegna(x.stato); box.hidden = true }
-  }}, el("td", {class: "n"}, p.i + 1), el("td", {}, p.white), el("td", {}, p.black), el("td", {}, p.result),
-      el("td", {}, p.date), el("td", {class: "n"}, p.mosse))))
+    return x.ok
+  }
+  // a game with variations can be studied as an opening, right from the list
+  r.partite.forEach(p => tab.append(el("tr", {class: "cliccabile", onclick: () => apri(p)},
+      el("td", {class: "n"}, p.i + 1), el("td", {}, p.white), el("td", {}, p.black), el("td", {}, p.result),
+      el("td", {}, p.date), el("td", {class: "n"}, p.mosse),
+      el("td", {}, p.varianti ? el("button", {class: "studia", title: "This game has variations: study it in Study openings",
+                                             onclick: ev => { ev.stopPropagation(); if (apri(p)) studiaComeApertura() }},
+                                    "Study as opening") : ""))))
   box.append(tab)
   const nav = el("div", {class: "riga"},
     el("button", {disabled: da === 0, onclick: () => elencoPartite(Math.max(0, da - 20))}, "Previous"),
@@ -1452,15 +1462,32 @@ $("l-crea").onclick = async () => {
 }
 
 // ================================================================== study openings
+// the repertoires of the folder openings, then the files of the folder pgn with variations (value "pgn/<name>")
 function repertori(scelto) {
   const nomi = chiamaSubito("archivio", "nomi_pgn", "openings")
-  opzioni($("o-file"), nomi, scelto, nomi.length ? null : "no repertoires yet")
-  $("o-file").disabled = $("o-via").disabled = !nomi.length
-  $("o-benvenuto").hidden = nomi.length > 0
+  const partite = chiamaSubito("aperture", "con_varianti", "pgn")
+  const sel = $("o-file")
+  const prima = scelto ?? sel.value
+  sel.innerHTML = ""
+  if (!nomi.length && !partite.length) sel.append(el("option", {value: ""}, "no repertoires yet"))
+  if (nomi.length) sel.append(el("optgroup", {label: "Repertoires (folder openings)"},
+                                 nomi.map(n => el("option", {value: n}, n))))
+  if (partite.length) sel.append(el("optgroup", {label: "Games with variations (folder pgn)"},
+                                    partite.map(n => el("option", {value: "pgn/" + n}, n))))
+  if ([...sel.options].some(o => o.value === prima)) sel.value = prima
+  const tutti = nomi.length + partite.length
+  sel.disabled = $("o-via").disabled = !tutti
+  $("o-benvenuto").hidden = tutti > 0
   coloreDelFile()
 }
+// [folder, name] of the chosen file
+function fileScelto() {
+  const v = $("o-file").value
+  return v.startsWith("pgn/") ? ["pgn", v.slice(4)] : ["openings", v]
+}
 function coloreDelFile() {
-  const c = chiamaSubito("aperture", "colore_del_file", $("o-file").value)
+  const [cartella, nome] = fileScelto()
+  const c = chiamaSubito("aperture", "colore_del_file", nome, cartella)
   $("o-colore").options[0].textContent = c ? `From the file (${c === "w" ? "White" : "Black"})` : "From the file"
 }
 APRI.aperture = () => {
@@ -1488,7 +1515,8 @@ function statoApertura(s) {
 }
 DISEGNA.aperture = s => {
   $("o-sessione").hidden = false
-  $("o-titolo").textContent = `${s.file} · you play ${s.colore === "w" ? "White" : "Black"}`
+  const da = s.cartella === "pgn" ? " (folder pgn)" : s.cartella ? "" : " (the game of Analysis)"
+  $("o-titolo").textContent = `${s.file}${da} · you play ${s.colore === "w" ? "White" : "Black"}`
   statoApertura(s)
   $("o-linea").textContent = s.linea
   const n = (k, cosa) => `${k} ${cosa}${k === 1 ? "" : "s"}`
@@ -1524,8 +1552,18 @@ async function nuovaLinea(r) {
 }
 $("o-via").onclick = () => {
   if (!$("o-file").value) { avviso("No repertoire yet: Upload a repertoire"); return }
-  nuovaLinea(chiamaSubito("aperture", "inizia", $("o-file").value, $("o-colore").value || null,
-                          $("o-intro").value === "skip", Number($("o-mosse").value)))
+  const [cartella, nome] = fileScelto()
+  nuovaLinea(chiamaSubito("aperture", "inizia", nome, $("o-colore").value || null,
+                          $("o-intro").value === "skip", Number($("o-mosse").value), cartella))
+}
+// Study as opening (Analysis, and the games of a file with variations): the game of Analysis in Study openings,
+// with the settings of that screen
+function studiaComeApertura() {
+  const r = chiamaSubito("aperture", "inizia_partita", $("o-colore").value || null,
+                         $("o-intro").value === "skip", Number($("o-mosse").value))
+  if (!r.ok) { avviso(r.messaggio); return }
+  scegliModo("aperture")
+  nuovaLinea(r)
 }
 $("o-prossima").onclick = () => stato && nuovaLinea(chiamaSubito("aperture", "prossima"))
 $("o-suggerimento").onclick = () => azione("suggerimento")
