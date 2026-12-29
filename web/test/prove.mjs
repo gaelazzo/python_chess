@@ -580,6 +580,45 @@ prova("studia: a game with variations is an opening to study (Analysis, the game
   await p.scegli("#o-file", "repertorio")
 })
 
+prova("salvataggio: a game of a file is written at every change, also after a reload", async p => {
+  const legame = () => p.testo("#a-legame")
+  const apriAperta = async () => {
+    await p.scegli("#a-cartella", "pgn")
+    await p.scegli("#a-nomefile", "aperta")
+    await p.clicSu("#b-elenco")
+    await p.clicSu("#a-partite tr:nth-child(2) td:first-child")
+  }
+  await modo(p, "analisi")
+  verifica(await p.valuta(`document.querySelector("#a-auto").checked`), "Save changes automatically is off at first")
+  await apriAperta()
+  verifica((await legame()) === "· game 1 of aperta.pgn · saved", "link: " + await legame())
+  await p.tasto("End")
+  await p.mossa("g1", "f3")
+  await p.aspetta(`document.querySelector("#a-legame").innerText.endsWith("· saved")`, 5000)
+  // written in the file: a new game, then the game of the file again
+  await p.clicSu("#b-nuova")
+  verifica(await p.valuta(`!document.querySelector("#a-legame")`), "a new game is linked to the file")
+  await apriAperta()
+  verifica((await p.testo("#mosse")).includes("2.Nf3"), "the move was not written: " + await p.testo("#mosse"))
+  // a change, then the page is reopened: the game is linked to its file again, and the change is written
+  await p.tasto("End")
+  await p.mossa("b8", "c6")
+  await pausa(1500)                                                  // written, and copied to the browser storage
+  await p.apri(URL_PAGINA)
+  await modo(p, "analisi")
+  verifica((await legame()) === "· game 1 of aperta.pgn · saved", "link after the reload: " + await legame())
+  verifica((await p.testo("#mosse")).includes("2.Nf3 Nc6"), "the move is lost: " + await p.testo("#mosse"))
+  // off: the change waits, and the page says so
+  await p.clicSu("#a-auto")
+  await p.tasto("End")
+  await p.mossa("f1", "b5")
+  await pausa(1200)
+  verifica((await legame()) === "· game 1 of aperta.pgn · changes not saved", "off: " + await legame())
+  await p.clicSu("#a-auto")
+  await p.aspetta(`document.querySelector("#a-legame").innerText.endsWith("· saved")`, 5000)
+  await p.clicSu("#b-nuova")
+})
+
 prova("consiglio: results by opening, then practice", async p => {
   await modo(p, "consiglio")
   await p.scrivi("#c-user", "me")

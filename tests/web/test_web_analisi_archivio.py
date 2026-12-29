@@ -96,7 +96,9 @@ def test_files_list_open_save_and_replace(cartelle):
     r = analisi.partite("pgn", "lib")
     assert r["totale"] == 2 and r["partite"][1]["white"] == "C" and r["partite"][0]["mosse"] == 4
     s = analisi.apri("pgn", "lib", 1)["stato"]
-    assert s["giocatori"]["White"] == "C" and s["caricata"] == {"cartella": "pgn", "file": "lib", "indice": 1}
+    c = s["caricata"]
+    assert s["giocatori"]["White"] == "C" and (c["cartella"], c["file"], c["indice"]) == ("pgn", "lib", 1)
+    assert not c["modificata"]
     analisi.t.fine()
     analisi.t.gs.setMoveComment("mate")
     r = analisi.salva_pgn("pgn", "lib", {"White": "C", "Black": "B", "Result": "1-0"})
@@ -107,6 +109,50 @@ def test_files_list_open_save_and_replace(cartelle):
     analisi.apri("pgn", "lib", 1)
     assert "{ mate }" in analisi.stato()["pgn"]
     assert not analisi.salva_pgn("pgn", " ", {})["ok"]
+
+
+def test_a_game_of_a_file_is_saved_at_every_change(cartelle):
+    lib = cartelle / "pgn" / "lib.pgn"
+    scrivi_pgn(cartelle / "pgn", "lib.pgn", SCHOLAR + "\n" + SCHOLAR.replace('"A"', '"C"'))
+    assert not analisi.salva_auto()["ok"]                       # a game of no file: the browser keeps it
+    analisi.apri("pgn", "lib", 1)
+    r = analisi.salva_auto()
+    assert r["ok"] and not r["salvata"]                          # nothing changed, nothing written
+    analisi.t.fine()
+    analisi.t.gs.setMoveComment("mate")
+    assert analisi.stato()["caricata"]["modificata"]
+    r = analisi.salva_auto()
+    assert r["salvata"] and r["messaggio"] == "Saved in lib.pgn (game #2)"
+    assert not r["stato"]["caricata"]["modificata"]
+    testo = lib.read_text(encoding="utf-8")
+    assert testo.count("{ mate }") == 1 and '[White "A"]' in testo and analisi.partite("pgn", "lib")["totale"] == 2
+    analisi.t.gs.setMoveComment("mate!")                         # again, over the same game
+    assert analisi.salva_auto()["salvata"]
+    testo = lib.read_text(encoding="utf-8")
+    assert "{ mate! }" in testo and "{ mate }" not in testo and analisi.partite("pgn", "lib")["totale"] == 2
+
+    # the page closes before writing the last change, then opens again with the game it kept
+    analisi.t.gs.setMoveComment("not written yet")
+    c = analisi.stato()["caricata"]
+    bozza = analisi.stato()["pgn"]
+    analisi.carica_pgn(bozza)
+    assert analisi.stato()["caricata"] is None
+    s = analisi.ricollega(c["cartella"], c["file"], c["indice"], c["mia"], c["nel_file"])["stato"]
+    assert s["caricata"]["file"] == "lib" and s["caricata"]["modificata"]
+    assert analisi.salva_auto()["salvata"]
+    assert "{ not written yet }" in lib.read_text(encoding="utf-8")
+
+    # the file was replaced (an upload): game #2 is another one, nothing is written over it
+    c = analisi.stato()["caricata"]
+    scrivi_pgn(cartelle / "pgn", "lib.pgn", SCHOLAR + "\n" + SCHOLAR.replace('"A"', '"E"'))
+    analisi.t.fine()
+    analisi.t.gs.setMoveComment("again")
+    r = analisi.salva_auto()
+    assert not r["ok"] and r["stato"]["caricata"] is None
+    assert r["messaggio"] == ("Game #2 of lib.pgn is no longer the one you opened: nothing written there. "
+                              "Save to file keeps your changes")
+    assert "again" not in lib.read_text(encoding="utf-8")
+    assert not analisi.ricollega(c["cartella"], c["file"], c["indice"], c["mia"], c["nel_file"])["ok"]
 
 
 def test_book_without_a_book(cartelle):

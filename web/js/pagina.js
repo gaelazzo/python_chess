@@ -14,6 +14,7 @@ import {pannello, analizza, accendi} from "./motore.js"
 
 const $ = id => document.getElementById(id)
 const MEMORIA = "hireschess.partita"
+const LEGAME = "hireschess.legame"      // the file the game of Analysis is linked to
 const PREFERENZE = "hireschess.preferenze"
 const pausa = ms => new Promise(ok => setTimeout(ok, ms))
 
@@ -408,6 +409,7 @@ setInterval(disegnaMotore, 250)
 function scegliModo(nuovo) {
   if (!pronta) return
   if (editando) chiudiEditor()
+  if (attesaSalvataggio) salvaAuto()          // the change waiting to be written, before leaving Analysis
   modo = nuovo
   document.querySelectorAll("#modi button").forEach(b => b.classList.toggle("scelto", b.dataset.modo === modo))
   document.querySelectorAll(".schermo").forEach(s => s.classList.toggle("attivo", s.dataset.modo === modo))
@@ -470,7 +472,13 @@ DISEGNA.analisi = s => {
   $("giocatori").innerHTML = ""
   $("giocatori").append(nomi)
   if (g.Result && g.Result !== "*") $("giocatori").append(el("small", {}, "  " + g.Result))
-  if (s.caricata) $("giocatori").append(el("small", {}, `  · game ${s.caricata.indice + 1} of ${s.caricata.file}.pgn`))
+  if (s.caricata) {
+    const auto = $("a-auto").checked
+    const come = s.caricata.modificata ? (auto ? " · saving…" : " · changes not saved") : (auto ? " · saved" : "")
+    $("giocatori").append(el("small", {id: "a-legame"}, `  · game ${s.caricata.indice + 1} of ${s.caricata.file}.pgn${come}`))
+  }
+  programmaSalvataggio(s)
+  try { localStorage.setItem(LEGAME, JSON.stringify(s.caricata || null)) } catch (e) {}
   disegnaMosse(s.token)
   $("b-promuovi").disabled = !s.in_variante
   $("b-togli-linea").disabled = !s.in_variante
@@ -491,6 +499,28 @@ DISEGNA.analisi = s => {
   try { localStorage.setItem(MEMORIA, s.pgn) } catch (e) { /* private mode: nothing kept */ }
   if (infoAperta && infoAperta !== "lacune" && infoAperta !== "piani") aggiornaInfo()
 }
+
+// Save changes automatically: a game linked to a file (opened from it, or saved once) is written there a
+// moment after a change, and before leaving Analysis or the page; a game of no file stays in the browser (MEMORIA)
+let attesaSalvataggio = null
+function programmaSalvataggio(s) {
+  if (s && s.caricata && s.caricata.modificata && $("a-auto").checked && !attesaSalvataggio)
+    attesaSalvataggio = setTimeout(salvaAuto, 800)
+}
+function salvaAuto() {
+  clearTimeout(attesaSalvataggio)
+  attesaSalvataggio = null
+  if (!pronta || !$("a-auto").checked) return
+  const r = chiamaSubito("analisi", "salva_auto")
+  if (modo === "analisi") disegna(r.stato)
+  else try { localStorage.setItem(LEGAME, JSON.stringify(r.stato.caricata || null)) } catch (e) {}
+  // the game in the file is no longer the one opened: nothing written, and the page says so
+  if (!r.ok && r.messaggio) avviso(r.messaggio)
+}
+$("a-auto").addEventListener("change", () => { if (stato && modo === "analisi") disegna(stato) })
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && attesaSalvataggio) { salvaAuto(); archivio.subito() }
+})
 
 // what cannot be undone asks first, as on the desktop (Del, Backspace)
 const CONFERMA = {tronca: "Delete the moves after this position?",
@@ -521,6 +551,7 @@ $("commento").addEventListener("input", e => {
   stato = r.stato
   if (document.activeElement !== $("pgn-testo")) $("pgn-testo").value = r.stato.pgn
   try { localStorage.setItem(MEMORIA, r.stato.pgn) } catch (e) {}
+  programmaSalvataggio(r.stato)
 })
 $("commento").addEventListener("blur", () => pronta && modo === "analisi" && azione("stato"))
 
@@ -1661,7 +1692,7 @@ $("e-suggerimento").onclick = async () => {
 // ================================================================== improve
 ricordaCampi("i-chesscom", "i-lichess", "i-sito", "i-colore", "i-quante", "i-focus", "i-sforzo",
              "c-user", "c-colore", "t-player", "d-user", "d-sito", "p-ordine", "p-intro", "p-mosse", "o-intro", "o-mosse",
-             "g-colore", "g-elo", "g-max")
+             "g-colore", "g-elo", "g-max", "a-auto")
 forzaElo()
 const plurale = (k, cosa) => `${k} ${cosa}${k === 1 ? "" : "s"}`
 // Site follows the names written, until the user chooses it
@@ -2275,6 +2306,14 @@ avvia(t => $("caricamento").textContent = t).then(async () => {
   let salvata = null
   try { salvata = localStorage.getItem(MEMORIA) } catch (e) {}
   if (salvata) { chiamaSubito("analisi", "carica_pgn", salvata); chiamaSubito("analisi", "fine") }
+  // the game kept by the browser goes back to its file, if the game there is still that one
+  let legame = null
+  try { legame = JSON.parse(localStorage.getItem(LEGAME) || "null") } catch (e) {}
+  if (salvata && legame && legame.file) {
+    const r = chiamaSubito("analisi", "ricollega", legame.cartella, legame.file, legame.indice, legame.mia, legame.nel_file)
+    if (!r.ok) avvisoPgn(`Game #${legame.indice + 1} of ${legame.file}.pgn is no longer the one you were working on: ` +
+                         "this game is not linked to it any more. Save to file keeps it")
+  }
   board.enableMoveInput(suMossa)
   $("caricamento").remove()
   const iniziale = daLichess?.modo || new URLSearchParams(location.search).get("modo") || preferenze().modo || "analisi"

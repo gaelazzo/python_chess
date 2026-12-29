@@ -10,6 +10,7 @@ plan_analysis), opening ideas (opening_ideas), repertoire gaps
 for the network or the engine is async here.
 """
 import asyncio
+import hashlib
 import io
 import os
 from collections import defaultdict
@@ -40,8 +41,11 @@ from tavola import Tavola
 t = Tavola(AnalysisPolicy())
 t.s.guard_transpositions = True          # as the desktop analysis board
 
-# the game loaded from a file: (folder, name, index) -> Save proposes to replace it
-caricata = {"cartella": None, "file": None, "indice": None}
+# the game loaded from a file: (folder, name, index) -> Save proposes to replace it,
+# and every change is written there (salva_auto). "mia": the fingerprint of the game
+# as last written or opened, to know whether it changed; "nel_file": the fingerprint
+# of the game in the file, to write only over the game that was opened
+caricata = {"cartella": None, "file": None, "indice": None, "mia": None, "nel_file": None}
 # repertoire gaps: the scan of the open tree and the pre-order of its nodes
 lacune_stato = {"gaps": None, "order": {}}
 # arrows of the last masters plans, per plan number
@@ -49,7 +53,78 @@ frecce_piani = {}
 
 
 def stato():
-    return t.stato(bloccata=t.s.policy.locked, caricata=caricata["file"] and dict(caricata))
+    c = None
+    if caricata["file"]:
+        c = {k: caricata[k] for k in ("cartella", "file", "indice", "mia", "nel_file")}
+        c["modificata"] = _impronta(t.gs.to_PgnString()) != caricata["mia"]
+    return t.stato(bloccata=t.s.policy.locked, caricata=c)
+
+
+def _impronta(testo):
+    return hashlib.sha1((testo or "").encode("utf-8")).hexdigest()
+
+
+def _nel_file(cartella, nome, indice):
+    """Game #indice of the file, as python-chess reads it; None when it is not there."""
+    if not cartella or not nome or indice is None:
+        return None
+    p = _percorso(cartella, nome)
+    if not os.path.isfile(p):
+        return None
+    offsets = pgngamelist._game_offsets(p)
+    if not 0 <= indice < len(offsets):
+        return None
+    with open(p, "rb") as raw:
+        raw.seek(offsets[indice])
+        return chess.pgn.read_game(io.TextIOWrapper(raw, encoding="utf-8", errors="replace"))
+
+
+def _lega(cartella, nome, indice):
+    """The open game is game #indice of the file, as it is there now."""
+    g = _nel_file(cartella, nome, indice)
+    caricata.update(cartella=cartella, file=nome, indice=indice, mia=_impronta(t.gs.to_PgnString()),
+                    nel_file=_impronta(str(g)) if g is not None else None)
+
+
+def _slega():
+    caricata.update(cartella=None, file=None, indice=None, mia=None, nel_file=None)
+
+
+def salva_auto():
+    """Every change of a game linked to a file is written there (the page calls
+    this a moment after the change, and before leaving Analysis or the page).
+    Nothing is written when game #indice of the file is no longer the one opened
+    (the file was replaced or deleted): the game is then unlinked, and says so."""
+    if not caricata["file"]:
+        return {"ok": False, "salvata": False, "stato": stato()}
+    if _impronta(t.gs.to_PgnString()) == caricata["mia"]:
+        return {"ok": True, "salvata": False, "stato": stato()}
+    cartella, nome, indice = caricata["cartella"], caricata["file"], caricata["indice"]
+    g = _nel_file(cartella, nome, indice)
+    if g is None or _impronta(str(g)) != caricata["nel_file"]:
+        _slega()
+        return {"ok": False, "salvata": False, "stato": stato(),
+                "messaggio": f"Game #{indice + 1} of {nome}.pgn is no longer the one you opened: nothing written "
+                             "there. Save to file keeps your changes"}
+    pgngamelist.replace_game(t.gs, indice, nome, folder=os.path.join(archivio.RADICE, cartella))
+    _lega(cartella, nome, indice)
+    archivio.salva()
+    return {"ok": True, "salvata": True, "messaggio": f"Saved in {nome}.pgn (game #{indice + 1})", "stato": stato()}
+
+
+def ricollega(cartella, nome, indice, mia, nel_file):
+    """At reopening the page, the game kept by the browser goes back to its file,
+    if game #indice there is still the one it was linked to. "mia" is the
+    fingerprint last written: changes not written yet are written by salva_auto."""
+    try:
+        indice = int(indice)
+    except (TypeError, ValueError):
+        return {"ok": False, "stato": stato()}
+    g = _nel_file(cartella, nome, indice)
+    if g is None or _impronta(str(g)) != nel_file:
+        return {"ok": False, "stato": stato()}
+    caricata.update(cartella=cartella, file=nome, indice=indice, mia=mia, nel_file=nel_file)
+    return {"ok": True, "stato": stato()}
 
 
 def _ok(r=True):
@@ -108,13 +183,13 @@ def carica_pgn(testo):
     gs = GameState()
     gs.setPgn(partita)
     _nuovo_albero(gs)
-    caricata.update(cartella=None, file=None, indice=None)
+    _slega()
     return _ok()
 
 
 def nuova():
     _nuovo_albero(None)
-    caricata.update(cartella=None, file=None, indice=None)
+    _slega()
     return _ok()
 
 
@@ -467,7 +542,7 @@ def posiziona(fen):
     gs = GameState()
     gs.setPgn(g)
     _nuovo_albero(gs)
-    caricata.update(cartella=None, file=None, indice=None)
+    _slega()
     return {"ok": True, "stato": stato()}
 
 
@@ -649,18 +724,13 @@ def _con_varianti(g):
 
 
 def apri(cartella, nome, indice):
-    p = _percorso(cartella, nome)
-    offsets = pgngamelist._game_offsets(p)
-    if not 0 <= indice < len(offsets):
+    g = _nel_file(cartella, nome, indice)
+    if g is None:
         return {"ok": False, "stato": stato()}
-    with open(p, "rb") as raw:
-        raw.seek(offsets[indice])
-        fh = io.TextIOWrapper(raw, encoding="utf-8", errors="replace")
-        g = chess.pgn.read_game(fh)
     gs = GameState()
     gs.setPgn(g)
     _nuovo_albero(gs)
-    caricata.update(cartella=cartella, file=nome, indice=indice)
+    _lega(cartella, nome, indice)
     return {"ok": True, "stato": stato()}
 
 
@@ -699,7 +769,7 @@ def salva_pgn(cartella, nome, valori, sostituisci=True):
     else:
         indice = pgngamelist.append_game(gs, nome, folder=folder)
         msg = f"Saved as game #{indice + 1} of {nome}.pgn"
-    caricata.update(cartella=cartella, file=nome, indice=indice)
+    _lega(cartella, nome, indice)
     archivio.salva()
     return {"ok": True, "messaggio": msg, "stato": stato()}
 
@@ -759,5 +829,7 @@ AZIONI = {
     "apri": apri,
     "intestazioni": intestazioni,
     "salva_pgn": salva_pgn,
+    "salva_auto": salva_auto,
+    "ricollega": ricollega,
     "scelte_nag": scelte_nag,
 }

@@ -11,7 +11,10 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
   promuovi o togli una variante, tronca; trasposizioni (Original, Twin, tasti J e N); blocco del verso (L); motore
   (E); libro delle aperture (B), le tue partite (Y), database Lichess (D), piani dei maestri con le frecce (G, poi
   1-9), idee per la struttura di pedoni (I), lacune del repertorio (X), il coach (C), salva come tattica (K); PGN da
-  incollare, da file, da copiare o scaricare; partite di un file delle cartelle (O) e salvataggio in un file (S);
+  incollare, da file, da copiare o scaricare; partite di un file delle cartelle (O) e salvataggio in un file (S),
+  poi automatico: la partita legata a un file vi si scrive a ogni modifica (*saved*, *saving…* accanto al nome; la
+  casella **Save changes to the file automatically** lo spegne), anche dopo una riapertura della pagina, e mai sopra
+  una partita diversa da quella aperta;
   posizione da FEN o con l'editor grafico (U), come `position_setup.py`: tavolozza dei pezzi (clic destro o gomma
   per togliere), tratto, arrocchi, scacchiera vuota o iniziale, FEN da incollare; Invio applica, Esc annulla, e una
   posizione impossibile resta nell'editor col messaggio del desktop. Come sul desktop: → a un bivio fa scegliere la

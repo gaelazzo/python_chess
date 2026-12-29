@@ -7,6 +7,14 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Nella pagina, il salvataggio automatico in Analysis**: la partita legata a
+  un file (aperta da lì o salvata una volta con S) si scrive nel file poco dopo
+  ogni modifica, e prima di lasciare Analysis o la pagina; accanto al nome della
+  partita si legge *saved*, *saving…* o *changes not saved*. Riaprendo la pagina
+  la partita torna legata al suo file. Non si scrive mai sopra un'altra partita:
+  se nel file quella partita non è più la stessa (file sostituito o tolto), la
+  pagina non scrive e lo dice. La casella **Save changes to the file
+  automatically** lo spegne. La partita nuova resta, come prima, nel browser.
 - **Nella pagina, ogni partita con varianti si studia come apertura**: in
   Analysis **Study as opening** apre Study openings sulla partita che si sta
   guardando, anche non salvata (la linea principale è tua, le varianti sono le
@@ -223,10 +231,10 @@ versionamento [semantico](https://semver.org/lang/it/).
   di prima. Senza libri un rimando a Files & bases, senza partite **Download
   my games** e **Upload a PGN**. L'indirizzo di BrainMaster non c'è più: lo
   fissa il sito.
-- **Test della versione web**: `tests/web/` (143 test, con la suite: un motore
+- **Test della versione web**: `tests/web/` (144 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
   confrontata con quella del desktop; il catalogo della pagina parla col
-  servizio vero) e `web/test/prove.mjs` (29 test nella
+  servizio vero) e `web/test/prove.mjs` (30 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
   finto, BrainMaster e il catalogo con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un
