@@ -619,6 +619,36 @@ prova("salvataggio: a game of a file is written at every change, also after a re
   await p.clicSu("#b-nuova")
 })
 
+prova("albero: the moves as a repertoire tree, a click goes there, a closed branch stays closed", async p => {
+  const clicMossa = async testo => {
+    await p.valuta(`[...document.querySelectorAll("#albero .m")].find(m => m.innerText === ${JSON.stringify(testo)}).click()`)
+    await pausa(400)
+  }
+  await modo(p, "analisi")
+  await p.scrivi("#pgn-testo", '[Event "r"]\n\n1. e4 (1. d4 d5) 1... e5 (1... c5 2. Nf3) 2. Nf3 Nc6 (2... d6 3. d4) 3. Bb5 *\n')
+  await p.clicSu("#b-carica")
+  await p.clicSu("#b-vista")
+  verifica(await p.valuta(`document.querySelector("#mosse").hidden && !document.querySelector("#albero").hidden`), "the tree is not shown")
+  verifica((await p.testo("#b-vista")) === "Text view", "button: " + await p.testo("#b-vista"))
+  const testa = await p.testo("#albero-testa")
+  verifica(testa === "You play White (from the variations) · 4 lines · 1 other move of yours, never asked in Study openings · " +
+                     "Repertoire gaps (X) marks here the strong answers you have no reply to", "head: " + testa)
+  const righe = await p.valuta(`[...document.querySelectorAll("#albero li")].map(l => l.querySelector("summary") ? l.querySelector("summary").innerText : l.innerText).join(" | ")`)
+  verifica(righe === "1.e4 3 lines | 1...e5 2.Nf3 2 lines | 2...Nc6 3.Bb5 ends after 3.Bb5 | 2...d6 3.d4 ends after 3.d4 | " +
+                     "1...c5 2.Nf3 ends after 2.Nf3 | other move of yours: 1.d4 d5 ends after 1...d5", "tree: " + righe)
+  await clicMossa("3.Bb5")
+  verifica(await p.pezzo("b5") === "wb" && (await p.testo("#albero .m.cur")) === "3.Bb5", "the click did not go to 3.Bb5")
+  // a branch closed by hand stays closed when the tree is drawn again
+  await clicMossa("1.d4")
+  await p.valuta(`document.querySelector("#albero > ul > li:first-child > details").open = false`)
+  await pausa(200)
+  await p.tasto("ArrowRight")
+  verifica(await p.valuta(`!document.querySelector("#albero > ul > li:first-child > details").open`), "the closed branch opened again")
+  verifica((await p.testo("#albero .m.cur")) === "d5", "Right did not go on: " + await p.testo("#albero .m.cur"))
+  await p.clicSu("#b-vista")
+  verifica(await p.valuta(`!document.querySelector("#mosse").hidden && document.querySelector("#albero").hidden`), "back to the text")
+})
+
 prova("consiglio: results by opening, then practice", async p => {
   await modo(p, "consiglio")
   await p.scrivi("#c-user", "me")

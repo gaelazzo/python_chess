@@ -57,6 +57,20 @@ input[type=checkbox] { vertical-align: middle; }
 #mosse .var .m { font-size: 14px; }
 #mosse .c { color: #3d6b8c; font-style: italic; margin: 0 4px; }
 #mosse .vuoto { color: var(--muted); }
+/* the repertoire tree: your moves in bold, a line per branch, the gaps in red */
+.titolo-bottone { font-size: 12px; padding: 2px 8px; margin-left: 8px; vertical-align: middle; }
+#albero { max-height: 420px; overflow-y: auto; line-height: 1.8; }
+#albero ul { list-style: none; margin: 0; padding-left: 16px; border-left: 1px dotted var(--line); }
+#albero > ul { padding-left: 0; border-left: none; }
+#albero summary { cursor: pointer; }
+#albero .m { cursor: pointer; padding: 1px 3px; border-radius: 4px; white-space: nowrap; }
+#albero .m:hover { background: var(--accent-soft); }
+#albero .m.tua { font-weight: 600; }
+#albero .m.cur { background: var(--accent); color: #fff; }
+#albero .fine { color: var(--muted); font-size: 13px; margin-left: 6px; }
+#albero .altra { color: #8a5a00; font-size: 13px; margin-right: 4px; }
+#albero .lacuna { color: #b3261e; font-size: 13px; margin: 0 4px; }
+#albero .vuoto { color: var(--muted); }
 .mosse-semplici { margin-top: 8px; line-height: 1.9; max-height: 260px; overflow-y: auto; }
 .mosse-semplici .m { cursor: default; }
 #messaggio { min-height: 22px; margin-top: 8px; font-size: 14px; }

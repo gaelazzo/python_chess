@@ -7,6 +7,13 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Nella pagina, le mosse come albero del repertorio**: in Analysis **Tree
+  view** mostra le mosse ramo per ramo, le tue in grassetto e a ogni bivio le
+  risposte dell'avversario; ogni ramo dice quante linee ha, ogni linea dove
+  finisce; le tue mosse alternative sono segnate (Study openings chiede solo la
+  principale); le lacune trovate con X ancora senza risposta compaiono in rosso
+  sulla mossa dopo cui mancano. Un clic su una mossa ci va, un ramo chiuso resta
+  chiuso, ↑ ↓ passano da una riga all'altra; la scelta resta fra le visite.
 - **Nella pagina, il salvataggio automatico in Analysis**: la partita legata a
   un file (aperta da lì o salvata una volta con S) si scrive nel file poco dopo
   ogni modifica, e prima di lasciare Analysis o la pagina; accanto al nome della
@@ -231,10 +238,10 @@ versionamento [semantico](https://semver.org/lang/it/).
   di prima. Senza libri un rimando a Files & bases, senza partite **Download
   my games** e **Upload a PGN**. L'indirizzo di BrainMaster non c'è più: lo
   fissa il sito.
-- **Test della versione web**: `tests/web/` (144 test, con la suite: un motore
+- **Test della versione web**: `tests/web/` (145 test, con la suite: un motore
   finto deterministico e la rete finta; l'analisi delle partite della pagina è
   confrontata con quella del desktop; il catalogo della pagina parla col
-  servizio vero) e `web/test/prove.mjs` (30 test nella
+  servizio vero) e `web/test/prove.mjs` (31 test nella
   pagina vera, in Chrome senza finestra, l'accesso a Lichess con lichess.org
   finto, BrainMaster e il catalogo con un servizio finto, più 6 sulla rete vera di Lichess e
   Chess.com, che girano solo col token in `HIRES_LICHESS_TOKEN`, e 1 su un

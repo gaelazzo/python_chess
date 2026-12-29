@@ -524,6 +524,74 @@ async def lacune(ricalcola=False):
 
 
 # --------------------------------------------------------------------------- #
+# the repertoire as a tree
+# --------------------------------------------------------------------------- #
+def albero():
+    """The open game as a repertoire tree: the moves in a row until a branch,
+    then one branch per move (the opponent's answers, or other moves of yours,
+    which Study openings never asks). Each branch says its lines and, for a
+    line, where it ends; the gaps found by X that still have no answer are on
+    the move after which they are missing. The moves carry the ids of the move
+    tokens, to go there with a click."""
+    t.token()                                       # the ids of the moves, as in the move list
+    ids = {id(n): k for k, n in enumerate(t.nodi)}
+    colore = RG.detect_user_color(t.gs.pgn)
+    tuo = chess.WHITE if colore is None else colore
+    lacune_qui = {}
+    for g in lacune_stato["gaps"] or []:
+        if g.node is not None:
+            presenti = {v.move.uci() for v in g.node.variations}
+            mancanti = [{"san": r.san, "maestri": int(round((r.masters_share or 0) * 100)), "partite": r.games_count}
+                        for r in g.report.gaps if r.uci not in presenti]
+            if mancanti:
+                lacune_qui[id(g.node)] = mancanti
+    corrente = t.gs.node
+    conti = {"linee": 0, "lacune": 0, "alternative": 0}
+
+    def foglie(nodo):
+        return 1 if not nodo.variations else sum(foglie(v) for v in nodo.variations)
+
+    def ramo(nodo, numero, principale, percorso):
+        """From `nodo` (a move) along the only continuation, until a branch or the end."""
+        board = nodo.parent.board()
+        mosse = []
+        primo_tuo = board.turn == tuo
+        while True:
+            san = board.san(nodo.move)
+            num = (f"{board.fullmove_number}." if board.turn == chess.WHITE
+                   else f"{board.fullmove_number}..." if numero else "")
+            voce = {"id": ids.get(id(nodo)), "testo": num + san, "tua": board.turn == tuo, "cur": nodo is corrente}
+            percorso = percorso + [san]
+            if id(nodo) in lacune_qui:
+                voce["lacune"] = lacune_qui[id(nodo)]
+                conti["lacune"] += len(voce["lacune"])
+            mosse.append(voce)
+            ultima = (f"{board.fullmove_number}." if board.turn == chess.WHITE
+                      else f"{board.fullmove_number}...") + san
+            board.push(nodo.move)
+            numero = False
+            if len(nodo.variations) != 1:
+                break
+            nodo = nodo.variations[0]
+        out = {"mosse": mosse, "chiave": " ".join(percorso), "linee": foglie(nodo),
+               "alternativa": primo_tuo and not principale}
+        if out["alternativa"]:
+            conti["alternative"] += 1
+        if nodo.variations:
+            out["figli"] = [ramo(v, True, k == 0, percorso) for k, v in enumerate(nodo.variations)]
+        else:
+            conti["linee"] += 1
+            out["fine"] = f"ends after {ultima}"
+        return out
+
+    radice = t.gs.pgn
+    rami = [ramo(v, True, k == 0, []) for k, v in enumerate(radice.variations)]
+    return {"colore": None if colore is None else ("w" if colore else "b"), "rami": rami,
+            "linee": conti["linee"], "lacune": conti["lacune"], "alternative": conti["alternative"],
+            "cercate": lacune_stato["gaps"] is not None}
+
+
+# --------------------------------------------------------------------------- #
 # position setup (U) and save as tactic (K)
 # --------------------------------------------------------------------------- #
 def posiziona(fen):
@@ -830,6 +898,7 @@ AZIONI = {
     "intestazioni": intestazioni,
     "salva_pgn": salva_pgn,
     "salva_auto": salva_auto,
+    "albero": albero,
     "ricollega": ricollega,
     "scelte_nag": scelte_nag,
 }

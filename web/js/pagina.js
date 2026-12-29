@@ -466,6 +466,49 @@ function disegnaMosse(token) {
   if (corrente) corrente.scrollIntoView({block: "nearest"})
 }
 
+// Tree view: the moves as a repertoire tree (analisi.albero). A closed branch stays closed (by its moves from
+// the start) until the current move is inside it
+let vistaAlbero = false
+const rami_chiusi = new Set()
+function disegnaAlbero() {
+  const box = $("albero")
+  box.innerHTML = ""
+  const a = chiamaSubito("analisi", "albero")
+  if (!a.rami.length) { box.append(el("span", {class: "vuoto"}, "No moves yet: move a piece on the board.")); return }
+  const testa = [a.colore ? `You play ${a.colore === "w" ? "White" : "Black"} (from the variations)`
+                          : "The variations do not say your side: White", plurale(a.linee, "line")]
+  if (a.alternative) testa.push(`${plurale(a.alternative, "other move")} of yours, never asked in Study openings`)
+  testa.push(!a.cercate ? "Repertoire gaps (X) marks here the strong answers you have no reply to"
+             : a.lacune ? `${plurale(a.lacune, "strong answer")} with no reply (in red)` : "no gaps left")
+  box.append(el("div", {class: "nota", id: "albero-testa"}, testa.join(" · ")))
+  let corrente = null
+  const conCorrente = r => r.mosse.some(m => m.cur) || (r.figli || []).some(conCorrente)
+  const ramo = r => {
+    const riga = [r.alternativa ? [el("span", {class: "altra", title: "Study openings asks only the main move"}, "other move of yours:"), " "] : null]
+    for (const m of r.mosse) {
+      const x = el("span", {class: "m" + (m.tua ? " tua" : "") + (m.cur ? " cur" : ""),
+                            onclick: ev => { ev.preventDefault(); ev.stopPropagation(); azione("vai", m.id) }}, m.testo)
+      if (m.cur) corrente = x
+      riga.push(x, " ")
+      if (m.lacune) riga.push(el("span", {class: "lacuna", title: "Strong answers in your games with no reply of yours (X)"},
+        "missing: " + m.lacune.map(l => `${l.san} (masters ${l.maestri}%, ${plurale(l.partite, "game")} of yours)`).join(", ")))
+    }
+    riga.push(el("span", {class: "fine"}, r.fine || plurale(r.linee, "line")))
+    if (!r.figli) return el("li", {}, riga)
+    const d = el("details", {open: !rami_chiusi.has(r.chiave) || conCorrente(r)}, el("summary", {}, riga),
+                 el("ul", {}, r.figli.map(ramo)))
+    d.addEventListener("toggle", () => d.open ? rami_chiusi.delete(r.chiave) : rami_chiusi.add(r.chiave))
+    return el("li", {}, d)
+  }
+  box.append(el("ul", {}, a.rami.map(ramo)))
+  if (corrente) corrente.scrollIntoView({block: "nearest"})
+}
+$("b-vista").onclick = () => {
+  vistaAlbero = !vistaAlbero
+  ricorda("albero", vistaAlbero)
+  if (stato && modo === "analisi") disegna(stato)
+}
+
 DISEGNA.analisi = s => {
   const g = s.giocatori
   const nomi = (g.White && g.White !== "?" ? g.White : "White") + " – " + (g.Black && g.Black !== "?" ? g.Black : "Black")
@@ -480,6 +523,10 @@ DISEGNA.analisi = s => {
   programmaSalvataggio(s)
   try { localStorage.setItem(LEGAME, JSON.stringify(s.caricata || null)) } catch (e) {}
   disegnaMosse(s.token)
+  $("mosse").hidden = vistaAlbero
+  $("albero").hidden = !vistaAlbero
+  $("b-vista").textContent = vistaAlbero ? "Text view" : "Tree view"
+  if (vistaAlbero) disegnaAlbero()
   $("b-promuovi").disabled = !s.in_variante
   $("b-togli-linea").disabled = !s.in_variante
   $("b-togli").disabled = s.radice
@@ -2188,9 +2235,11 @@ function annota() {
 
 // ↑ ↓ in Analysis: the move on the line above or below in the moves, the nearest one (the desktop's notation panel)
 function rigaMosse(verso) {
-  const mosse = [...document.querySelectorAll("#mosse .m")]
+  // in the tree view, the rows of the tree (the moves of a closed branch are not on screen)
+  const box = vistaAlbero ? "#albero" : "#mosse"
+  const mosse = [...document.querySelectorAll(box + " .m")].filter(m => m.getClientRects().length)
   if (!mosse.length) return
-  const cur = document.querySelector("#mosse .m.cur")
+  const cur = document.querySelector(box + " .m.cur")
   if (!cur) { mosse[verso > 0 ? 0 : mosse.length - 1].click(); return }
   const q = cur.getBoundingClientRect()
   const altre = mosse.map(m => [m, m.getBoundingClientRect()])
@@ -2301,6 +2350,7 @@ avvia(t => $("caricamento").textContent = t).then(async () => {
   })
   const pref = preferenze()
   mostraSeguenti = !!pref.seguenti
+  vistaAlbero = !!pref.albero
   if (pref.ritmo) { ritmo = pref.ritmo; board.props.style.animationDuration = Math.round(180 * ritmo) }
   pronta = true
   let salvata = null

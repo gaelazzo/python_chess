@@ -14,7 +14,9 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
   incollare, da file, da copiare o scaricare; partite di un file delle cartelle (O) e salvataggio in un file (S),
   poi automatico: la partita legata a un file vi si scrive a ogni modifica (*saved*, *saving…* accanto al nome; la
   casella **Save changes to the file automatically** lo spegne), anche dopo una riapertura della pagina, e mai sopra
-  una partita diversa da quella aperta;
+  una partita diversa da quella aperta; **Tree view** mostra le mosse come albero del repertorio (le tue in grassetto,
+  a ogni bivio le risposte dell'avversario, le linee di ogni ramo e dove finiscono, le tue mosse alternative, in
+  rosso le lacune di X ancora senza risposta), con i clic e ↑ ↓ come nel testo;
   posizione da FEN o con l'editor grafico (U), come `position_setup.py`: tavolozza dei pezzi (clic destro o gomma
   per togliere), tratto, arrocchi, scacchiera vuota o iniziale, FEN da incollare; Invio applica, Esc annulla, e una
   posizione impossibile resta nell'editor col messaggio del desktop. Come sul desktop: → a un bivio fa scegliere la

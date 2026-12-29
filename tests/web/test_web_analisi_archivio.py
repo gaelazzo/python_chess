@@ -155,6 +155,34 @@ def test_a_game_of_a_file_is_saved_at_every_change(cartelle):
     assert not analisi.ricollega(c["cartella"], c["file"], c["indice"], c["mia"], c["nel_file"])["ok"]
 
 
+def test_the_repertoire_as_a_tree():
+    from types import SimpleNamespace as N
+    analisi.carica_pgn('[Event "r"]\n\n1. e4 (1. d4 d5) 1... e5 (1... c5 2. Nf3) 2. Nf3 Nc6 (2... d6 3. d4) 3. Bb5 *\n')
+    a = analisi.albero()
+    assert a["colore"] == "w" and (a["linee"], a["alternative"], a["lacune"], a["cercate"]) == (4, 1, 0, False)
+    testi = lambda r: " ".join(m["testo"] for m in r["mosse"])
+    e4, d4 = a["rami"]
+    assert testi(e4) == "1.e4" and e4["linee"] == 3 and not e4["alternativa"]
+    assert testi(d4) == "1.d4 d5" and d4["alternativa"] and d4["fine"] == "ends after 1...d5"
+    e5, c5 = e4["figli"]
+    assert testi(e5) == "1...e5 2.Nf3" and [m["tua"] for m in e5["mosse"]] == [False, True]
+    assert testi(c5) == "1...c5 2.Nf3" and c5["fine"] == "ends after 2.Nf3" and c5["chiave"] == "e4 c5 Nf3"
+    nc6, d6 = e5["figli"]
+    assert testi(nc6) == "2...Nc6 3.Bb5" and nc6["fine"] == "ends after 3.Bb5" and testi(d6) == "2...d6 3.d4"
+    # the ids are those of the move list: a click goes there
+    bb5 = nc6["mosse"][1]
+    analisi.t.vai(bb5["id"])
+    assert analisi.t.gs.node.san() == "Bb5" and analisi.albero()["rami"][0]["figli"][0]["figli"][0]["mosse"][1]["cur"]
+    # the gaps of X still without an answer go on the move after which they are missing
+    dopo_nf3 = analisi.t.gs.pgn.variations[0].variations[0].variations[0]
+    analisi.lacune_stato["gaps"] = [N(node=dopo_nf3, report=N(gaps=[
+        N(uci="g8f6", san="Nf6", masters_share=0.31, games_count=5),
+        N(uci="b8c6", san="Nc6", masters_share=0.5, games_count=9)]))]       # Nc6 has its answer now
+    a = analisi.albero()
+    assert a["cercate"] and a["lacune"] == 1
+    assert a["rami"][0]["figli"][0]["mosse"][1]["lacune"] == [{"san": "Nf6", "maestri": 31, "partite": 5}]
+
+
 def test_book_without_a_book(cartelle):
     """No book open: the page is told which books are already uploaded, to offer them."""
     r = analisi.libro()
