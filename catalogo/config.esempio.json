@@ -1,0 +1,18 @@
+{
+  "database": "catalogo.sqlite",
+  "amministratori": ["gaelazzo"],
+  "cors_origins": ["http://127.0.0.1:8765"],
+  "lichess": "https://lichess.org",
+  "host": "127.0.0.1",
+  "porta": 8090,
+  "proxy": 0,
+  "limiti": {
+    "byte_proposta": 2000000,
+    "elementi": {"openings": 3000, "tactics": 500, "endgames": 200},
+    "proposte_in_attesa": 5,
+    "proposte_30_giorni": 10,
+    "richieste": "300 per minute",
+    "proposte": "10 per hour",
+    "segnalazioni": "20 per hour"
+  }
+}

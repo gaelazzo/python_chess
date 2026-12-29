@@ -7,6 +7,15 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Il servizio del catalogo (`catalogo/`)**: aperture, tattiche e finali
+  comuni a tutti. Chiunque sfoglia, scarica e segnala; chi è entrato con
+  Lichess propone un insieme, che il servizio pulisce (restano solo posizioni
+  e mosse: via commenti, simboli, nomi, date) e che compare solo dopo
+  l'approvazione di un amministratore. Limiti per insieme e per persona,
+  segnali per l'amministratore (posizioni senza partita, posizioni in
+  pubblico dominio, contenuto già rifiutato), registro di proposte e
+  decisioni, blocco degli account. Flask e SQLite, separato da BrainMaster.
+  La pagina non lo usa ancora. Vedi `catalogo/LEGGIMI.md`.
 - **Versione web (`web/`)**: il programma nel browser, accanto al desktop che
   resta com'è, con le stesse regole (i moduli del desktop girano con Pyodide
   così come sono). Dieci schermate: **Analysis** (varianti, commenti e simboli,

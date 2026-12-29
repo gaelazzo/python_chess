@@ -3,6 +3,7 @@
 # (include automaticamente le dipendenze di runtime)
 
 -r requirements.txt
+-r catalogo/requirements.txt   # the catalog service, for its tests
 
 pytest>=8.0        # suite di test (cartella tests/)
 pyinstaller>=6.14  # build dell'eseguibile Windows standalone (vedi BUILD.md)

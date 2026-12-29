@@ -32,6 +32,8 @@ __pycache__/
 /game1.ini
 *.ini
 /data - Copia
+# the catalog service on this PC: its configuration and its database
+/catalogo/dati/
 /pgn/spanish.ini
 *.cko
 *.cpo
