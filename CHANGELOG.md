@@ -7,6 +7,16 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Il generatore delle tattiche per tutti** (`tattiche/`): da un file di partite
+  tira fuori le posizioni vere in cui una mossa sola vince, subito dopo lo
+  sbaglio dell'avversario: solo la prima occasione di ogni partita, come
+  nell'analisi delle proprie partite, dell'uno o dell'altro giocatore, colta o
+  mancata, con la soluzione intera finché la mossa
+  giusta resta l'unica. Scarta le posizioni con più mosse vincenti, le mosse
+  obbligate e le semplici riprese. Scrive un JSON coi campi di un insieme di
+  tattiche del catalogo e qualcosa in più (soluzione, sbaglio, probabilità di
+  vincere prima e dopo, matto in N). L'analisi delle proprie partite resta
+  com'è. Il tipo di tattica e la difficoltà verranno dopo.
 - **Nella pagina, le mosse come albero del repertorio**: in Analysis **Tree
   view** mostra le mosse ramo per ramo, le tue in grassetto e a ogni bivio le
   risposte dell'avversario; ogni ramo dice quante linee ha, ogni linea dove
