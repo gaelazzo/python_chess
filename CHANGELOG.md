@@ -7,6 +7,15 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Il tipo di tattica** (`tattiche/tipi.py`): dalla posizione e dalla soluzione,
+  con regole fisse sulle mosse, i dieci tipi dei capitoli di tattica del «Corso
+  di scacchi» (ultima traversa, inchiodatura e spiedo, scoperta, attacco doppio,
+  forchetta di cavallo, diversione, sgombero, sovraccarico, attrazione,
+  interferenza), più matto e sacrificio; delle mosse tranquille conta la
+  minaccia, chiesta al motore. Due banchi di prova che restano sul computer: gli
+  esercizi di un libro in LaTeX (`tattiche/libro.py`) e i problemi di Lichess
+  (`tattiche/lichess.py`); `tattiche/misura.py` dice quanto ci azzecca (85% sui
+  problemi di Lichess, 43% sugli esercizi del libro, più difficili).
 - **Il generatore delle tattiche per tutti** (`tattiche/`): da un file di partite
   tira fuori le posizioni vere in cui una mossa sola vince, subito dopo lo
   sbaglio dell'avversario: solo la prima occasione di ogni partita, come

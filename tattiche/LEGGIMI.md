@@ -73,8 +73,56 @@ toglie (la soluzione intera ci entrerà quando la pagina la saprà far giocare).
 Le partite del database mensile di Lichess sono di pubblico dominio: i problemi si possono pubblicare. Sulle partite
 dei maestri andare cauti finché non è chiaro da quale raccolta vengono.
 
+## Il tipo di tattica
+
+`tipi.py` dà il tipo di un problema dalla posizione e dalla soluzione, con regole fisse sulle mosse (python-chess,
+niente linguaggio, niente servizi): ogni risposta si controlla a mano e con un test. Un problema può avere più tipi. I
+tipi sono i capitoli di tattica del «Corso di scacchi» di Gaetano Lazzo, coi loro nomi:
+
+| Tipo | Capitolo | La regola, in breve |
+|---|---|---|
+| `backrank` | L'ultima traversa | matto sull'ultima traversa del re murato dai suoi pezzi, o scacco lì che vince materiale |
+| `pin_skewer` | L'inchiodatura e lo spiedo | il pezzo davanti vale meno di quello dietro e poi si prende (inchiodatura), o il contrario (spiedo); oppure si prende un pezzo inchiodato al re |
+| `discovered` | L'attacco di scoperta | il pezzo che si sposta scopre un pezzo a lunga portata che attacca un bersaglio, o scacco doppio |
+| `double_attack` | L'attacco doppio | il pezzo mosso (non un cavallo) attacca due bersagli, o uno e una minaccia di matto |
+| `knight_fork` | La forchetta di cavallo | lo stesso, col cavallo |
+| `deflection` | La diversione | il pezzo che difendeva una casa deve andarsene (prende l'esca o para lo scacco), e chi risolve va su quella casa |
+| `clearance` | Lo sgombero | un pezzo lascia una casa con un tempo, e un altro ci va o ci passa (non se è una scoperta) |
+| `overloading` | Il sovraccarico | un pezzo è l'unico difensore di due cose attaccate, e chi risolve ne prende una |
+| `attraction` | L'attrazione | un pezzo, spesso il re, prende l'esca e viene attaccato là |
+| `interference` | L'interferenza | un pezzo si mette fra un pezzo a lunga portata e ciò che difendeva, che poi si prende |
+
+Un bersaglio è il re, un pezzo che vale più di chi attacca, o un pezzo indifeso da un cavallo in su; quasi ogni regola
+chiede che il motivo renda: il bersaglio si prende, c'è matto, o la soluzione vince almeno due pedoni. Due fatti in
+più: `mate` (la soluzione finisce col matto) e `sacrifice` (l'avversario prende più di quanto chi risolve aveva preso).
+
+**La minaccia.** Di una mossa tranquilla (né presa né scacco) la tattica sta in quello che minaccia, che la soluzione
+non mostra perché l'avversario lo evita: `minacce()` chiede al motore che cosa farebbe chi risolve se l'avversario
+passasse, e anche i tipi di quella linea contano.
+
+## Quanto ci azzecca
+
+Due banchi di prova, che restano sul computer:
+
+- `libro.py` legge gli esercizi di un libro in LaTeX (le soluzioni, una sezione per tipo): quelli del «Corso di
+  scacchi», 163 su 165 (due hanno una mossa impossibile nelle soluzioni). Gli esercizi sono dell'autore, e si
+  pubblicano solo se lo dice lui.
+- `lichess.py` legge i primi N problemi di Lichess (pubblico dominio) con un tipo dei nostri, dai temi del loro
+  etichettatore.
+
+`misura.py` dice, per ogni tipo, quanti esercizi di quel tipo lo hanno avuto, e quante volte le regole lo danno a
+ragione (`--threats` calcola le minacce col motore una volta e le tiene in un file):
+
+    env\Scripts\python -m tattiche.libro "<cartella del libro>" -o banco_libro.json
+    env\Scripts\python -m tattiche.lichess -n 5000 -o banco_lichess.json
+    env\Scripts\python -m tattiche.misura banco_libro.json --threats minacce_libro.json
+
+Al 29/12/2026: sui 5000 problemi di Lichess il tipo si trova l'85% delle volte (attrazione, ultima traversa e attacco
+doppio quasi sempre, interferenza 32%); dato dalle regole è giusto dall'86% (ultima traversa) al 32% (sgombero), ma
+Lichess non mette tutti i temi, quindi qui è una stima per difetto. Sugli esercizi del libro, più difficili (molte prime
+mosse tranquille, soluzioni lunghe con mosse non forzate), il 43%: scoperta, forchetta e attrazione due volte su tre,
+diversione, sovraccarico e interferenza meno di una su tre.
+
 ## Che cosa manca
 
-Il tipo di tattica e la difficoltà stimata, che verranno dopo, uno alla volta. I problemi di Lichess, che sono di
-pubblico dominio e hanno già tipo e difficoltà, serviranno come banco di prova; il loro generatore no, per la sua
-licenza.
+La difficoltà stimata; e le regole dei tipi si possono ancora migliorare, misurando sui due banchi.

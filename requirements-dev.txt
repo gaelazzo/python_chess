@@ -6,4 +6,5 @@
 -r catalogo/requirements.txt   # the catalog service, for its tests
 
 pytest>=8.0        # suite di test (cartella tests/)
+zstandard>=0.22    # i problemi di Lichess come banco di prova delle tattiche (tattiche/lichess.py)
 pyinstaller>=6.14  # build dell'eseguibile Windows standalone (vedi BUILD.md)
