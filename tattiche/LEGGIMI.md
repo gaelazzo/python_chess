@@ -75,18 +75,25 @@ toglie (la soluzione intera ci entrerà quando la pagina la saprà far giocare).
 Le partite del database mensile di Lichess sono di pubblico dominio: i problemi si possono pubblicare. Sulle partite
 dei maestri andare cauti finché non è chiaro da quale raccolta vengono.
 
-**Solo partite fra giocatori sopra 2000**: sotto, gli sbagli sono spesso madornali e non fanno un problema che valga
-qualcosa; il livello del problema lo dà poi la difficoltà stimata, non il punteggio dei giocatori. `partite_lichess.py`
+**Solo partite fra giocatori forti, sopra 2200**: sotto, gli sbagli sono spesso madornali e non fanno un problema che
+valga qualcosa; il livello del problema lo dà poi la difficoltà stimata, non il punteggio dei giocatori. `partite_lichess.py`
 le prende dall'archivio del mese mentre si scarica (decine di gigabyte: si ferma appena ne ha abbastanza): tutti e
-due i giocatori da 2000 in su, cadenza rapida o lenta (durata stimata base + 40 × incremento di almeno 480 secondi,
-come Lichess: nel blitz molti sbagli vengono dall'orologio), partita finita normalmente o per il tempo.
+due i giocatori persone (non i bot di Lichess) da 2200 in su, cadenza rapida o lenta (durata stimata base + 40 ×
+incremento di almeno 480 secondi, come Lichess: nel blitz molti sbagli vengono dall'orologio), partita finita
+normalmente o per il tempo.
 
-    env\Scripts\python -m tattiche.partite_lichess -n 10000 -o tattiche\dati\forti.pgn
+Quante ce ne sono (conta su 575 000 partite di novembre 2026, bot esclusi): fra due giocatori sopra 2200, 610 rapide o
+lente e 7503 blitz; sopra 2400, 40 e 1405; sopra 2600 nessuna rapida e 106 blitz; sopra 2800 una blitz. Sopra 2600
+quasi tutte le partite sono fra bot. I punteggi di Lichess sono più alti di quelli FIDE.
+
+    env\Scripts\python -m tattiche.partite_lichess -n 1500 -o tattiche\dati\forti.pgn
     env\Scripts\python -m tattiche.generatore tattiche\dati\forti.pgn -o tattiche\dati\problemi.json
 
 La cartella `tattiche/dati/` resta sul computer (le partite hanno i nomi dei giocatori; nei problemi restano solo il
-collegamento alla partita e i punteggi). Prova del 29/12/2026 su 200 partite di novembre 2026: 42 problemi (uno ogni
-5 partite), 16 principiante, 20 intermedio, 6 avanzato; 13 con tre mosse o più.
+collegamento alla partita e i punteggi). Il generatore scrive ogni problema appena lo trova anche in
+`<uscita>.parziale.jsonl`, uno per riga: un'interruzione non perde niente. Prova del 29/12/2026 su 200 partite di
+novembre 2026 sopra 2000 (bot compresi, prima della correzione): 42 problemi (uno ogni 5 partite), 16 principiante, 20
+intermedio, 6 avanzato; 13 con tre mosse o più.
 
 ## Il tipo di tattica
 

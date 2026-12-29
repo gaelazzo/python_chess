@@ -8,9 +8,10 @@ import zstandard
 from tattiche import partite_lichess as P
 
 
-def gioco(bianco=2100, nero=2050, cadenza="600+0", fine="Normal", mosse="1. e4 e5 2. Nf3 1-0"):
+def gioco(bianco=2300, nero=2250, cadenza="600+0", fine="Normal", mosse="1. e4 e5 2. Nf3 1-0", titolo=None):
+    t = f'[BlackTitle "{titolo}"]\n' if titolo else ""
     return (f'[Event "Rated Rapid game"]\n[Site "https://lichess.org/x"]\n[WhiteElo "{bianco}"]\n'
-            f'[BlackElo "{nero}"]\n[TimeControl "{cadenza}"]\n[Termination "{fine}"]\n\n{mosse}\n\n')
+            f'[BlackElo "{nero}"]\n{t}[TimeControl "{cadenza}"]\n[Termination "{fine}"]\n\n{mosse}\n\n')
 
 
 def test_the_estimated_duration_as_lichess():
@@ -18,13 +19,15 @@ def test_the_estimated_duration_as_lichess():
 
 
 def test_only_strong_players_rapid_or_classical_and_not_abandoned():
-    testo = (gioco() + gioco(nero=1990) + gioco(cadenza="180+2") + gioco(fine="Abandoned") +
+    testo = (gioco() + gioco(nero=2190) + gioco(cadenza="180+2") + gioco(fine="Abandoned") + gioco(titolo="BOT") +
              gioco(fine="Time forfeit", mosse="1. d4 d5 0-1") + gioco(bianco=2400, nero=2300, cadenza="1800+20"))
     tenute = list(P.partite(io.StringIO(testo)))
     assert len(tenute) == 3
     assert tenute[1].endswith("1. d4 d5 0-1\n") and '[Termination "Time forfeit"]' in tenute[1]
     # the thresholds can change
-    assert len(list(P.partite(io.StringIO(testo), min_elo=1900, min_secondi=200))) == 5
+    assert len(list(P.partite(io.StringIO(testo), min_elo=2100, min_secondi=200))) == 5
+    # a titled player is a person: kept
+    assert len(list(P.partite(io.StringIO(gioco(titolo="FM"))))) == 1
 
 
 def test_the_last_game_without_a_blank_line_after_it():

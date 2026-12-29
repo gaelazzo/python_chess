@@ -231,3 +231,12 @@ def test_every_problem_has_its_types_and_with_the_measuring_engine_its_rating():
     r = G.Rapporto()
     trovati = G.problemi_della_partita(g, MotoreFinto(tabella), G.Regole(), r, misura=MisuraFinta(["f3h4"]))
     assert 400 <= trovati[0]["rating"] < 1300 and trovati[0]["level"] == "beginner"
+
+
+def test_every_problem_is_handed_over_as_soon_as_it_is_found(tmp_path):
+    f = tmp_path / "partite.pgn"
+    f.write_text(str(partita("e4 e5 Nf3 Qh4 Nxh4")) + "\n", encoding="utf-8")
+    dati = []
+    trovati, _ = G.genera(str(f), MotoreFinto({dopo("e4 e5 Nf3 Qh4"): [("f3h4", 500), ("d2d3", 0)]}),
+                          ciascuno=dati.append)
+    assert dati == trovati and len(dati) == 1

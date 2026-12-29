@@ -4,13 +4,14 @@ The archive (https://database.lichess.org/#standard_games) is one PGN a month,
 compressed with zstd, tens of gigabytes: it is read while it downloads, and the
 download stops as soon as there are enough games.
 
-A game is kept when both players are rated at least ``--min-elo`` (2000: below,
-the mistakes are often gross and make no problem worth having), the time control
+A game is kept when both players are people (not the bots of Lichess: above
+2600 nearly every game is between bots) rated at least ``--min-elo`` (2200:
+below, the mistakes are often gross and make no problem worth having), the time control
 is rapid or classical (estimated duration base + 40 x increment of at least
 ``--min-seconds``, 480 as Lichess: in blitz many mistakes come from the clock),
 and the game ended normally or on time (not abandoned).
 
-    env\\Scripts\\python -m tattiche.partite_lichess -n 10000 -o forti.pgn [--month 2026-11]
+    env\\Scripts\\python -m tattiche.partite_lichess -n 1500 -o forti.pgn [--month 2026-11]
 
 Then: env\\Scripts\\python -m tattiche.generatore forti.pgn -o problemi.json
 """
@@ -36,6 +37,8 @@ def durata(cadenza: str) -> int:
 
 
 def va_bene(h: dict, min_elo: int, min_secondi: int) -> bool:
+    if "BOT" in (h.get("WhiteTitle"), h.get("BlackTitle")):
+        return False
     try:
         if int(h.get("WhiteElo", 0)) < min_elo or int(h.get("BlackElo", 0)) < min_elo:
             return False
@@ -46,7 +49,7 @@ def va_bene(h: dict, min_elo: int, min_secondi: int) -> bool:
     return h.get("Termination", "Normal") in ("Normal", "Time forfeit")
 
 
-def partite(righe, min_elo: int = 2000, min_secondi: int = 480):
+def partite(righe, min_elo: int = 2200, min_secondi: int = 480):
     """The text of each game that passes, from the lines of a PGN (Lichess layout:
     the headers, a blank line, the moves, a blank line)."""
     intestazioni: dict = {}
@@ -84,10 +87,10 @@ def ultimo_mese() -> str:
 
 def main(argv=None) -> int:
     a = argparse.ArgumentParser(description="Strong players' games from the Lichess archive")
-    a.add_argument("-n", type=int, default=10000, help="how many games")
+    a.add_argument("-n", type=int, default=1500, help="how many games")
     a.add_argument("-o", "--output", required=True)
     a.add_argument("--month", default=None, help="YYYY-MM (default: the latest)")
-    a.add_argument("--min-elo", type=int, default=2000)
+    a.add_argument("--min-elo", type=int, default=2200)
     a.add_argument("--min-seconds", type=int, default=480)
     a.add_argument("--file", default=None, help="a .pgn.zst already downloaded")
     x = a.parse_args(argv)

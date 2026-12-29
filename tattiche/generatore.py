@@ -255,8 +255,10 @@ def descrivi(p: dict, motore, regole: Regole, misura=None) -> dict:
 
 
 def genera(percorso_pgn: str, motore, regole: Optional[Regole] = None, massimo_partite: Optional[int] = None,
-           avanzamento: Optional[Callable[[Rapporto], None]] = None, misura=None):
-    """The problems of every game of a PGN file (`misura`: the engine for the difficulty).
+           avanzamento: Optional[Callable[[Rapporto], None]] = None, misura=None,
+           ciascuno: Optional[Callable[[dict], None]] = None):
+    """The problems of every game of a PGN file (`misura`: the engine for the difficulty;
+    `ciascuno` is called with every problem as soon as it is found).
 
     Returns:
         (the problems, the Rapporto)
@@ -272,7 +274,11 @@ def genera(percorso_pgn: str, motore, regole: Optional[Regole] = None, massimo_p
                 break
             if partita.errors:      # a game python-chess could not read whole
                 continue
-            problemi += problemi_della_partita(partita, motore, regole, rapporto, visti, misura)
+            nuovi = problemi_della_partita(partita, motore, regole, rapporto, visti, misura)
+            for p in nuovi:
+                if ciascuno:
+                    ciascuno(p)
+            problemi += nuovi
             if avanzamento:
                 avanzamento(rapporto)
     return problemi, rapporto
@@ -307,14 +313,22 @@ def main(argv=None) -> int:
         print(f"\r{r.partite} games, {r.problemi} problems, {time.time() - partenza:.0f} s",
               end="", file=sys.stderr, flush=True)
 
+    # every problem is also written at once, one per line: an interruption loses nothing
+    parziale = open(x.output + ".parziale.jsonl", "w", encoding="utf-8")
+
+    def ciascuno(p: dict):
+        parziale.write(json.dumps(p, ensure_ascii=False) + "\n")
+        parziale.flush()
+
     motore = chess.engine.SimpleEngine.popen_uci(percorso)
     misura = difficolta.motore_per_misurare(percorso)
     try:
         motore.configure({k: v for k, v in opzioni.items() if k in motore.options})
-        problemi, rapporto = genera(x.pgn, motore, regole, x.games, avanzamento, misura)
+        problemi, rapporto = genera(x.pgn, motore, regole, x.games, avanzamento, misura, ciascuno)
     finally:
         motore.quit()
         misura.quit()
+        parziale.close()
     print(file=sys.stderr)
     with open(x.output, "w", encoding="utf-8") as f:
         json.dump({"generator": VERSIONE, "engine": os.path.basename(percorso), "rules": asdict(regole),

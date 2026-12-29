@@ -9,8 +9,10 @@ versionamento [semantico](https://semver.org/lang/it/).
 ### Aggiunte
 - **Le partite dei giocatori forti dall'archivio di Lichess**
   (`tattiche/partite_lichess.py`): dall'archivio del mese, mentre si scarica,
-  solo le partite fra giocatori sopra 2000 a cadenza rapida o lenta, finite
-  normalmente o per il tempo: da lì il generatore prende le tattiche.
+  solo le partite fra giocatori sopra 2200 (persone, non i bot di Lichess) a
+  cadenza rapida o lenta, finite normalmente o per il tempo: da lì il
+  generatore prende le tattiche. Il generatore scrive ogni problema appena lo
+  trova, così un'interruzione non perde niente.
 - **La difficoltà dei problemi di tattica** (`tattiche/difficolta.py`): da
   quanto deve pensare il motore (la profondità da cui sceglie la mossa giusta e
   i nodi che gli servono) e dai fatti del problema, un punteggio come quelli di
