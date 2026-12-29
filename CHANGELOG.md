@@ -7,6 +7,12 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **La difficoltà dei problemi di tattica** (`tattiche/difficolta.py`): da
+  quanto deve pensare il motore (la profondità da cui sceglie la mossa giusta e
+  i nodi che gli servono) e dai fatti del problema, un punteggio come quelli di
+  Lichess, tarato su 1000 loro problemi (correlazione di rango +0,74, errore
+  medio circa 300 punti), e il livello del catalogo. Il generatore scrive ora
+  per ogni problema i tipi di tattica, il punteggio e il livello.
 - **Il tipo di tattica** (`tattiche/tipi.py`): dalla posizione e dalla soluzione,
   con regole fisse sulle mosse, i dieci tipi dei capitoli di tattica del «Corso
   di scacchi» (ultima traversa, inchiodatura e spiedo, scoperta, attacco doppio,

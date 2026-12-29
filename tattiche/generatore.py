@@ -50,8 +50,9 @@ import chess.engine
 import chess.pgn
 
 from move_review import MATE_CP, win_percent
+from tattiche import difficolta, tipi as tipi_
 
-VERSIONE = 1
+VERSIONE = 2
 
 
 @dataclass
@@ -169,7 +170,7 @@ def _ricattura(errore: chess.Move, prima: chess.Board, linea: list[str]) -> bool
 
 
 def problemi_della_partita(partita: chess.pgn.Game, motore, regole: Regole, rapporto: Rapporto,
-                           visti: Optional[set] = None) -> list[dict]:
+                           visti: Optional[set] = None, misura=None) -> list[dict]:
     """The problem of one game (main line only): at most one.
 
     Only the first chance of the game counts, as in the analysis of one's own
@@ -233,6 +234,7 @@ def problemi_della_partita(partita: chess.pgn.Game, motore, regole: Regole, rapp
                 p[chi.lower().replace("elo", "_elo")] = int(h[chi])
         if (h.get("ECO") or "").strip() not in ("", "?"):
             p["eco"] = h["ECO"].strip()
+        descrivi(p, motore, regole, misura)
         trovati.append(p)
         rapporto.problemi += 1
         break
@@ -240,9 +242,21 @@ def problemi_della_partita(partita: chess.pgn.Game, motore, regole: Regole, rapp
     return trovati
 
 
+def descrivi(p: dict, motore, regole: Regole, misura=None) -> dict:
+    """The types of the problem (tipi.py, with the threats of its quiet moves) and,
+    with `misura` (difficolta.motore_per_misurare), its estimated rating and level."""
+    board = chess.Board(p["fen"])
+    minacce = tipi_.minacce(motore, board, p["solution"], nodi=max(1, regole.nodi_verifica // 4))
+    p["types"] = tipi_.tipi(board, p["solution"], minacce)
+    if misura is not None:
+        p["rating"] = difficolta.punteggio(difficolta.caratteristiche(misura, board, p["solution"]))
+        p["level"] = difficolta.livello(p["rating"])
+    return p
+
+
 def genera(percorso_pgn: str, motore, regole: Optional[Regole] = None, massimo_partite: Optional[int] = None,
-           avanzamento: Optional[Callable[[Rapporto], None]] = None):
-    """The problems of every game of a PGN file.
+           avanzamento: Optional[Callable[[Rapporto], None]] = None, misura=None):
+    """The problems of every game of a PGN file (`misura`: the engine for the difficulty).
 
     Returns:
         (the problems, the Rapporto)
@@ -258,7 +272,7 @@ def genera(percorso_pgn: str, motore, regole: Optional[Regole] = None, massimo_p
                 break
             if partita.errors:      # a game python-chess could not read whole
                 continue
-            problemi += problemi_della_partita(partita, motore, regole, rapporto, visti)
+            problemi += problemi_della_partita(partita, motore, regole, rapporto, visti, misura)
             if avanzamento:
                 avanzamento(rapporto)
     return problemi, rapporto
@@ -294,11 +308,13 @@ def main(argv=None) -> int:
               end="", file=sys.stderr, flush=True)
 
     motore = chess.engine.SimpleEngine.popen_uci(percorso)
+    misura = difficolta.motore_per_misurare(percorso)
     try:
         motore.configure({k: v for k, v in opzioni.items() if k in motore.options})
-        problemi, rapporto = genera(x.pgn, motore, regole, x.games, avanzamento)
+        problemi, rapporto = genera(x.pgn, motore, regole, x.games, avanzamento, misura)
     finally:
         motore.quit()
+        misura.quit()
     print(file=sys.stderr)
     with open(x.output, "w", encoding="utf-8") as f:
         json.dump({"generator": VERSIONE, "engine": os.path.basename(percorso), "rules": asdict(regole),

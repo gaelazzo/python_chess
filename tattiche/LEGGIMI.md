@@ -64,6 +64,8 @@ candidate, problemi, doppioni e le scartate per motivo) e `problems`, uno per po
 | `win_before`, `win_after` | la probabilità di vincere di chi risolve prima dello sbaglio e dopo |
 | `mate` | N se la soluzione finisce col matto in N |
 | `site`, `white_elo`, `black_elo`, `eco` | da dove viene la partita, se il file li dice |
+| `types` | i tipi di tattica e i fatti (`tipi.py`, più sotto) |
+| `rating`, `level` | il punteggio stimato (da 400 a 3000, come quelli di Lichess) e il livello del catalogo: `beginner` sotto 1300, `intermediate` sotto 1800, `advanced` |
 
 `fen`, `ok`, `moves` ed `eco` sono già i campi di un insieme di tattiche del catalogo; gli altri il catalogo per ora li
 toglie (la soluzione intera ci entrerà quando la pagina la saprà far giocare).
@@ -123,6 +125,25 @@ Lichess non mette tutti i temi, quindi qui è una stima per difetto. Sugli eserc
 mosse tranquille, soluzioni lunghe con mosse non forzate), il 43%: scoperta, forchetta e attrazione due volte su tre,
 diversione, sovraccarico e interferenza meno di una su tre.
 
+## La difficoltà
+
+`difficolta.py` stima quanto è difficile un problema, prima di tutto da **quanto deve pensare il motore**: per ogni
+mossa di chi risolve, la profondità da cui il motore la sceglie e non cambia più idea, e i nodi che gli sono serviti
+(ricerca nuova, un filo solo, hash 64: la stessa posizione dà gli stessi numeri su ogni computer; tetto di 3 milioni
+di nodi). Poi i fatti del problema: quante mosse, quante tranquille, se la prima è tranquilla, sacrificio, matto,
+quanti pezzi. Il punteggio è una somma pesata di questi numeri, coi pesi tarati sui punteggi di 1000 problemi di
+Lichess (`MODELLO`).
+
+Al 29/12/2026, sulla metà dei problemi non usata per tarare: correlazione di rango +0,74 col punteggio di Lichess,
+errore medio circa 300 punti. La profondità da sola arriva a +0,53, perché Stockfish trova subito il 71% dei
+problemi; contano di più i nodi (+0,65). Il punteggio medio di Lichess sale con la profondità della prima mossa: 1317 a
+profondità 1, circa 1700 a 3, circa 2000 da 8 in su.
+
+    env\Scripts\python -m tattiche.difficolta banco_lichess.json -n 1000 --features fatiche.json
+
+ricalcola (con un motore per processore, `--jobs`) e dice quanto ogni numero segue il punteggio, e i pesi.
+
 ## Che cosa manca
 
-La difficoltà stimata; e le regole dei tipi si possono ancora migliorare, misurando sui due banchi.
+Le regole dei tipi e la stima della difficoltà dei problemi facili si possono ancora migliorare, misurando sui banchi.
+Un problema che vince solo un pezzo lasciato in presa non ha nessun tipo dei capitoli.

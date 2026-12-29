@@ -203,3 +203,31 @@ def test_with_the_real_engine_the_hanging_queen_is_found():
         motore.quit()
     assert [p["ok"] for p in trovati] == ["f3h4"]
     assert trovati[0]["taken"] is True
+
+
+class MisuraFinta:
+    """The engine of the difficulty: it always sees the move of the solution at once."""
+
+    def __init__(self, soluzione):
+        self.mosse = iter(soluzione[::2])
+
+    def analysis(self, board, limit, game=None):
+        m = chess.Move.from_uci(next(self.mosse))
+
+        class Analisi:
+            def __enter__(self):
+                return iter([{"depth": 1, "nodes": 40, "pv": [m]}])  # as Stockfish at depth 1
+
+            def __exit__(self, *a):
+                return False
+        return Analisi()
+
+
+def test_every_problem_has_its_types_and_with_the_measuring_engine_its_rating():
+    g = partita("e4 e5 Nf3 Qh4 Nxh4")
+    tabella = {dopo("e4 e5 Nf3 Qh4"): [("f3h4", 500), ("d2d3", 0)]}
+    trovati, _ = problemi(g, tabella)
+    assert isinstance(trovati[0]["types"], list) and "rating" not in trovati[0]
+    r = G.Rapporto()
+    trovati = G.problemi_della_partita(g, MotoreFinto(tabella), G.Regole(), r, misura=MisuraFinta(["f3h4"]))
+    assert 400 <= trovati[0]["rating"] < 1300 and trovati[0]["level"] == "beginner"
