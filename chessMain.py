@@ -138,6 +138,7 @@ from modes.brainmaster import playBrainMasterBase
 from modes.openings import playOpening, OPENINGS_FOLDER
 from modes.improve import buildImproveMenu
 from modes.study_advisor import buildAdvisorMenu
+from book_import import buildBookImportMenu
 from modes.endgames import playEndgames, ENDGAMES_FOLDER
 
 def get_base_path():
@@ -610,6 +611,8 @@ def mainMenu(width,height, test: bool = False) -> None:
     toolsMenu.add.button('Reset learned positions', resetLearnedMenu)
     toolsMenu.add.button('Unroll PGN file', unrollPGNMenu)
     toolsMenu.add.button('Unroll PGN file as lesson', unrollPGNMenuAsLesson)
+    bookImportMenu = buildBookImportMenu(width, height)
+    toolsMenu.add.button('Positions from a book', bookImportMenu)
     if CreateCourseMenu:
         toolsMenu.add.button('Create Course for BrainMaster', CreateCourseMenu)
     toolsMenu.add.button('Setup', configureGame)
@@ -643,7 +646,7 @@ def mainMenu(width,height, test: bool = False) -> None:
                      CreateCourseMenu, BrainMasterMenu, updateLearningBaseMenu,
                      createBaseMenu, resetLearnedMenu, unrollPGNMenu, unrollPGNMenuAsLesson,
                      chessComMenu, lichessMenu, configureGame, toolsMenu,
-                     improveMenu, advisorMenu):
+                     improveMenu, advisorMenu, bookImportMenu):
         if _submenu is not None:
             _submenu.add.button('Back', pygame_menu.events.BACK)
 

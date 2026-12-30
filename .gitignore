@@ -35,6 +35,8 @@ __pycache__/
 # the catalog service on this PC: its configuration and its database
 /catalogo/dati/
 /tattiche/dati/
+# the pages of the user's own books (Tools -> Positions from a book)
+/book_scans/
 /pgn/spanish.ini
 *.cko
 *.cpo

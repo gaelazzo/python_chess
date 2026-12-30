@@ -7,6 +7,16 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro** (Tools → *Positions from a book*;
+  `book_scan.py`, `book_import.py`). Si leggono i diagrammi delle pagine
+  scansionate di un libro proprio: le cornici, le case scure tratteggiate, i
+  pezzi riconosciuti coi modelli presi dai diagrammi già confermati di quel
+  libro. Un pezzo visto su un solo colore di casa si ricostruisce anche
+  sull'altro. Le caselle incerte sono segnate. Il tratto lo propone il motore,
+  la mossa pure, oppure si gioca quella del libro. Le posizioni vanno nella
+  learning base col nome del libro. Su una pagina di un libro del 1995, con i
+  modelli degli altri otto diagrammi, 576 caselle giuste su 576. Dal terzo
+  diagramma di un libro nuovo non c'è stato più niente da correggere.
 - **Le partite dei giocatori forti dall'archivio di Lichess**
   (`tattiche/partite_lichess.py`): dall'archivio del mese, mentre si scarica,
   solo le partite fra giocatori sopra 2200 (persone, non i bot di Lichess) a

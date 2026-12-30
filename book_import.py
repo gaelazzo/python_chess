@@ -1,0 +1,552 @@
+"""book_import.py -- study a book of your own: its diagrams become training positions.
+
+Tools -> "Positions from a book". The user scans (or photographs) the pages of a
+chess book he owns and puts the files in book_scans/<book name>/ (the menu opens
+that folder). Then "Read the pages" goes through every diagram of every page:
+
+1. the position read from the diagram (book_scan.py) is shown on the board, next
+   to the picture of the diagram with its caption; squares read with little
+   margin are marked in yellow, squares holding a piece the book has not shown
+   yet in orange (the first diagram of a book: there the user places the pieces);
+   the user corrects it with the piece palette (right click empties a square)
+   and checks the side to move (guessed: the side in check, else the side the
+   engine likes better);
+2. on "Confirm" the trainer learns the print of the book from that diagram, so
+   the next ones need fewer corrections, and the engine proposes the move; the
+   user can play the book's move instead;
+3. on "Save" the position goes into the learning base named as the book, to be
+   studied with "Solve positions".
+
+What was done is remembered in the book folder (book_state.json, with the
+learned print in book_profile.json): reading the pages again goes on from the
+first diagram not done yet, so pages can be added a few at a time.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+from dataclasses import dataclass
+from typing import Dict, Iterator, List, Optional, Tuple
+
+import chess
+import chess.engine
+import chess.pgn
+import pygame as p
+import pygame_menu
+
+import book_scan
+import BoardScreen as BS
+from app_context import app
+from LearningBase import LearningBase, learningBases
+
+
+def _base_path() -> str:
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+BOOKS_FOLDER = os.path.join(_base_path(), "book_scans")
+STATE_FILE = "book_state.json"
+PROFILE_FILE = "book_profile.json"
+
+
+def clean_name(name: str) -> str:
+    """The book name as a folder and base name: no characters Windows refuses."""
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", name or "")
+    return re.sub(r"\s+", " ", name).strip().rstrip(".")
+
+
+def existing_books() -> List[str]:
+    if not os.path.isdir(BOOKS_FOLDER):
+        return []
+    return sorted(d for d in os.listdir(BOOKS_FOLDER) if os.path.isdir(os.path.join(BOOKS_FOLDER, d)))
+
+
+# ------------------------------------------------------------------- the book
+
+@dataclass
+class Diagram:
+    """One diagram to do."""
+    key: str            # file|page|diagram: how the state remembers it
+    file: str
+    page_index: int
+    pages: int
+    index: int
+    count: int
+    page: object        # PIL image of the page
+    box: book_scan.Box
+
+
+class BookSession:
+    """A book being imported: its folder, the learned print, what is done, the base."""
+
+    def __init__(self, name: str, folder: Optional[str] = None):
+        self.name = clean_name(name)
+        if not self.name:
+            raise ValueError("the book needs a name")
+        self.folder = folder or os.path.join(BOOKS_FOLDER, self.name)
+        os.makedirs(self.folder, exist_ok=True)
+        self.profile = book_scan.BookProfile.load(os.path.join(self.folder, PROFILE_FILE))
+        self.state: Dict[str, str] = {}
+        path = os.path.join(self.folder, STATE_FILE)
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                self.state = json.load(f).get("diagrams", {})
+        self.saved = 0
+
+    # ---- what to do
+    def files(self) -> List[str]:
+        return book_scan.page_files(self.folder)
+
+    def pending(self) -> Iterator[Diagram]:
+        """The diagrams not done yet, page after page."""
+        for file in self.files():
+            try:
+                pages = book_scan.load_pages(os.path.join(self.folder, file))
+            except Exception as ex:      # a file that is not a page: skip it, say why
+                print(f"book_import: {file}: {ex}")
+                continue
+            for pi, page in enumerate(pages):
+                boxes = book_scan.find_diagrams(page)
+                for di, box in enumerate(boxes):
+                    key = f"{file}|{pi}|{di}"
+                    if key not in self.state:
+                        yield Diagram(key, file, pi, len(pages), di, len(boxes), page, box)
+
+    def mark(self, key: str, status: str) -> None:
+        self.state[key] = status
+        path = os.path.join(self.folder, STATE_FILE)
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({"diagrams": self.state}, f, indent=1)
+        os.replace(path + ".tmp", path)
+
+    # ---- learning and saving
+    def learn(self, board_img, board: chess.Board) -> None:
+        self.profile.learn(board_img, board)
+        self.profile.save(os.path.join(self.folder, PROFILE_FILE))
+
+    def base(self) -> LearningBase:
+        base = learningBases.get(self.name)
+        if base is None:
+            base = LearningBase(movesToAnalyze=16, blunderValue=80, ponderTime=0.5, useBook=False)
+            base.setFileName(self.name)
+            learningBases[self.name] = base
+        return base
+
+    def save_position(self, d: Diagram, board: chess.Board, move: chess.Move) -> bool:
+        """Into the book's learning base; False when the position is there already."""
+        game = chess.pgn.Game()
+        game.headers["Event"] = self.name
+        game.headers["White"] = self.name
+        game.headers["Black"] = f"{d.file} #{d.index + 1}" if d.pages == 1 else \
+            f"{d.file} p.{d.page_index + 1} #{d.index + 1}"
+        base = self.base()
+        added = base.addPosition(game, board, move.uci()) is not None
+        base.save()
+        if added:
+            self.saved += 1
+        return added
+
+
+# ------------------------------------------------------------------- engine
+
+def _engine():
+    import UCIEngines
+    UCIEngines.stop_analysis()
+    if UCIEngines.engine is None:
+        try:
+            UCIEngines.engine_open()
+        except Exception as ex:
+            print("book_import: engine not available:", ex)
+    return UCIEngines.engine
+
+
+def _analyse(board: chess.Board, seconds: float) -> Optional[dict]:
+    """The engine's analysis, keeping the window alive while it thinks."""
+    engine = _engine()
+    if engine is None or book_scan.problems(board):
+        return None
+    try:
+        with engine.analysis(board, chess.engine.Limit(time=seconds)) as analysis:
+            for _ in analysis:
+                p.event.pump()
+            return dict(analysis.info)
+    except Exception as ex:
+        print("book_import: analysis failed:", ex)
+        return None
+
+
+def _evaluate(board: chess.Board) -> Optional[int]:
+    info = _analyse(board, 0.3)
+    if not info or "score" not in info:
+        return None
+    return info["score"].relative.score(mate_score=100000)
+
+
+def _score_text(info: dict) -> str:
+    s = info["score"].white()
+    if s.is_mate():
+        return f"mate in {abs(s.mate())}"
+    return f"{s.score() / 100:+.2f}"
+
+
+# ------------------------------------------------------------------- the screen
+
+_PALETTE = (chess.PAWN, chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN, chess.KING)
+DOUBT_COLOUR = (255, 215, 0, 120)
+UNKNOWN_COLOUR = (255, 120, 0, 150)
+SELECT_COLOUR = (60, 160, 255, 120)
+ENGINE_ARROW = (40, 110, 240, 215)
+CHOSEN_ARROW = (30, 170, 60, 230)
+
+
+def _image_key(piece: chess.Piece) -> str:
+    return ("w" if piece.color == chess.WHITE else "b") + piece.symbol().upper()
+
+
+def _draw_board(screen, board: chess.Board, marks: Dict[chess.Square, tuple]) -> None:
+    sq_size, top = BS.SQ_SIZE, BS.BOARD_Y
+    BS.drawBoard(screen)
+    for sq, colour in marks.items():
+        x = chess.square_file(sq) * sq_size
+        y = top + (7 - chess.square_rank(sq)) * sq_size
+        BS.draw_rect_alpha(screen, colour, (x, y, sq_size, sq_size))
+    for sq, piece in board.piece_map().items():
+        img = BS.IMAGES.get(_image_key(piece))
+        if img is not None:
+            screen.blit(img, p.Rect(chess.square_file(sq) * sq_size, top + (7 - chess.square_rank(sq)) * sq_size,
+                                    sq_size, sq_size))
+
+
+def _square_at(pos) -> Optional[chess.Square]:
+    sq_size, top = BS.SQ_SIZE, BS.BOARD_Y
+    col, row = int(pos[0] // sq_size), int((pos[1] - top) // sq_size)
+    if pos[1] < top or not (0 <= col < 8 and 0 <= row < 8):
+        return None
+    return chess.square(col, 7 - row)
+
+
+def _diagram_picture(d: Diagram, width: int, height: int) -> p.Surface:
+    """The diagram with a margin above (number, players) and below (the caption)."""
+    x0, y0, x1, y1 = d.box
+    side = x1 - x0
+    w, h = d.page.size
+    box = (max(0, int(x0 - side * 0.05)), max(0, int(y0 - side * 0.12)),
+           min(w, int(x1 + side * 0.05)), min(h, int(y1 + side * 0.14)))
+    img = d.page.convert("RGB").crop(box)
+    scale = min(width / img.width, height / img.height)
+    img = img.resize((max(1, int(img.width * scale)), max(1, int(img.height * scale))))
+    return p.image.fromstring(img.tobytes(), img.size, "RGB")
+
+
+class _Screen:
+    """Layout and drawing of the import screen."""
+
+    def __init__(self):
+        self.font = p.font.SysFont("Arial", 15)
+        self.bold = p.font.SysFont("Arial", 15, bold=True)
+        self.right_x = int(8 * BS.SQ_SIZE) + 12
+        self.right_w = app.screen.get_width() - self.right_x - 12
+        self.pic_h = int(BS.CPU_Y - BS.BOARD_Y) - 150
+        cell = 44
+        y = int(BS.CPU_Y) + 8
+        self.cells: List[Tuple[p.Rect, object]] = []
+        x = 8
+        for colour in (chess.WHITE, chess.BLACK):
+            for piece in _PALETTE:
+                self.cells.append((p.Rect(x, y, cell, cell), (colour, piece)))
+                x += cell + 2
+            x += 10
+        self.cells.append((p.Rect(x, y, cell + 16, cell), "erase"))
+        self.button_y = y + cell + 10
+
+    def buttons(self, labels: List[str]) -> List[Tuple[p.Rect, str]]:
+        out, x = [], 8
+        for label in labels:
+            w = max(80, self.bold.size(label)[0] + 20)
+            out.append((p.Rect(x, self.button_y, w, 30), label))
+            x += w + 6
+        return out
+
+    def draw(self, board, marks, picture, lines, buttons, armed, arrows=(), error=""):
+        screen = app.screen
+        app.main_background()
+        _draw_board(screen, board, marks)
+        for frm, to, colour in arrows:
+            BS.drawArrow(screen, frm, to, colour)
+        screen.blit(picture, (self.right_x + (self.right_w - picture.get_width()) // 2, int(BS.BOARD_Y) + 6))
+        y = int(BS.BOARD_Y) + 12 + picture.get_height()
+        for text in lines:
+            for part in self._wrap(text, self.right_w):
+                screen.blit(self.font.render(part, True, p.Color("black")), (self.right_x, y))
+                y += 19
+        if error:
+            for part in self._wrap(error, self.right_w):
+                screen.blit(self.bold.render(part, True, p.Color("firebrick")), (self.right_x, y + 4))
+                y += 19
+        if armed is not False:      # the palette only while editing
+            for rect, item in self.cells:
+                p.draw.rect(screen, p.Color("gold") if item == armed else p.Color("darkgray"), rect)
+                p.draw.rect(screen, p.Color("black"), rect, 1)
+                if item == "erase":
+                    t = self.bold.render("Erase", True, p.Color("black"))
+                    screen.blit(t, t.get_rect(center=rect.center))
+                else:
+                    img = BS.IMAGES.get(_image_key(chess.Piece(item[1], item[0])))
+                    if img is not None:
+                        s = p.transform.smoothscale(img, (rect.width - 4, rect.height - 4))
+                        screen.blit(s, s.get_rect(center=rect.center))
+        for rect, label in buttons:
+            p.draw.rect(screen, p.Color("lightsteelblue"), rect, border_radius=4)
+            p.draw.rect(screen, p.Color("black"), rect, 1, border_radius=4)
+            t = self.bold.render(label, True, p.Color("black"))
+            screen.blit(t, t.get_rect(center=rect.center))
+        BS.update()
+
+    def _wrap(self, text: str, width: int) -> List[str]:
+        out, line = [], ""
+        for word in text.split():
+            trial = (line + " " + word).strip()
+            if self.font.size(trial)[0] > width and line:
+                out.append(line)
+                line = word
+            else:
+                line = trial
+        if line:
+            out.append(line)
+        return out
+
+
+def _message(text: str, seconds: float = 2.0) -> None:
+    app.main_background()
+    BS.drawEndGameText(app.screen, None, text)
+    BS.update()
+    p.time.delay(int(seconds * 1000))
+
+
+def _clicked(buttons, pos) -> Optional[str]:
+    for rect, label in buttons:
+        if rect.collidepoint(pos):
+            return label
+    return None
+
+
+def run(name: str, seconds: float = 5.0) -> None:
+    """Goes through the diagrams of the book not done yet (see the module doc)."""
+    try:
+        session = BookSession(name)
+    except ValueError as ex:
+        _message(str(ex))
+        return
+    if not session.files():
+        _message("No pages yet: put the scans in the book folder")
+        return
+    previous_orientation = BS.whiteUp
+    BS.setWhiteUp(app.screen, False)
+    ui = _Screen()
+    stopped = False
+    try:
+        for d in session.pending():
+            outcome = _one_diagram(session, d, ui, seconds)
+            if outcome in ("stop", "quit"):
+                stopped = True
+                if outcome == "quit":
+                    p.event.post(p.event.Event(p.QUIT))
+                break
+    finally:
+        BS.setWhiteUp(app.screen, previous_orientation)
+    done = f"{session.saved} position(s) saved in the learning base '{session.name}'"
+    _message(done if stopped else "All the diagrams are done. " + done, 3)
+
+
+def _one_diagram(session: BookSession, d: Diagram, ui: _Screen, seconds: float) -> str:
+    """Edit, confirm and save one diagram. Returns 'saved', 'skipped', 'stop' or 'quit'."""
+    board_img = book_scan.board_image(d.page, d.box)
+    reading = session.profile.read(board_img)
+    board = reading.board()
+    marks: Dict[chess.Square, tuple] = {sq: DOUBT_COLOUR for sq in reading.doubtful}
+    marks.update({sq: UNKNOWN_COLOUR for sq in reading.occupied_unknown})
+    picture = _diagram_picture(d, ui.right_w, ui.pic_h)
+    where = (f"{session.name} - {d.file}" + (f", page {d.page_index + 1}/{d.pages}" if d.pages > 1 else "")
+             + f", diagram {d.index + 1} of {d.count}")
+    # The side to move is guessed once, on the position as read: when the reading
+    # is not a real position yet (the first diagram of a book), the user sets it.
+    guessed = False
+    if not book_scan.problems(board):
+        ui.draw(board, marks, picture, [where, "Reading the diagram..."], [], None)
+        board.turn = book_scan.guess_turn(board, _evaluate)
+        guessed = True
+    armed = None
+    error = ""
+
+    while True:                                   # ---------------- the position
+        side = "White" if board.turn == chess.WHITE else "Black"
+        buttons = ui.buttons([f"To move: {side}", "Clear", "Confirm", "Skip", "Stop"])
+        lines = [where,
+                 "Check the position against the picture. Yellow: read with little margin. "
+                 "Orange: a piece the book has not shown yet. Pick a piece below and click a "
+                 "square; right click empties it.",
+                 f"Side to move: {side}" + (" (a guess: check the caption)." if guessed else
+                                            " (set it from the caption).")]
+        ui.draw(board, marks, picture, lines, buttons, armed, error=error)
+        app.clock.tick(30)
+        for e in p.event.get():
+            if e.type == p.QUIT:
+                return "quit"
+            if e.type == p.KEYDOWN and e.key == p.K_ESCAPE:
+                return "stop"
+            if e.type != p.MOUSEBUTTONDOWN:
+                continue
+            label = _clicked(buttons, e.pos)
+            if label:
+                error = ""
+                if label.startswith("To move"):
+                    board.turn = not board.turn
+                elif label == "Clear":
+                    board.clear()
+                    marks.clear()
+                elif label == "Skip":
+                    session.mark(d.key, "skipped")
+                    return "skipped"
+                elif label == "Stop":
+                    return "stop"
+                elif label == "Confirm":
+                    trouble = book_scan.problems(board)
+                    if trouble:
+                        error = "Not a real position: " + "; ".join(trouble)
+                        continue
+                    session.learn(board_img, board)
+                    result = _choose_move(session, d, ui, board, picture, where, seconds)
+                    if result != "edit":
+                        return result
+                continue
+            hit = next((item for rect, item in ui.cells if rect.collidepoint(e.pos)), None)
+            if hit is not None:
+                armed = hit
+                continue
+            sq = _square_at(e.pos)
+            if sq is None:
+                continue
+            marks.pop(sq, None)
+            if e.button == 3 or armed == "erase":
+                board.remove_piece_at(sq)
+            elif e.button == 1 and isinstance(armed, tuple):
+                board.set_piece_at(sq, chess.Piece(armed[1], armed[0]))
+
+
+def _choose_move(session, d, ui, board, picture, where, seconds) -> str:
+    """The engine proposes, the user may play the book's move. Returns
+    'saved', 'skipped', 'stop', 'quit' or 'edit' (back to the position)."""
+    ui.draw(board, {}, picture, [where, f"The engine is thinking ({seconds:.0f} s)..."], [], False)
+    info = _analyse(board, seconds)
+    engine_move = info["pv"][0] if info and info.get("pv") else None
+    if info and info.get("pv"):
+        line = board.variation_san(info["pv"][:8])
+        engine_text = f"Engine: {line}  ({_score_text(info)})"
+    else:
+        engine_text = "The engine gave no move: play the move yourself."
+    chosen = engine_move
+    selected: Optional[chess.Square] = None
+    error = ""
+    while True:
+        buttons = ui.buttons(["Save", "Edit position", "Skip", "Stop"])
+        arrows = []
+        if engine_move is not None:
+            arrows.append((engine_move.from_square, engine_move.to_square, ENGINE_ARROW))
+        if chosen is not None and chosen != engine_move:
+            arrows.append((chosen.from_square, chosen.to_square, CHOSEN_ARROW))
+        chosen_text = (f"Move to learn: {board.san(chosen)}" + (" (the engine's)" if chosen == engine_move else
+                                                                  " (yours)")) if chosen else "Move to learn: none yet"
+        lines = [where, engine_text,
+                 "To learn the book's move instead, play it on the board (click the piece, then the square).",
+                 chosen_text]
+        marks = {selected: SELECT_COLOUR} if selected is not None else {}
+        ui.draw(board, marks, picture, lines, buttons, False, arrows, error)
+        app.clock.tick(30)
+        for e in p.event.get():
+            if e.type == p.QUIT:
+                return "quit"
+            if e.type == p.KEYDOWN and e.key == p.K_ESCAPE:
+                return "stop"
+            if e.type != p.MOUSEBUTTONDOWN:
+                continue
+            label = _clicked(buttons, e.pos)
+            if label:
+                error = ""
+                if label == "Save":
+                    if chosen is None:
+                        error = "Play the move to learn first"
+                        continue
+                    if not session.save_position(d, board, chosen):
+                        _message("This position is already in the base", 1.5)
+                    session.mark(d.key, "saved")
+                    return "saved"
+                if label == "Edit position":
+                    return "edit"
+                if label == "Skip":
+                    session.mark(d.key, "skipped")
+                    return "skipped"
+                if label == "Stop":
+                    return "stop"
+                continue
+            sq = _square_at(e.pos)
+            if sq is None:
+                continue
+            piece = board.piece_at(sq)
+            if selected is None or (piece is not None and piece.color == board.turn):
+                selected = sq if piece is not None and piece.color == board.turn else None
+                continue
+            moves = [m for m in board.legal_moves if m.from_square == selected and m.to_square == sq]
+            selected = None
+            if not moves:
+                error = "Not a legal move"
+                continue
+            if len(moves) > 1:              # a promotion: which piece
+                pick = BS.choosePromotion(app.screen, "w" if board.turn == chess.WHITE else "b")
+                if pick is None:
+                    continue
+                kind = chess.Piece.from_symbol(pick[1]).piece_type
+                moves = [m for m in moves if m.promotion == kind] or moves[:1]
+            chosen = moves[0]
+
+
+# ------------------------------------------------------------------- the menu
+
+def _open_folder(name: str) -> None:
+    name = clean_name(name)
+    if not name:
+        _message("Write the name of the book first")
+        return
+    folder = os.path.join(BOOKS_FOLDER, name)
+    os.makedirs(folder, exist_ok=True)
+    try:
+        os.startfile(folder)            # Windows: the folder opens in Explorer
+    except AttributeError:
+        _message(f"Put the scans in {folder}", 3)
+
+
+def buildBookImportMenu(width, height) -> pygame_menu.Menu:
+    from menu_helpers import add_menu_intro
+    menu = pygame_menu.Menu(height=height, width=width, theme=pygame_menu.themes.THEME_BLUE,
+                            title="Positions from a book")
+    add_menu_intro(menu,
+        "Study a chess book you own: scan or photograph its pages, put the files "
+        "(JPG, PNG or a scanned PDF) in the book's folder, then read the pages. "
+        "Every diagram is shown next to its picture: you check the position, the "
+        "engine proposes the move (or you play the book's), and it goes into the "
+        "learning base named as the book, for Solve positions. The first diagram "
+        "of a book you set up yourself; from it the trainer learns how the book "
+        "prints the pieces, and the next ones need few corrections. You can add "
+        "pages later: reading goes on from where it stopped.")
+    books = existing_books()
+    name_w = menu.add.text_input("Book: ", default=books[0] if books else "", maxchar=60)
+    if books:
+        menu.add.label("Books started: " + ", ".join(books), font_size=16)
+    time_w = menu.add.selector("Engine time per position: ",
+                               [("2 s", 2.0), ("5 s", 5.0), ("10 s", 10.0), ("30 s", 30.0)], default=1)
+    menu.add.button("Open the book's folder", lambda: _open_folder(name_w.get_value()))
+    menu.add.button("Read the pages", lambda: run(name_w.get_value(), time_w.get_value()[0][1]))
+    return menu
