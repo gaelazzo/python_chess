@@ -65,8 +65,13 @@ TILE = 8
 # and a few pixels of misalignment.
 INSET = 0.10
 # Templates kept for every (piece, square colour): enough for the small
-# differences of print and scan, few enough to stay fast.
-MAX_TEMPLATES = 8
+# differences of print and scan, and for a look the book prints rarely (the
+# piece that has just moved, with a thicker outline), which with 8 the common
+# pawns pushed out within two diagrams. Measured on five books, with the
+# templates of the other diagrams of the same book: with 12 instead of 8, 6
+# squares wrong fewer on the 1995 book, 5 on the colour one, 2 on the
+# photocopy; 16 no better than 12.
+MAX_TEMPLATES = 12
 # A piece on the other square colour costs this much more (sum of squares over
 # the 64 values of the tile, 0..1 each): used only when the book has not shown
 # that piece on that colour yet.

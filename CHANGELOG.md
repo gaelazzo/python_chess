@@ -7,6 +7,12 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: più disegni per pezzo** (`book_scan.py`): il
+  profilo del libro tiene 12 disegni per ogni pezzo e colore di casa, non più
+  8. Con 8 il disegno raro (il pezzo appena mosso, col contorno più spesso)
+  veniva scartato dopo un paio di diagrammi, spinto fuori dai pedoni comuni.
+  Con gli altri diagrammi dello stesso libro già imparati, 6 caselle
+  sbagliate in meno nel primo libro, 5 in quello a colori, 2 nella fotocopia.
 - **Le posizioni da un libro: provate su altri tre libri** (`book_scan.py`): una
   fotocopia con le case puntinate, un libro di partite e uno stampato a colori.
   La soglia fra casa vuota e occupata ora la impara ogni libro dai suoi
