@@ -7,6 +7,23 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: provate su foto vere col telefono** (`book_scan.py`).
+  Le cornici si cercano anche con soglie più chiare, così si trovano anche
+  dove la foto è sfocata. Sulla pagina che si incurva i quattro lati della
+  cornice si seguono come curve, e la scacchiera si distende fra di essi; gli
+  angoli sono dove i lati si incontrano, non una scritta stampata contro la
+  cornice. Una casa è occupata da ciò che si scosta dal suo fondo (la carta o
+  il grigio del tratteggio): si vedono anche i pezzi bianchi sfocati. La
+  soglia fra vuota e occupata è quella misurata su 44 diagrammi di due libri;
+  quella del libro vale solo se i suoi diagrammi la separano bene. Dove la
+  pagina entra nella rilegatura o si arrotola, le colonne vicine escono più
+  strette: i confini fra le case si cercano dove chiaro e scuro si
+  incontrano, e ogni colonna e traversa si riporta a un ottavo. Su sette
+  foto vere di due libri (48 diagrammi): tutti trovati; per un utente nuovo
+  90 caselle da correggere sui 39 diagrammi del primo libro (19 sul primo
+  diagramma, quando non conosce ancora i pezzi), 21 non segnate; 8 sui 9
+  dell'altro, tutte segnate. Con le prime tre foto, prima di queste
+  modifiche: 325 caselle su 18 diagrammi, 137 non segnate.
 - **Le posizioni da un libro anche dalle foto col telefono** (`book_scan.py`):
   la luce della pagina viene uniformata; ogni cornice si trova come una figura
   a quattro angoli, anche ruotata o in prospettiva, e si raddrizza. Le case

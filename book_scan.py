@@ -28,7 +28,11 @@ How it reads a diagram:
 Measured on a page of a 1995 book (9 diagrams), with the templates of the other
 8 diagrams: scanned, 576 squares out of 576 right; in four simulated phone
 photos of it (perspective, turned up to 12 degrees, the page bent toward the
-spine, uneven light, blur), 0, 2, 0 and 0 squares wrong.
+spine, uneven light, blur), 0 squares wrong. On seven real phone photos (48
+diagrams, two books) every diagram is found; a new user corrects 90 squares
+over the 39 diagrams of the first book (19 on the very first, when no piece is
+known yet; 21 not marked as doubtful) and 8 over the 9 of the second (all
+marked).
 
 Public API:
     load_pages(path) -> list[Image]               # an image file, or a PDF of scans
@@ -70,10 +74,17 @@ DOUBT_RATIO = 1.15
 # first book, right readings stayed under 0.42 in 95 cases out of 100, wrong
 # ones were all above 0.8).
 DOUBT_DISTANCE = 0.7
-# Before a book has taught anything: the occupancy thresholds measured on the
-# first book, scanned and in four simulated photos (light: empty 0.0, occupied
-# >= 0.099; dark: empty <= 0.032, occupied >= 0.122).
-DEFAULT_THRESHOLDS = {"l": 0.05, "d": 0.07}
+# The occupancy thresholds, measured on 44 diagrams of two books: a page
+# scanned, four simulated photos of it, three phone photos (one page sharp, one
+# with its left column out of focus, one bending toward the spine). With these
+# the empty and occupied squares were all told apart except on the two diagrams
+# where the page curls, and on six squares along the blurred edge of the photo.
+# (Light: empty <= 0.145 in 99 cases out of 100, occupied >= 0.207; dark: empty
+# <= 0.30, occupied >= 0.224.)
+DEFAULT_THRESHOLDS = {"l": 0.16, "d": 0.21}
+# A pixel is part of a piece when it is this far from the ground of its square
+# (0..1): the paper, or the grey of the hatching.
+OCCUPANCY_DEVIATION = 0.10
 
 PAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".pdf")
 
@@ -294,34 +305,57 @@ def find_diagrams(page: Image.Image) -> List[Found]:
     scale = min(1.0, 1400 / max(h, w))
     small = grey if scale == 1.0 else np.asarray(
         Image.fromarray(grey).resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.BOX))
-    dark = small < _ink_threshold(small)
-    sh, sw = dark.shape
-    found: List[Found] = []
-    for g in _components(dark):
-        bw, bh = g["x1"] - g["x0"], g["y1"] - g["y0"]
-        if min(bw, bh) < 0.06 * max(sw, sh) or max(bw, bh) > 0.8 * min(sw, sh):
-            continue
-        if not 0.6 <= bw / bh <= 1.6:
-            continue
-        quad = tuple((float(g[c][1]), float(g[c][2])) for c in ("tl", "tr", "br", "bl"))
-        sides = [float(np.hypot(quad[i][0] - quad[(i + 1) % 4][0], quad[i][1] - quad[(i + 1) % 4][1]))
-                 for i in range(4)]
-        if min(sides) <= 0 or max(sides) / min(sides) > 1.4:
-            continue
-        reach = max(2, int(min(sides) * 0.02))
-        if min(_edge_is_ink(dark, quad[i], quad[(i + 1) % 4], reach) for i in range(4)) < 0.85:
-            continue
-        full = tuple((x / scale, y / scale) for x, y in quad)
-        xs, ys = [p[0] for p in full], [p[1] for p in full]
-        found.append(Found(full, (int(min(xs)), int(min(ys)), int(np.ceil(max(xs))), int(np.ceil(max(ys))))))
-    # a shape inside another one is part of it
-    found.sort(key=lambda f: -(f.box[2] - f.box[0]))
+    sh, sw = small.shape
+    # One threshold for the whole photo is not enough: where the photo is out
+    # of focus the frame is only grey and breaks up. The paper is 255 after
+    # _flatten, so the frames are also looked for at 85% and 75% of the paper;
+    # a diagram found at more than one threshold is kept once (the first).
+    otsu = _ink_threshold(small)
+    thresholds = [otsu] + [t for t in (int(255 * 0.75), int(255 * 0.85)) if t > otsu + 10]
     kept: List[Found] = []
-    for f in found:
-        if not any(k.box[0] <= f.box[0] and k.box[2] >= f.box[2] and k.box[1] <= f.box[1] and k.box[3] >= f.box[3]
-                   for k in kept):
-            kept.append(f)
+    for threshold in thresholds:
+        dark = small < threshold
+        found: List[Found] = []
+        for g in _components(dark):
+            bw, bh = g["x1"] - g["x0"], g["y1"] - g["y0"]
+            if min(bw, bh) < 0.06 * max(sw, sh) or max(bw, bh) > 0.8 * min(sw, sh):
+                continue
+            if not 0.6 <= bw / bh <= 1.6:
+                continue
+            quad = tuple((float(g[c][1]), float(g[c][2])) for c in ("tl", "tr", "br", "bl"))
+            sides = [float(np.hypot(quad[i][0] - quad[(i + 1) % 4][0], quad[i][1] - quad[(i + 1) % 4][1]))
+                     for i in range(4)]
+            if min(sides) <= 0 or max(sides) / min(sides) > 1.4:
+                continue
+            # on a page bending toward the spine the sides of the frame bow:
+            # the ink is looked for up to 6% of the side away from the straight line
+            reach = max(2, int(min(sides) * 0.06))
+            if min(_edge_is_ink(dark, quad[i], quad[(i + 1) % 4], reach) for i in range(4)) < 0.85:
+                continue
+            full = tuple((x / scale, y / scale) for x, y in quad)
+            xs, ys = [p[0] for p in full], [p[1] for p in full]
+            found.append(Found(full, (int(min(xs)), int(min(ys)), int(np.ceil(max(xs))), int(np.ceil(max(ys))))))
+        # a shape inside another one is part of it; one that overlaps a diagram
+        # already kept is the same diagram
+        found.sort(key=lambda f: -(f.box[2] - f.box[0]))
+        for f in found:
+            if not any(_inside(f.box, k.box) or _overlap(f.box, k.box) > 0.5 for k in kept):
+                kept.append(f)
     return _reading_order(kept)
+
+
+def _inside(a: Box, b: Box) -> bool:
+    return b[0] <= a[0] and b[2] >= a[2] and b[1] <= a[1] and b[3] >= a[3]
+
+
+def _overlap(a: Box, b: Box) -> float:
+    """The shared area over the smaller of the two boxes."""
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    smaller = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+    return w * h / smaller
 
 
 def _reading_order(found: List[Found]) -> List[Found]:
@@ -360,6 +394,151 @@ def _perspective(dst: List[Point], src: List[Point]) -> List[float]:
     return np.linalg.solve(np.array(a, dtype=float), np.array(b, dtype=float)).tolist()
 
 
+Curve = Callable[[np.ndarray], np.ndarray]     # t in 0..1 -> points (n, 2)
+
+
+def _frame_side(grey: np.ndarray, p0: Point, p1: Point, outward: np.ndarray, reach: int):
+    """One side of the frame as a curve from p0 to p1. On a page bending toward
+    the spine the side bows: along the straight line p0-p1, at 40 places, the
+    frame is the first ink met coming from the paper outside (darker than half
+    way between the paper and the darkest point there: a blurred frame is only
+    grey); a parabola is fitted to those distances, leaving out what does not
+    follow it (a label printed against the frame, a piece touching it). None if
+    the side cannot be followed (cut by the edge of the photo, too few points)."""
+    h, w = grey.shape
+    a, b = np.array(p0, dtype=float), np.array(p1, dtype=float)
+    steps = np.arange(reach, -reach - 1, -1)
+    ts, cands = [], []
+    for t in np.linspace(0.08, 0.92, 40):
+        p = a + (b - a) * t
+        xs = np.round(p[0] + outward[0] * steps).astype(int)
+        ys = np.round(p[1] + outward[1] * steps).astype(int)
+        inside = (xs >= 0) & (xs < w) & (ys >= 0) & (ys < h)
+        if not inside.all():
+            continue
+        line = grey[ys, xs].astype(float)
+        darkest = line.min()
+        if darkest > 200:
+            continue
+        ink = line < (255 + darkest) / 2
+        begins = np.where(ink & ~np.concatenate(([False], ink[:-1])))[0]   # where the ink runs begin, from outside
+        ts.append(t)
+        cands.append(steps[begins].astype(float))
+    if len(ts) < 24:
+        return None
+    t_arr = np.array(ts)
+    # from the line through the middle of the side, each round takes on every
+    # line the run nearest the curve, and fits the curve again without the
+    # points that stay far from it. The start is the run nearest the side found
+    # by the corners, which is the frame at least in its middle: the first ink
+    # from outside may be a caption printed close under the diagram, or the
+    # shadow of the spine.
+    middle = [c[np.argmin(np.abs(c))] for t, c in zip(ts, cands) if 0.3 <= t <= 0.7]
+    coef = np.array([0.0, 0.0, float(np.median(middle))]) if middle else np.zeros(3)
+    for degree in (1, 2, 2, 2):
+        guess = np.polyval(coef, t_arr)
+        s_arr = np.array([c[np.argmin(np.abs(c - g))] for c, g in zip(cands, guess)])
+        res = np.abs(s_arr - guess)
+        keep = res <= max(2.0, 2.5 * float(np.median(res)))
+        if keep.sum() < 24:
+            return None
+        coef = np.polyfit(t_arr[keep], s_arr[keep], degree)
+        if degree == 1:
+            coef = np.concatenate(([0.0], coef))
+    if np.abs(np.polyval(coef, np.linspace(0, 1, 11))).max() > reach:
+        return None
+
+    def curve(t: np.ndarray) -> np.ndarray:
+        t = np.asarray(t, dtype=float)
+        return a + np.outer(t, b - a) + np.outer(np.polyval(coef, t), outward)
+    return curve
+
+
+def _frame_edges(grey: np.ndarray, quad: List[Point]):
+    """The four sides of the frame (top, right, bottom, left, each from corner to
+    corner, the corners where two sides meet), or None when one of them cannot
+    be followed: then the four corners are enough."""
+    q = [np.array(p, dtype=float) for p in quad]
+    centre = sum(q) / 4
+    side = min(float(np.hypot(*(q[i] - q[(i + 1) % 4]))) for i in range(4))
+    reach = max(3, int(side * 0.08))
+    sides = []
+    for i in range(4):
+        p0, p1 = q[i], q[(i + 1) % 4]
+        d = (p1 - p0) / np.hypot(*(p1 - p0))
+        normal = np.array([d[1], -d[0]])
+        if np.dot(normal, (p0 + p1) / 2 - centre) < 0:
+            normal = -normal
+        c = _frame_side(grey, tuple(p0), tuple(p1), normal, reach)
+        if c is None:
+            return None
+        sides.append(c)
+    # each corner is where the two sides meeting there cross: the corner found
+    # first may be a label printed against the frame
+    t = np.linspace(-0.25, 1.25, 301)
+    ends, starts, corners = [None] * 4, [None] * 4, [None] * 4
+    for i in range(4):
+        before, after = sides[i - 1](t), sides[i](t)
+        dist = np.hypot(before[:, None, 0] - after[None, :, 0], before[:, None, 1] - after[None, :, 1])
+        j, k = np.unravel_index(int(np.argmin(dist)), dist.shape)
+        if dist[j, k] > 3:
+            return None
+        ends[i - 1], starts[i] = t[j], t[k]
+        corners[i] = (before[j] + after[k]) / 2
+
+    def pinned(c, t0, t1, start, end):
+        def curve(u):
+            u = np.asarray(u, dtype=float)
+            p = c(t0 + (t1 - t0) * u)
+            s0, s1 = c(np.array([t0]))[0], c(np.array([t1]))[0]
+            return p + np.outer(1 - u, start - s0) + np.outer(u, end - s1)
+        return curve
+    if any(ends[i] - starts[i] < 0.5 for i in range(4)):
+        return None
+    return [pinned(sides[i], starts[i], ends[i], corners[i], corners[(i + 1) % 4]) for i in range(4)]
+
+
+def _unbend(grey: np.ndarray, edges, side: int) -> Image.Image:
+    """The diagram stretched between its four curved sides into a square (a
+    Coons patch): each point of the square takes the page point that the sides
+    around it point to."""
+    top, right, bottom, left = edges
+    u = (np.arange(side) + 0.5) / side
+    T, B = top(u), bottom(1 - u)                 # left to right
+    L, R = left(1 - u), right(u)                 # top to bottom
+    zero, one = np.array([0.0]), np.array([1.0])
+    c00, c10, c11, c01 = top(zero)[0], top(one)[0], bottom(zero)[0], bottom(one)[0]
+    uu, vv = np.meshgrid(u, u)                   # vv: rows
+    U, V = uu[..., None], vv[..., None]
+    P = ((1 - V) * T[None, :, :] + V * B[None, :, :] + (1 - U) * L[:, None, :] + U * R[:, None, :]
+         - ((1 - U) * (1 - V) * c00 + U * (1 - V) * c10 + U * V * c11 + (1 - U) * V * c01))
+    x, y = P[..., 0], P[..., 1]
+    h, w = grey.shape
+    x0 = np.clip(np.floor(x).astype(int), 0, w - 2)
+    y0 = np.clip(np.floor(y).astype(int), 0, h - 2)
+    fx, fy = np.clip(x - x0, 0, 1), np.clip(y - y0, 0, 1)
+    g = grey.astype(np.float32)
+    out = (g[y0, x0] * (1 - fx) * (1 - fy) + g[y0, x0 + 1] * fx * (1 - fy)
+           + g[y0 + 1, x0] * (1 - fx) * fy + g[y0 + 1, x0 + 1] * fx * fy)
+    outside = (x < 0) | (y < 0) | (x > w - 1) | (y > h - 1)
+    out[outside] = 255
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+def _straightness(img: Image.Image) -> float:
+    """How straight the frame came out: on each side, among the outer twentieth,
+    the band three lines thick that is most full of ink (1.0 = the frame runs
+    all along it), the worst side."""
+    g = np.asarray(img, dtype=np.uint8)
+    dark = g < _ink_threshold(g)
+    n = max(3, dark.shape[0] // 20)
+
+    def best(lines):                      # lines: (n, length), from the outside in
+        band = lines[:-2] | lines[1:-1] | lines[2:]
+        return float(band.mean(axis=1).max())
+    return min(best(dark[:n]), best(dark[::-1][:n]), best(dark.T[:n]), best(dark.T[::-1][:n]))
+
+
 def board_image(page: Image.Image, found, size: int = 512) -> Image.Image:
     """The squares of a diagram (frame cut away), straightened, as a square grey
     image. `found` is a Found or, for a straight scan, a box (x0, y0, x1, y1)."""
@@ -375,15 +554,90 @@ def board_image(page: Image.Image, found, size: int = 512) -> Image.Image:
     m = side_px * 0.15
     left, top = max(0, int(min(xs) - m)), max(0, int(min(ys) - m))
     right, bottom = min(page.width, int(max(xs) + m)), min(page.height, int(max(ys) + m))
-    piece = Image.fromarray(_flatten(_grey(page.crop((left, top, right, bottom)))))
+    flat = _flatten(_grey(page.crop((left, top, right, bottom))))
+    piece = Image.fromarray(flat)
     side = int(round(side_px))
     src = [(x - left, y - top) for x, y in quad]
     dst = [(0, 0), (side, 0), (side, side), (0, side)]
     straight = piece.transform((side, side), Image.PERSPECTIVE, _perspective(dst, src), Image.BICUBIC,
                                fillcolor=255)
+    # on a bending page the four corners leave the sides bowed: the diagram is
+    # also stretched between its curved sides, and the one whose frame comes
+    # out straighter is kept
+    edges = _frame_edges(flat, src)
+    if edges is not None:
+        unbent = _unbend(flat, edges, side)
+        if _straightness(unbent) > _straightness(straight):
+            straight = unbent
     g = np.asarray(straight, dtype=np.uint8)
     x0, y0, x1, y1 = _inner(g < _ink_threshold(g), (0, 0, side, side))
-    return straight.crop((x0, y0, x1, y1)).resize((size, size), Image.LANCZOS)
+    return _regrid(straight.crop((x0, y0, x1, y1)).resize((size, size), Image.LANCZOS))
+
+
+def _boundaries(profile: np.ndarray, n: int) -> Tuple[List[int], float, float]:
+    """The 7 borders between the 8 files (or ranks) that sit on the strongest
+    changes of light: each square between 0.6 and 1.4 of an eighth wide. With
+    the score of those borders and of the evenly spaced ones."""
+    w = n / 8.0
+    lo, hi = int(0.6 * w), int(1.4 * w) + 1
+    best = np.full((8, n + 1), -np.inf)
+    back = np.zeros((8, n + 1), dtype=int)
+    best[0, 0] = 0.0
+    for i in range(1, 8):
+        for p in range(n + 1):
+            a, b = max(0, p - hi), p - lo
+            if b < a:
+                continue
+            j = a + int(np.argmax(best[i - 1, a:b + 1]))
+            if best[i - 1, j] > -np.inf:
+                best[i, p] = best[i - 1, j] + profile[min(p, n - 1)]
+                back[i, p] = j
+    # the last square, from the 7th border to the end, also within the limits
+    ends = [p for p in range(n - hi, n - lo + 1) if 0 <= p <= n and best[7, p] > -np.inf]
+    if not ends:
+        return [round(w * i) for i in range(1, 8)], 0.0, 0.0
+    p = max(ends, key=lambda q: best[7, q])
+    found = [p]
+    for i in range(7, 1, -1):
+        p = back[i, p]
+        found.append(p)
+    found = found[::-1]
+    even = sum(profile[min(round(w * i), n - 1)] for i in range(1, 8))
+    return found, float(sum(profile[p] for p in found)), float(even)
+
+
+def _regrid(img: Image.Image) -> Image.Image:
+    """Squares of equal size. Where the page bends into the spine, or curls at
+    its edge, the files near it come out narrower than the others even once the
+    frame is straight: the borders between the squares are found where light and
+    dark squares meet (the hatching averaged away first), and every file and
+    rank is stretched to an eighth. Only when those borders explain the picture
+    clearly better than the even ones: a straight scan stays as it is."""
+    g = np.asarray(img, dtype=np.float32) / 255.0
+    n = g.shape[0]
+    k = max(3, n // 40)
+    s = _box_blur(g, k)
+    d = max(1, n // 64)
+    gx = np.zeros_like(s)
+    gx[:, d:-d] = np.abs(s[:, 2 * d:] - s[:, :-2 * d])
+    gy = np.zeros_like(s)
+    gy[d:-d, :] = np.abs(s[2 * d:, :] - s[:-2 * d, :])
+    cols, ecol, evcol = _boundaries(gx.mean(axis=0), n)
+    rows, erow, evrow = _boundaries(gy.mean(axis=1), n)
+    if ecol < 1.15 * evcol and erow < 1.15 * evrow:
+        return img
+    if ecol < 1.15 * evcol:
+        cols = [round(n / 8 * i) for i in range(1, 8)]
+    if erow < 1.15 * evrow:
+        rows = [round(n / 8 * i) for i in range(1, 8)]
+    target = np.arange(n) + 0.5
+    eighths = np.linspace(0, n, 9)
+    src_x = np.interp(target, eighths, [0] + cols + [n])
+    src_y = np.interp(target, eighths, [0] + rows + [n])
+    xi = np.clip(src_x.astype(int), 0, n - 1)
+    yi = np.clip(src_y.astype(int), 0, n - 1)
+    out = np.asarray(img)[yi[:, None], xi[None, :]]
+    return Image.fromarray(out)
 
 
 # ------------------------------------------------------------------------- squares
@@ -487,22 +741,22 @@ def _box_blur(a: np.ndarray, k: int) -> np.ndarray:
 
 
 def occupancy(core: np.ndarray, colour: str) -> float:
-    """How much of a square is a piece.
+    """How much of a square is a piece: the share of pixels far from the ground
+    of the square, the ground being what its border mostly is.
 
-    On a light square, the share of dark pixels. On a dark (hatched) square, the
-    share of pixels that, averaged over a few hatching lines, are far from the
-    grey of the hatching around them: the white halo of a piece and its black
-    parts are, the hatching is not -- sharp as in a scan or blurred into an even
-    grey as in a photo."""
-    if colour == "l":
-        return float((core < 0.5).mean())
-    k = max(3, core.shape[0] // 10)
+    On a light square the ground is the paper, and a white piece out of focus
+    is only a light grey outline: any pixel clearly darker than the paper
+    counts. On a dark (hatched) square the pixels are first averaged over a few
+    hatching lines, so the hatching becomes an even grey -- sharp as in a scan
+    or already blurred as in a photo -- while the white halo of a piece and its
+    black parts stay far from it."""
+    k = 3 if colour == "l" else max(3, core.shape[0] // 10)
     smooth = _box_blur(core, k)
     ring = np.ones_like(core, dtype=bool)
     e = max(1, core.shape[0] // 7)
     ring[e:-e, e:-e] = False
-    hatch = float(np.median(smooth[ring]))
-    return float((np.abs(smooth - hatch) > 0.15).mean())
+    ground = float(np.median(smooth[ring]))
+    return float((np.abs(smooth - ground) > OCCUPANCY_DEVIATION).mean())
 
 
 def _occupancies(board_img: Image.Image) -> List[float]:
@@ -572,14 +826,16 @@ class BookProfile:
 
     # ---- reading
     def threshold(self, colour: str) -> float:
+        """The measured threshold; the book's own only when its confirmed
+        diagrams kept empty and occupied squares apart and the measured one
+        falls outside that gap. One bad diagram (a page that curls, a blurred
+        corner) mixes them, and the measured threshold stays: moving it toward
+        the extremes of one photo made every other photo worse."""
+        default = DEFAULT_THRESHOLDS[colour]
         lo, hi = self.empty_max.get(colour), self.occupied_min.get(colour)
-        if lo is not None and hi is not None and lo < hi:
+        if lo is not None and hi is not None and lo < hi and not lo < default < hi:
             return (lo + hi) / 2
-        if hi is not None:
-            return min(DEFAULT_THRESHOLDS[colour], hi * 0.7)
-        if lo is not None:
-            return max(DEFAULT_THRESHOLDS[colour], lo * 1.3)
-        return DEFAULT_THRESHOLDS[colour]
+        return default
 
     def read(self, board_img: Image.Image) -> Reading:
         placement: Dict[chess.Square, chess.Piece] = {}
