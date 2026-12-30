@@ -1,8 +1,9 @@
 """book_import.py -- study a book of your own: its diagrams become training positions.
 
-Tools -> "Positions from a book". The user scans (or photographs) the pages of a
-chess book he owns and puts the files in book_scans/<book name>/ (the menu opens
-that folder). Then "Read the pages" goes through every diagram of every page:
+Tools -> "Positions from a book". The user scans the pages of a chess book he
+owns, or photographs them with the phone (turned, in perspective, the page
+bending toward the spine: the diagrams are straightened), and puts the files in
+book_scans/<book name>/ (the menu opens that folder). Then "Read the pages" goes through every diagram of every page:
 
 1. the position read from the diagram (book_scan.py) is shown on the board, next
    to the picture of the diagram with its caption; squares read with little
@@ -77,7 +78,7 @@ class Diagram:
     index: int
     count: int
     page: object        # PIL image of the page
-    box: book_scan.Box
+    found: book_scan.Found   # where the diagram is on the page
 
 
 class BookSession:
@@ -110,11 +111,11 @@ class BookSession:
                 print(f"book_import: {file}: {ex}")
                 continue
             for pi, page in enumerate(pages):
-                boxes = book_scan.find_diagrams(page)
-                for di, box in enumerate(boxes):
+                found = book_scan.find_diagrams(page)
+                for di, f in enumerate(found):
                     key = f"{file}|{pi}|{di}"
                     if key not in self.state:
-                        yield Diagram(key, file, pi, len(pages), di, len(boxes), page, box)
+                        yield Diagram(key, file, pi, len(pages), di, len(found), page, f)
 
     def mark(self, key: str, status: str) -> None:
         self.state[key] = status
@@ -231,7 +232,7 @@ def _square_at(pos) -> Optional[chess.Square]:
 
 def _diagram_picture(d: Diagram, width: int, height: int) -> p.Surface:
     """The diagram with a margin above (number, players) and below (the caption)."""
-    x0, y0, x1, y1 = d.box
+    x0, y0, x1, y1 = d.found.box
     side = x1 - x0
     w, h = d.page.size
     box = (max(0, int(x0 - side * 0.05)), max(0, int(y0 - side * 0.12)),
@@ -364,7 +365,7 @@ def run(name: str, seconds: float = 5.0) -> None:
 
 def _one_diagram(session: BookSession, d: Diagram, ui: _Screen, seconds: float) -> str:
     """Edit, confirm and save one diagram. Returns 'saved', 'skipped', 'stop' or 'quit'."""
-    board_img = book_scan.board_image(d.page, d.box)
+    board_img = book_scan.board_image(d.page, d.found)
     reading = session.profile.read(board_img)
     board = reading.board()
     marks: Dict[chess.Square, tuple] = {sq: DOUBT_COLOUR for sq in reading.doubtful}

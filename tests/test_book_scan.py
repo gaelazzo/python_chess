@@ -73,15 +73,48 @@ MIDDLE = chess.Board("r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R2QKB1R w 
 ENDING = chess.Board("8/5pk1/6p1/3R4/8/2b3P1/5PKP/8 w - - 0 1")
 
 
+def photograph(page: Image.Image, turn: float = 6.0) -> Image.Image:
+    """The page as a phone sees it: turned, in perspective, darker on one side,
+    a little blurred."""
+    import numpy as np
+    w, h = page.size
+    W, H = int(w * 1.2), int(h * 1.2)
+    a = np.radians(turn)
+    corners = [(0, 0), (w, 0), (w, h), (0, h)]
+    moved = [(w * 0.03, h * 0.02), (-w * 0.02, h * 0.04), (-w * 0.05, -h * 0.01), (w * 0.01, -h * 0.03)]
+    dst = []
+    for (x, y), (mx, my) in zip(corners, moved):
+        x, y = x + mx - w / 2, y + my - h / 2
+        dst.append((x * np.cos(a) - y * np.sin(a) + W / 2, x * np.sin(a) + y * np.cos(a) + H / 2))
+    photo = page.convert("L").transform((W, H), Image.PERSPECTIVE, bs._perspective(dst, corners),
+                                        Image.BICUBIC, fillcolor=70)
+    light = np.linspace(0.6, 1.0, W)[None, :] * np.ones((H, 1))
+    photo = Image.fromarray((np.asarray(photo, dtype=np.float32) * light).astype(np.uint8))
+    return photo.filter(ImageFilter.GaussianBlur(0.8)).convert("RGB")
+
+
 def test_finds_the_diagrams_in_reading_order():
     page = render_page([START, MIDDLE, ENDING])
-    boxes = bs.find_diagrams(page)
-    assert len(boxes) == 3
-    side = 8 * TILE
-    for (x0, y0, x1, y1) in boxes:
-        assert abs((x1 - x0) - side) <= 3 and abs((y1 - y0) - side) <= 3
-    assert boxes[0][0] < boxes[1][0] and boxes[0][1] == boxes[1][1]     # first row, left to right
-    assert boxes[2][1] > boxes[0][1]                                      # then the second row
+    found = bs.find_diagrams(page)
+    assert len(found) == 3
+    side = 8 * TILE + 2 * FRAME                                         # the frame included
+    for f in found:
+        x0, y0, x1, y1 = f.box
+        assert abs((x1 - x0) - side) <= 4 and abs((y1 - y0) - side) <= 4
+    assert found[0].box[0] < found[1].box[0] and abs(found[0].box[1] - found[1].box[1]) <= 4  # first row
+    assert found[2].box[1] > found[0].box[1]                                                    # then the second
+
+
+def test_a_photographed_page_is_read():
+    straight = render_page([START, MIDDLE, ENDING, START])
+    photo = photograph(straight)
+    found = bs.find_diagrams(photo)
+    assert len(found) == 4
+    imgs = [bs.board_image(photo, f) for f in found]
+    profile = bs.BookProfile()
+    profile.learn(imgs[0], START)
+    assert profile.read(imgs[1]).board().board_fen() == MIDDLE.board_fen()
+    assert profile.read(imgs[2]).board().board_fen() == ENDING.board_fen()
 
 
 def test_a_new_book_marks_the_occupied_squares():
@@ -154,13 +187,13 @@ def test_a_book_session_remembers_what_is_done(tmp_path):
     s = bi.BookSession("Test book", folder=str(tmp_path))
     todo = list(s.pending())
     assert [d.index for d in todo] == [0, 1]
-    img = bs.board_image(todo[0].page, todo[0].box)
+    img = bs.board_image(todo[0].page, todo[0].found)
     s.learn(img, START)
     s.mark(todo[0].key, "saved")
     again = bi.BookSession("Test book", folder=str(tmp_path))
     left = list(again.pending())
     assert [d.index for d in left] == [1]
-    assert again.profile.read(bs.board_image(left[0].page, left[0].box)).board().board_fen() == MIDDLE.board_fen()
+    assert again.profile.read(bs.board_image(left[0].page, left[0].found)).board().board_fen() == MIDDLE.board_fen()
 
 
 def test_book_names_become_folder_names():

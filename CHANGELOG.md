@@ -7,6 +7,15 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro anche dalle foto col telefono** (`book_scan.py`):
+  la luce della pagina viene uniformata; ogni cornice si trova come una figura
+  a quattro angoli, anche ruotata o in prospettiva, e si raddrizza. Le case
+  vuote si riconoscono anche col tratteggio sfocato. Sulla pagina incurvata
+  ogni casa si prova anche spostata di qualche punto. L'ordine dei diagrammi
+  segue l'inclinazione della pagina. Su quattro foto simulate della pagina del
+  libro del 1995 (prospettiva, rotazione fino a 12 gradi, pagina incurvata,
+  luce non uniforme, sfocatura): 0, 2, 0 e 0 caselle sbagliate su 576; sulla
+  scansione sempre 0.
 - **Le posizioni da un libro** (Tools → *Positions from a book*;
   `book_scan.py`, `book_import.py`). Si leggono i diagrammi delle pagine
   scansionate di un libro proprio: le cornici, le case scure tratteggiate, i
