@@ -7,6 +7,18 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: provate su altri tre libri** (`book_scan.py`): una
+  fotocopia con le case puntinate, un libro di partite e uno stampato a colori.
+  La soglia fra casa vuota e occupata ora la impara ogni libro dai suoi
+  diagrammi confermati: è quella che sbaglia meno caselle fra quelle già
+  viste (nella fotocopia la grana fa sembrare piene a metà le case scure
+  vuote). Sulla pagina intera la luce si uniforma su un tratto più corto, così
+  un diagramma sotto il bordo dell'ombra della mano non si attacca al resto
+  della foto. Su tredici foto vere di cinque libri (84 diagrammi): tutti
+  trovati, e niente di più. Per un utente nuovo: 96 caselle da correggere sui
+  39 diagrammi del primo libro (16 non segnate); 8 sui 9 dei finali; 101 sui
+  27 della fotocopia (prima 262); 26 sui 3 del libro di partite; 70 sui 6 del
+  libro a colori, 52 sulla foto dove la pagina si incurva.
 - **Le posizioni da un libro: provate su foto vere col telefono** (`book_scan.py`).
   Le cornici si cercano anche con soglie più chiare, così si trovano anche
   dove la foto è sfocata. Sulla pagina che si incurva i quattro lati della

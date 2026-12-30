@@ -28,11 +28,14 @@ How it reads a diagram:
 Measured on a page of a 1995 book (9 diagrams), with the templates of the other
 8 diagrams: scanned, 576 squares out of 576 right; in four simulated phone
 photos of it (perspective, turned up to 12 degrees, the page bent toward the
-spine, uneven light, blur), 0 squares wrong. On seven real phone photos (48
-diagrams, two books) every diagram is found; a new user corrects 90 squares
-over the 39 diagrams of the first book (19 on the very first, when no piece is
-known yet; 21 not marked as doubtful) and 8 over the 9 of the second (all
-marked).
+spine, uneven light, blur), 0 squares wrong. On thirteen real phone photos of
+five books (84 diagrams, one of them under the shadow of a hand) every diagram
+is found and nothing else; a new user corrects, diagram after diagram:
+96 squares over the 39 diagrams of the 1995 book (19 on the very first, when no
+piece is known yet; 16 not marked as doubtful); 8 over the 9 of an endgame
+book; 101 over the 27 of a photocopy with stippled squares (2 not marked); 26
+over 3 of a game book; 70 over the 6 of a book printed in colour (5 not marked;
+52 on the photo where the page curls).
 
 Public API:
     load_pages(path) -> list[Image]               # an image file, or a PDF of scans
@@ -80,11 +83,22 @@ DOUBT_DISTANCE = 0.7
 # the empty and occupied squares were all told apart except on the two diagrams
 # where the page curls, and on six squares along the blurred edge of the photo.
 # (Light: empty <= 0.145 in 99 cases out of 100, occupied >= 0.207; dark: empty
-# <= 0.30, occupied >= 0.224.)
+# <= 0.30, occupied >= 0.224.) Used until the book's own confirmed diagrams
+# say otherwise (BookProfile.threshold).
 DEFAULT_THRESHOLDS = {"l": 0.16, "d": 0.21}
 # A pixel is part of a piece when it is this far from the ground of its square
 # (0..1): the paper, or the grey of the hatching.
 OCCUPANCY_DEVIATION = 0.10
+
+# The paper is estimated as the brightest value within this many blocks of 8
+# pixels. On the whole page a small window, to follow the sharp edge of a
+# hand's shadow (with 9 a diagram under that edge was joined to the rest of the
+# photo); on one diagram a larger one, which reads the squares better.
+FLATTEN_WINDOW_PAGE = 5
+FLATTEN_WINDOW_BOARD = 9
+# The occupancy values seen on a book's confirmed squares are kept in this
+# many steps between 0 and 1.
+HIST_BINS = 50
 
 PAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".pdf")
 
@@ -215,14 +229,15 @@ class Found:
     box: Box
 
 
-def _flatten(grey: np.ndarray) -> np.ndarray:
+def _flatten(grey: np.ndarray, window: int = FLATTEN_WINDOW_BOARD) -> np.ndarray:
     """Evens out the light of a photo: every pixel against the paper around it
-    (the brightest values nearby, smoothed). A scan comes out almost unchanged;
-    a photo with a shadow toward the spine comes out as an even page."""
+    (the brightest values within `window` blocks, smoothed). A scan comes out
+    almost unchanged; a photo with a shadow toward the spine comes out as an
+    even page."""
     h, w = grey.shape
     k = 8
     small = Image.fromarray(grey).resize((max(1, w // k), max(1, h // k)), Image.BOX)
-    paper = small.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(3))
+    paper = small.filter(ImageFilter.MaxFilter(window)).filter(ImageFilter.GaussianBlur(window / 3))
     paper = np.asarray(paper.resize((w, h), Image.BILINEAR), dtype=np.float32)
     out = grey.astype(np.float32) / np.maximum(paper, 1.0) * 255.0
     return np.clip(out, 0, 255).astype(np.uint8)
@@ -300,7 +315,7 @@ def find_diagrams(page: Image.Image) -> List[Found]:
     hanging on it) whose four corners make a roughly square shape with ink all
     along its sides. The search runs on the page reduced to at most 1400
     pixels; the corners are given back in page pixels."""
-    grey = _flatten(_grey(page))
+    grey = _flatten(_grey(page), FLATTEN_WINDOW_PAGE)
     h, w = grey.shape
     scale = min(1.0, 1400 / max(h, w))
     small = grey if scale == 1.0 else np.asarray(
@@ -797,11 +812,11 @@ class BookProfile:
     # (symbol, square colour, tile, built): "built" when the piece was seen only on
     # the other square colour and its look here was made from that one
     templates: List[Tuple[str, str, List[float], bool]] = field(default_factory=list)
-    # occupancy seen on confirmed diagrams: the largest of the empty squares and
-    # the smallest of the occupied ones, per square colour
-    empty_max: Dict[str, float] = field(default_factory=dict)
-    occupied_min: Dict[str, float] = field(default_factory=dict)
     diagrams_learned: int = 0
+    # how many confirmed squares had each occupancy, per square colour, empty
+    # and occupied (HIST_BINS steps between 0 and 1)
+    empty_hist: Dict[str, List[int]] = field(default_factory=dict)
+    occupied_hist: Dict[str, List[int]] = field(default_factory=dict)
 
     # ---- persistence
     @classmethod
@@ -812,13 +827,13 @@ class BookProfile:
             d = json.load(f)
         return cls(templates=[(t[0], t[1], t[2], bool(t[3]) if len(t) > 3 else False)
                               for t in d.get("templates", [])],
-                   empty_max=d.get("empty_max", {}), occupied_min=d.get("occupied_min", {}),
-                   diagrams_learned=d.get("diagrams_learned", 0))
+                   diagrams_learned=d.get("diagrams_learned", 0),
+                   empty_hist=d.get("empty_hist", {}), occupied_hist=d.get("occupied_hist", {}))
 
     def save(self, path: str) -> None:
         d = {"templates": [[s, c, [round(v, 3) for v in t], built] for s, c, t, built in self.templates],
-             "empty_max": self.empty_max, "occupied_min": self.occupied_min,
-             "diagrams_learned": self.diagrams_learned}
+             "diagrams_learned": self.diagrams_learned,
+             "empty_hist": self.empty_hist, "occupied_hist": self.occupied_hist}
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(d, f)
@@ -826,16 +841,31 @@ class BookProfile:
 
     # ---- reading
     def threshold(self, colour: str) -> float:
-        """The measured threshold; the book's own only when its confirmed
-        diagrams kept empty and occupied squares apart and the measured one
-        falls outside that gap. One bad diagram (a page that curls, a blurred
-        corner) mixes them, and the measured threshold stays: moving it toward
-        the extremes of one photo made every other photo worse."""
+        """Before the book has taught anything, the measured threshold. Then
+        the book's own: the one that gets wrong the fewest of its confirmed
+        squares, in the middle of the range of those that do equally well.
+        Not the gap between the extremes: one bad diagram (a page that curls, a
+        blurred corner) closes it. And not the measured one for every book: on
+        a photocopy the grain makes every empty dark square look half full."""
         default = DEFAULT_THRESHOLDS[colour]
-        lo, hi = self.empty_max.get(colour), self.occupied_min.get(colour)
-        if lo is not None and hi is not None and lo < hi and not lo < default < hi:
-            return (lo + hi) / 2
-        return default
+        empty, occupied = self.empty_hist.get(colour), self.occupied_hist.get(colour)
+        if not empty or not occupied or not sum(occupied):
+            return default
+        e = np.asarray(empty, dtype=float)
+        o = np.asarray(occupied, dtype=float)
+        # threshold at the start of step j: empty squares from j up and occupied
+        # ones below j are wrong
+        wrong = np.array([e[j:].sum() + o[:j].sum() for j in range(HIST_BINS + 1)])
+        best = np.where(wrong == wrong.min())[0]
+        # the longest run of equally good steps, and its middle
+        runs, start = [], best[0]
+        for a, b in zip(best, best[1:]):
+            if b != a + 1:
+                runs.append((start, a))
+                start = b
+        runs.append((start, best[-1]))
+        lo, hi = max(runs, key=lambda r: r[1] - r[0])
+        return (lo + hi) / 2 / HIST_BINS
 
     def read(self, board_img: Image.Image) -> Reading:
         placement: Dict[chess.Square, chess.Piece] = {}
@@ -888,12 +918,13 @@ class BookProfile:
             colour = square_colour(r, c)
             piece = board.piece_at(chess.square(c, 7 - r))
             occ = occupied[i]
+            hist = self.occupied_hist if piece is not None else self.empty_hist
+            counts = hist.setdefault(colour, [0] * HIST_BINS)
+            counts[min(HIST_BINS - 1, int(occ * HIST_BINS))] += 1
             if piece is None:
-                self.empty_max[colour] = max(self.empty_max.get(colour, 0.0), occ)
                 if colour == "d" and hatch is None:
                     hatch = core
                 continue
-            self.occupied_min[colour] = min(self.occupied_min.get(colour, 1.0), occ)
             self._add(piece.symbol(), colour, core, built=False)
             seen.append((piece.symbol(), colour, core))
         for symbol, colour, core in seen:
