@@ -27,7 +27,14 @@ missing were on a line the reader skipped where the page curls.
 
 Public API:
     available() -> bool
-    read_page_moves(page, diagrams, headers=None, tick=None) -> PageMoves
+    read_page_moves(page, diagrams, headers=None, tick=None, before=(), page_name) -> PageMoves
+    moves_from_text(text, starts, diagrams, headers, tick, before, page_name) -> PageMoves
+    extend(pgn_node, root, note=None)
+
+A game that goes on over the page: the positions of the page before
+(`before`, where its last line stopped first) are positions the moves of this
+page can go on from; those moves come back in PageMoves.continued, for
+extend() to add to the game already saved.
 """
 from __future__ import annotations
 
@@ -258,6 +265,7 @@ class Node:
         self.doubt: Optional[str] = None  # why it should be checked
         self.diagram: Optional[int] = None
         self.diagram_differs = 0          # squares where the diagram is not this position
+        self.diagram_page = "the page"    # the page of the diagram, as the comment names it
         Node._count += 1
         self.order = Node._count
 
@@ -332,7 +340,7 @@ def _uses_letters(s: str) -> bool:
     """The page writes the pieces with letters (Nf3, Cf3), not figurines: a
     move without a letter is then a pawn's."""
     letters = len(_LETTER_MOVE.findall(s))
-    return letters >= 3 and letters > s.count(PIECE_HINT)
+    return letters > s.count(PIECE_HINT)
 
 
 def _moves_here(board: chess.Board, s: str, i: int, letters: bool = False) -> List[_Option]:
@@ -369,7 +377,11 @@ def _moves_here(board: chess.Board, s: str, i: int, letters: bool = False) -> Li
         check = board.gives_check(o.move)
         # the check written (or not) must agree with the move; a "+" may be lost
         p_check = (0 if check else 2) if written else (1 if check else 0)
-        if o.hint and o.hint in LETTERS:
+        if o.hint and o.hint in LETTERS and not letters:
+            # a page with figurines: a letter is a figurine read badly ("Df6"
+            # for the knight's), it says a piece, not which
+            p_hint = 0 if o.piece else 4
+        elif o.hint and o.hint in LETTERS:
             p_hint = 0 if o.piece == LETTERS[o.hint] else 9
         elif o.hint == NO_PIECE:
             p_hint = 0 if o.piece is None else 4
@@ -557,22 +569,27 @@ def reconstruct(s: str, starts: Sequence[chess.Board] = (), diagrams: Sequence[c
 
 @dataclass
 class PageMoves:
-    games: List[chess.pgn.Game]
+    games: List[chess.pgn.Game]           # the games that start on this page
+    continued: List[Tuple[int, Node]]     # (index in `before`, the moves that follow it here)
     moves: int
     doubtful: int
     diagrams_found: int        # diagrams of the page matched by a position of the tree
     diagrams: int
     text: str
+    last: Optional[chess.Board] = None    # the position after the last move read
 
 
-def _graft(tree: Tree) -> List[Node]:
+def _graft(tree: Tree, keep: Optional[set] = None) -> List[Node]:
     """A start that is a position already reached from another start (the
-    diagram of a game shown earlier) gives its moves to that position."""
+    diagram of a game shown earlier) gives its moves to that position. The
+    roots in `keep` (ids: the positions of the page before) stay roots."""
     roots = [tree.roots[0]]
     for r in tree.roots[1:]:
         key = r.board.board_fen(), r.board.turn
-        twin = next((x for root in roots for x in root.walk()
-                     if (x.board.board_fen(), x.board.turn) == key), None)
+        twin = None
+        if not (keep and id(r) in keep):
+            twin = next((x for root in roots for x in root.walk()
+                         if (x.board.board_fen(), x.board.turn) == key), None)
         if twin is None:
             roots.append(r)
             continue
@@ -582,41 +599,55 @@ def _graft(tree: Tree) -> List[Node]:
     return [r for r in roots if r.children]
 
 
+def _add_moves(pgn_node: chess.pgn.GameNode, node: Node, note: Optional[str] = None) -> None:
+    for c in node.children:
+        child = pgn_node.variation(c.move) if pgn_node.has_variation(c.move) else pgn_node.add_variation(c.move)
+        notes = [note] if note else []
+        if c.doubt:
+            notes.append(f"check: printed '{c.printed}', could be {c.doubt}")
+        if c.diagram is not None:
+            notes.append(f"diagram {c.diagram + 1} of {c.diagram_page}" + (
+                f": it differs in {c.diagram_differs} square(s), check the moves before"
+                if c.diagram_differs else ""))
+        if notes:
+            child.comment = "; ".join(([child.comment] if child.comment else []) + notes)
+        _add_moves(child, c)
+
+
 def _to_game(root: Node, headers: Dict[str, str]) -> chess.pgn.Game:
     game = chess.pgn.Game()
     for k, v in headers.items():
         game.headers[k] = v
     if root.board.fen() != chess.STARTING_FEN:
         game.setup(root.board)
-
-    def add(pgn_node, node: Node) -> None:
-        for c in node.children:
-            child = pgn_node.add_variation(c.move)
-            notes = []
-            if c.doubt:
-                notes.append(f"check: printed '{c.printed}', could be {c.doubt}")
-            if c.diagram is not None:
-                notes.append(f"diagram {c.diagram + 1} of the page" + (
-                    f": it differs in {c.diagram_differs} square(s), check the moves before"
-                    if c.diagram_differs else ""))
-            if notes:
-                child.comment = "; ".join(notes)
-            add(child, c)
-    add(game, root)
+    _add_moves(game, root)
     return game
 
 
-def read_page_moves(page: Image.Image, diagrams: Sequence[Tuple[Box, chess.Board]],
-                    headers: Optional[Dict[str, str]] = None,
-                    tick: Optional[Callable[[], None]] = None) -> PageMoves:
-    """The games of a page: its text read, its diagrams (box on the page, and
-    the position read from it) to start from and to check against."""
-    lines = read_lines(page, [b for b, _ in diagrams])
-    text = normalise(" ".join(l.text for l in lines))
-    starts = caption_starts(lines, diagrams)
+def extend(pgn_node: chess.pgn.GameNode, root: Node, note: Optional[str] = None) -> None:
+    """Adds to a game already saved the moves that continue it on the next
+    page (`root`: from PageMoves.continued); `note` goes on the first of them."""
+    _add_moves(pgn_node, root, note)
+
+
+def _key(board: chess.Board) -> Tuple[str, bool]:
+    return board.board_fen(), board.turn
+
+
+def moves_from_text(text: str, starts: Sequence[Tuple[int, chess.Board]] = (),
+                    diagrams: Sequence[chess.Board] = (), headers: Optional[Dict[str, str]] = None,
+                    tick: Optional[Callable[[], None]] = None,
+                    before: Sequence[chess.Board] = (), page_name: str = "the page") -> PageMoves:
+    """The games of a text. `starts`: (index of the diagram, position) the
+    captions start from; `diagrams`: the positions of the page; `before`: the
+    positions of the page before, best first (where its last line stopped),
+    from which the moves of this page can go on; `page_name`: how the
+    comments name the page."""
+    kept = [(i, b) for i, b in enumerate(before) if _key(b) != _key(chess.Board())]
     start_index = {k for k, _ in starts}
-    boards = [b for _, b in diagrams]
-    tree = reconstruct(text, [b for _, b in starts], boards, tick)
+    boards = list(diagrams)
+    tree = reconstruct(text, [b for _, b in kept] + [b for _, b in starts], boards, tick)
+    continuation = {id(tree.roots[1 + n]): i for n, (i, _) in enumerate(kept)}
     # which diagram each position shows (those not used as a start)
     found = 0
     nodes = [x for x in tree.nodes() if x.parent is not None]
@@ -631,6 +662,7 @@ def read_page_moves(page: Image.Image, diagrams: Sequence[Tuple[Box, chess.Board
         if same >= 60:
             best.diagram = k
             best.diagram_differs = 64 - same
+            best.diagram_page = page_name
             found += 1
         if same == 64:
             # the moves that lead to the diagram are confirmed by it
@@ -638,7 +670,26 @@ def read_page_moves(page: Image.Image, diagrams: Sequence[Tuple[Box, chess.Board
             while x is not None:
                 x.doubt = None
                 x = x.parent
-    games = [_to_game(r, headers or {}) for r in _graft(tree)]
+    games, continued = [], []
+    for r in _graft(tree, keep=set(continuation)):
+        if id(r) in continuation:
+            continued.append((continuation[id(r)], r))
+        else:
+            games.append(_to_game(r, headers or {}))
     moves = sum(1 for _ in nodes)
     doubtful = sum(1 for x in nodes if x.doubt)
-    return PageMoves(games, moves, doubtful, found, len(diagrams), text)
+    last = max(nodes, key=lambda x: x.order).board if nodes else None
+    return PageMoves(games, continued, moves, doubtful, found, len(diagrams), text, last)
+
+
+def read_page_moves(page: Image.Image, diagrams: Sequence[Tuple[Box, chess.Board]],
+                    headers: Optional[Dict[str, str]] = None,
+                    tick: Optional[Callable[[], None]] = None,
+                    before: Sequence[chess.Board] = (), page_name: str = "the page") -> PageMoves:
+    """The games of a page: its text read, its diagrams (box on the page, and
+    the position read from it) to start from and to check against; `before`
+    and `page_name` as in moves_from_text."""
+    lines = read_lines(page, [b for b, _ in diagrams])
+    text = normalise(" ".join(l.text for l in lines))
+    return moves_from_text(text, caption_starts(lines, diagrams), [b for _, b in diagrams],
+                           headers, tick, before, page_name)

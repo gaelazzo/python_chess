@@ -7,6 +7,17 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: le partite che continuano nella pagina dopo**
+  (`book_text.py`, `book_import.py`): le pagine si leggono in sequenza,
+  nell'ordine dei nomi dei file. Le mosse che riprendono da dove la pagina
+  prima si è fermata, o da una posizione delle sue partite, si aggiungono
+  alla partita già salvata, riscritta al suo posto nel file, invece di
+  restare un pezzo staccato; la prima porta il commento «continues on» con la
+  pagina. Vale anche fra una sessione e l'altra. In una pagina con le
+  figurine, una lettera davanti alla casa ora vale come figurina letta male
+  («Df6» per il cavallo), non come la donna. Provato sulla pagina 41 tagliata
+  in due colonne lette come due pagine: la seconda continua la partita della
+  prima, e il risultato è identico a quello della pagina intera.
 - **Le posizioni da un libro: le mosse lette dal testo** (`book_text.py`,
   `book_import.py`): il nuovo bottone «Read the moves» legge il testo delle
   pagine e ne fa partite, con le varianti, nel file PGN che ha il nome del

@@ -211,6 +211,34 @@ def test_a_confirmed_position_is_kept_for_reading_the_moves(tmp_path):
         again.profile.read(bs.board_image(first.page, first.found)).board().board_fen()
 
 
+def test_the_games_of_the_page_before_are_found_again(tmp_path, monkeypatch):
+    import chess.pgn
+    import book_import as bi
+    import pgngamelist
+    monkeypatch.setattr(pgngamelist, "PGN_FOLDER", str(tmp_path))
+    s = bi.BookSession("Test book", folder=str(tmp_path / "book"))
+    game = chess.pgn.Game()
+    game.headers["Event"] = "Test book"
+    node = game
+    for san in ("e4", "e5", "Nf3"):
+        node = node.add_variation(node.board().parse_san(san))
+    game.variations[0].variations[0].add_variation(chess.Move.from_uci("b1c3"))
+    other = chess.pgn.Game()
+    other.headers["Event"] = "Another"
+    pgngamelist.append_game(bi._GameText(other), "Test book")
+    index = pgngamelist.append_game(bi._GameText(game), "Test book")
+    s.page_read("moves|p1.jpg|0", [index], node.board())
+    again = bi.BookSession("Test book", folder=str(tmp_path / "book"))
+    saved, refs, before = bi._page_before(again, "moves|p1.jpg|0")
+    assert list(saved) == [index]
+    assert before[0].fen() == node.board().fen()        # where the page stopped, first
+    assert len(before) == 5                             # start, e4, e5, Nf3, Nc3
+    assert bi._page_before(again, "moves|p0.jpg|0") == ({}, [], [])
+    # a game changed by hand into another one is not gone on with
+    again.pages["moves|p1.jpg|0"]["games"] = [0]
+    assert bi._page_before(again, "moves|p1.jpg|0") == ({}, [], [])
+
+
 def test_book_names_become_folder_names():
     import book_import as bi
     assert bi.clean_name('  Anthology: of "chess"  combinations. ') == "Anthology of chess combinations"

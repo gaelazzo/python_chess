@@ -30,6 +30,12 @@ analysis. The diagrams of the page help to choose where the text is unclear:
 those the user confirmed with "Read the pages" (their positions are kept in
 book_state.json), the others as read with the learned print. On a new book
 they are read badly and help little: better to do the diagrams first.
+
+The pages are read in the order of their file names, as the pages of the
+book: moves that go on from where the page before stopped (or from any
+position of its games) are added to the game already saved, rewritten in
+place, instead of starting a new one. What each page wrote is kept in
+book_state.json ("pages"), so this works also across sessions.
 """
 from __future__ import annotations
 
@@ -102,12 +108,16 @@ class BookSession:
         self.profile = book_scan.BookProfile.load(os.path.join(self.folder, PROFILE_FILE))
         self.state: Dict[str, str] = {}
         self.boards: Dict[str, str] = {}     # diagram key -> FEN confirmed by the user
+        # page whose moves were read -> {"games": indices in the book's PGN of the
+        # games it wrote or went on with, "last": FEN after its last move read}
+        self.pages: Dict[str, dict] = {}
         path = os.path.join(self.folder, STATE_FILE)
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
                 saved = json.load(f)
             self.state = saved.get("diagrams", {})
             self.boards = saved.get("boards", {})
+            self.pages = saved.get("pages", {})
         self.saved = 0
 
     # ---- what to do
@@ -145,10 +155,14 @@ class BookSession:
             return chess.Board(self.boards[key])
         return self.profile.read(book_scan.board_image(page, found)).board()
 
+    def page_read(self, key: str, games: List[int], last: Optional[chess.Board]) -> None:
+        self.pages[key] = {"games": sorted(set(games)), "last": last.fen() if last is not None else None}
+        self.mark(key, "read" if games else "no moves")
+
     def _write(self) -> None:
         path = os.path.join(self.folder, STATE_FILE)
         with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"diagrams": self.state, "boards": self.boards}, f, indent=1)
+            json.dump({"diagrams": self.state, "boards": self.boards, "pages": self.pages}, f, indent=1)
         os.replace(path + ".tmp", path)
 
     # ---- learning and saving
@@ -582,18 +596,22 @@ def run_moves(name: str) -> None:
     if not session.files():
         _message("No pages yet: put the scans in the book folder")
         return
-    games = moves = doubtful = pages = 0
+    games = moves = doubtful = pages = continued = 0
     stopped = False
+    previous: Optional[str] = None          # the page before, in the order of the book
     for file in session.files():
         try:
             book_pages = book_scan.load_pages(os.path.join(session.folder, file))
         except Exception as ex:
             print(f"book_import: {file}: {ex}")
+            previous = None
             continue
         for pi, page in enumerate(book_pages):
             key = moves_key(file, pi)
+            before_key, previous = previous, key
             if key in session.state:
                 continue
+            saved, refs, before = _page_before(session, before_key)
             where = file + (f", page {pi + 1}/{len(book_pages)}" if len(book_pages) > 1 else "")
             _progress([f"Reading the moves: {where}"])
             diagrams = [(f.box, session.board_of(f"{file}|{pi}|{di}", page, f))
@@ -605,26 +623,70 @@ def run_moves(name: str) -> None:
                     if e.type == p.QUIT or (e.type == p.KEYDOWN and e.key == p.K_ESCAPE):
                         raise _Stopped(e.type == p.QUIT)
             try:
-                result = book_text.read_page_moves(page, diagrams, headers, tick)
+                result = book_text.read_page_moves(page, diagrams, headers, tick, before, where)
             except _Stopped as s:
                 stopped = True
                 if s.quit:
                     p.event.post(p.event.Event(p.QUIT))
                 break
+            written: List[int] = []
+            # the games of the page before that go on here: rewritten in place
+            for index, root in result.continued:
+                game_index, node = refs[index]
+                book_text.extend(node, root, f"continues on {where}")
+                written.append(game_index)
+            for game_index in sorted(set(written)):
+                pgngamelist.replace_game(_GameText(saved[game_index]), game_index, session.name)
+            continued += len(set(written))
             for k, game in enumerate(result.games):
                 if len(result.games) > 1:
                     game.headers["Round"] = str(k + 1)
-                pgngamelist.append_game(_GameText(game), session.name)
+                written.append(pgngamelist.append_game(_GameText(game), session.name))
             games += len(result.games)
             moves += result.moves
             doubtful += result.doubtful
             pages += 1
-            session.mark(key, "read" if result.games else "no moves")
+            session.page_read(key, written, result.last)
         if stopped:
             break
-    done = (f"{pages} page(s) read: {games} game(s), {moves} move(s), {doubtful} to check (marked in the "
-            f"comments). Open them with Load game, file '{session.name}'.")
+    done = (f"{pages} page(s) read: {games} game(s)"
+            + (f", {continued} going on from the page before" if continued else "")
+            + f", {moves} move(s), {doubtful} to check (marked in the comments). "
+            f"Open them with Load game, file '{session.name}'.")
     _message(("Stopped. " if stopped else "") + done, 4)
+
+
+def _page_before(session: BookSession, key: Optional[str]):
+    """The games the page before wrote or went on with, as saved in the book's
+    PGN: (index -> game, the positions of those games as (index, node), the
+    same positions as boards, where the page stopped first). Nothing when the
+    page before was not read or its games are no longer there."""
+    import pgngamelist
+    info = session.pages.get(key) if key else None
+    if not info:
+        return {}, [], []
+    saved: Dict[int, chess.pgn.Game] = {}
+    refs: List[Tuple[int, chess.pgn.GameNode]] = []
+    seen = set()
+    for index in info.get("games", []):
+        game = pgngamelist.game_at(index, session.name)
+        if game is None or game.headers.get("Event") != session.name:
+            continue                    # the file was changed by hand: start afresh
+        saved[index] = game
+        stack = [game]
+        while stack:
+            node = stack.pop()
+            b = node.board()
+            k = (b.board_fen(), b.turn)
+            if k not in seen:
+                seen.add(k)
+                refs.append((index, node))
+            stack.extend(reversed(node.variations))
+    last = info.get("last")
+    if last:
+        target = chess.Board(last)
+        refs.sort(key=lambda r: (r[1].board().board_fen(), r[1].board().turn) != (target.board_fen(), target.turn))
+    return saved, refs, [node.board() for _, node in refs]
 
 
 class _Stopped(Exception):
@@ -664,7 +726,9 @@ def buildBookImportMenu(width, height) -> pygame_menu.Menu:
         "Read the moves: the moves printed on the pages become games, with their "
         "variations, in the PGN file named as the book; open them with Load game "
         "and correct them in the analysis (the doubtful moves are marked in the comments). "
-        "Read the pages first: the diagrams you confirmed help to read the moves right.")
+        "Read the pages first: the diagrams you confirmed help to read the moves right. "
+        "Name the files in the order of the pages: a game that goes on over the page "
+        "is added to the game of the page before.")
     books = existing_books()
     name_w = menu.add.text_input("Book: ", default=books[0] if books else "", maxchar=60)
     if books:

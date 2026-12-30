@@ -88,8 +88,8 @@ def test_a_number_cut_by_the_edge_of_the_photo():
 
 
 def test_the_diagram_decides_what_the_text_leaves_open():
-    text = "1. e4 e5 2. f3 Nc6"        # the figurine (if any) lost without trace
-    assert _line(bt.reconstruct(text).roots[0])[2] == "Nf3"     # usually a piece
+    text = "1. e4 e5 2. f3 c6"         # the figurines (if any) lost without trace
+    assert _line(bt.reconstruct(text).roots[0])[2:] == ["Nf3", "Nc6"]     # usually a piece
     shown = chess.Board()
     for san in ("e4", "e5", "f3", "Nc6"):
         shown.push_san(san)
@@ -105,6 +105,15 @@ def test_doubt_is_marked_when_nothing_decides():
     moved = _find(tree, "d4", "d5", "c4", "Be6")
     assert moved.doubt == "Be6 or e6"
     assert moved.printed == "e6"
+
+
+def test_on_a_page_with_figurines_a_letter_is_a_figurine_read_badly():
+    # the knight's figurine read as "D" (the Italian queen)
+    tree = bt.parse(f"1. e4 e5 2. {F}f3 {F}c6 3. c3 Df6 4. {F}c4")
+    assert _line(tree.roots[0])[5] == "Nf6"
+    # with letters the letter is the piece
+    tree = bt.parse("1. e4 e5 2. Cf3 Cc6 3. c3 Df6")
+    assert _line(tree.roots[0])[5] == "Qf6"
 
 
 def test_a_book_with_letters_writes_pawn_moves_bare():
@@ -152,6 +161,46 @@ def test_game_from_a_position_keeps_its_setup_and_doubts():
     child.diagram_differs = 3
     game = bt._to_game(root, {})
     assert "differs in 3 square(s)" in game.variations[0].comment
+
+
+def _positions(game):
+    """The positions of a game, those after the last move of the main line first."""
+    out, stack = [], [game]
+    while stack:
+        node = stack.pop()
+        out.append(node.board())
+        stack.extend(node.variations)
+    end = game.end().board()
+    return sorted(out, key=lambda b: b.fen() != end.fen())
+
+
+def test_a_game_goes_on_from_the_page_before():
+    first = bt.moves_from_text("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6")
+    game = first.games[0]
+    assert first.last.fen() == game.end().board().fen()
+    before = _positions(game)
+    second = bt.moves_from_text("4. Ba4 Nf6 5. O-O Be7", before=before)
+    assert second.games == []
+    (index, root), = second.continued
+    assert before[index].fen() == game.end().board().fen()
+    bt.extend(game.end(), root, "continues on page 2")
+    assert [n.san() for n in game.mainline()] == ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6", "O-O", "Be7"]
+    assert game.end().parent.parent.parent.comment == "continues on page 2"
+
+
+def test_a_variation_on_the_next_page_goes_on_from_where_it_belongs():
+    first = bt.moves_from_text("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6")
+    before = _positions(first.games[0])
+    second = bt.moves_from_text("Instead 3... Nf6 4. O-O", before=before)
+    (index, root), = second.continued
+    assert [before[index].san(c.move) for c in root.children] == ["Nf6"]
+
+
+def test_a_new_game_on_the_next_page_stays_a_new_game():
+    first = bt.moves_from_text("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6")
+    second = bt.moves_from_text("1. d4 d5 2. c4 dxc4", before=_positions(first.games[0]))
+    assert second.continued == []
+    assert [n.san() for n in second.games[0].mainline()] == ["d4", "d5", "c4", "dxc4"]
 
 
 def test_figurines_in_the_text_become_hints():

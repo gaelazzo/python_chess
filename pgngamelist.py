@@ -74,6 +74,18 @@ def count_games(filename: str, folder: Optional[str] = None) -> int:
     return len(_game_offsets(pgn_path(filename, folder)))
 
 
+def game_at(N: int, filename: str, folder: Optional[str] = None) -> Optional[chess.pgn.Game]:
+    """Game #N of the file, read alone (the others are not parsed); None when
+    the file has fewer games."""
+    path = pgn_path(filename, folder)
+    offsets = _game_offsets(path)
+    if N is None or N < 0 or N >= len(offsets):
+        return None
+    with open(path, "rb") as raw:
+        raw.seek(offsets[N])
+        return chess.pgn.read_game(io.TextIOWrapper(raw, encoding="utf-8", errors="replace"))
+
+
 def game_text(gs: GameState) -> str:
     """The game as it will be written to the PGN file (headers, variations and
     comments), terminated by the blank line that separates two games."""
