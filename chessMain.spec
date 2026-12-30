@@ -24,6 +24,15 @@ elif sys.platform == 'darwin':
     hiddenimports += ['pyttsx3.drivers.nsss']
 hiddenimports += collect_submodules('pygame_menu')
 hiddenimports += collect_submodules('pygame_gui')
+# The text reader of "Positions from a book" (book_text.py): its models and
+# settings are package data. Optional: without it the build leaves the reading
+# of the moves out, the rest works.
+try:
+    import rapidocr  # noqa: F401
+    datas += collect_data_files('rapidocr')
+    hiddenimports += collect_submodules('rapidocr')
+except ImportError:
+    pass
 
 a = Analysis(
     ['chessMain.py'],

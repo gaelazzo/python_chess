@@ -21,6 +21,15 @@ book_scans/<book name>/ (the menu opens that folder). Then "Read the pages" goes
 What was done is remembered in the book folder (book_state.json, with the
 learned print in book_profile.json): reading the pages again goes on from the
 first diagram not done yet, so pages can be added a few at a time.
+
+"Read the moves" reads instead the text of every page not read yet
+(book_text.py): the moves printed there become games, with their variations,
+appended to pgn/<book name>.pgn. Moves the reading left in doubt carry a
+comment; the user opens the games with Load game and corrects them in the
+analysis. The diagrams of the page help to choose where the text is unclear:
+those the user confirmed with "Read the pages" (their positions are kept in
+book_state.json), the others as read with the learned print. On a new book
+they are read badly and help little: better to do the diagrams first.
 """
 from __future__ import annotations
 
@@ -92,10 +101,13 @@ class BookSession:
         os.makedirs(self.folder, exist_ok=True)
         self.profile = book_scan.BookProfile.load(os.path.join(self.folder, PROFILE_FILE))
         self.state: Dict[str, str] = {}
+        self.boards: Dict[str, str] = {}     # diagram key -> FEN confirmed by the user
         path = os.path.join(self.folder, STATE_FILE)
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
-                self.state = json.load(f).get("diagrams", {})
+                saved = json.load(f)
+            self.state = saved.get("diagrams", {})
+            self.boards = saved.get("boards", {})
         self.saved = 0
 
     # ---- what to do
@@ -119,9 +131,24 @@ class BookSession:
 
     def mark(self, key: str, status: str) -> None:
         self.state[key] = status
+        self._write()
+
+    def confirmed(self, key: str, board: chess.Board) -> None:
+        """The position of a diagram as the user confirmed it: reading the
+        moves of its page starts from it and checks against it."""
+        self.boards[key] = board.fen()
+        self._write()
+
+    def board_of(self, key: str, page, found: book_scan.Found) -> chess.Board:
+        """The position of a diagram: the confirmed one, else as read."""
+        if key in self.boards:
+            return chess.Board(self.boards[key])
+        return self.profile.read(book_scan.board_image(page, found)).board()
+
+    def _write(self) -> None:
         path = os.path.join(self.folder, STATE_FILE)
         with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"diagrams": self.state}, f, indent=1)
+            json.dump({"diagrams": self.state, "boards": self.boards}, f, indent=1)
         os.replace(path + ".tmp", path)
 
     # ---- learning and saving
@@ -420,6 +447,7 @@ def _one_diagram(session: BookSession, d: Diagram, ui: _Screen, seconds: float) 
                         error = "Not a real position: " + "; ".join(trouble)
                         continue
                     session.learn(board_img, board)
+                    session.confirmed(d.key, board)
                     result = _choose_move(session, d, ui, board, picture, where, seconds)
                     if result != "edit":
                         return result
@@ -514,6 +542,97 @@ def _choose_move(session, d, ui, board, picture, where, seconds) -> str:
             chosen = moves[0]
 
 
+# ------------------------------------------------------------------- the moves
+
+def moves_key(file: str, page_index: int) -> str:
+    """How the state remembers a page whose moves were read."""
+    return f"moves|{file}|{page_index}"
+
+
+class _GameText:
+    """What pgngamelist.append_game needs of a game: its PGN."""
+
+    def __init__(self, game: chess.pgn.Game):
+        self.game = game
+
+    def getPgn(self) -> chess.pgn.Game:
+        return self.game
+
+
+def _progress(lines: List[str]) -> None:
+    app.main_background()
+    BS.drawEndGameText(app.screen, None, "  ".join(lines))
+    BS.update()
+    p.event.pump()
+
+
+def run_moves(name: str) -> None:
+    """Reads the moves printed on the pages not read yet and appends them, as
+    games with their variations, to the PGN named as the book (see book_text)."""
+    import book_text
+    import pgngamelist
+    if not book_text.available():
+        _message("The text reader is not installed (pip install rapidocr onnxruntime)", 4)
+        return
+    try:
+        session = BookSession(name)
+    except ValueError as ex:
+        _message(str(ex))
+        return
+    if not session.files():
+        _message("No pages yet: put the scans in the book folder")
+        return
+    games = moves = doubtful = pages = 0
+    stopped = False
+    for file in session.files():
+        try:
+            book_pages = book_scan.load_pages(os.path.join(session.folder, file))
+        except Exception as ex:
+            print(f"book_import: {file}: {ex}")
+            continue
+        for pi, page in enumerate(book_pages):
+            key = moves_key(file, pi)
+            if key in session.state:
+                continue
+            where = file + (f", page {pi + 1}/{len(book_pages)}" if len(book_pages) > 1 else "")
+            _progress([f"Reading the moves: {where}"])
+            diagrams = [(f.box, session.board_of(f"{file}|{pi}|{di}", page, f))
+                        for di, f in enumerate(book_scan.find_diagrams(page))]
+            headers = {"Event": session.name, "Site": where, "White": "?", "Black": "?"}
+
+            def tick():
+                for e in p.event.get():
+                    if e.type == p.QUIT or (e.type == p.KEYDOWN and e.key == p.K_ESCAPE):
+                        raise _Stopped(e.type == p.QUIT)
+            try:
+                result = book_text.read_page_moves(page, diagrams, headers, tick)
+            except _Stopped as s:
+                stopped = True
+                if s.quit:
+                    p.event.post(p.event.Event(p.QUIT))
+                break
+            for k, game in enumerate(result.games):
+                if len(result.games) > 1:
+                    game.headers["Round"] = str(k + 1)
+                pgngamelist.append_game(_GameText(game), session.name)
+            games += len(result.games)
+            moves += result.moves
+            doubtful += result.doubtful
+            pages += 1
+            session.mark(key, "read" if result.games else "no moves")
+        if stopped:
+            break
+    done = (f"{pages} page(s) read: {games} game(s), {moves} move(s), {doubtful} to check (marked in the "
+            f"comments). Open them with Load game, file '{session.name}'.")
+    _message(("Stopped. " if stopped else "") + done, 4)
+
+
+class _Stopped(Exception):
+    def __init__(self, quit: bool):
+        super().__init__()
+        self.quit = quit
+
+
 # ------------------------------------------------------------------- the menu
 
 def _open_folder(name: str) -> None:
@@ -541,7 +660,11 @@ def buildBookImportMenu(width, height) -> pygame_menu.Menu:
         "learning base named as the book, for Solve positions. The first diagram "
         "of a book you set up yourself; from it the trainer learns how the book "
         "prints the pieces, and the next ones need few corrections. You can add "
-        "pages later: reading goes on from where it stopped.")
+        "pages later: reading goes on from where it stopped. "
+        "Read the moves: the moves printed on the pages become games, with their "
+        "variations, in the PGN file named as the book; open them with Load game "
+        "and correct them in the analysis (the doubtful moves are marked in the comments). "
+        "Read the pages first: the diagrams you confirmed help to read the moves right.")
     books = existing_books()
     name_w = menu.add.text_input("Book: ", default=books[0] if books else "", maxchar=60)
     if books:
@@ -550,4 +673,5 @@ def buildBookImportMenu(width, height) -> pygame_menu.Menu:
                                [("2 s", 2.0), ("5 s", 5.0), ("10 s", 10.0), ("30 s", 30.0)], default=1)
     menu.add.button("Open the book's folder", lambda: _open_folder(name_w.get_value()))
     menu.add.button("Read the pages", lambda: run(name_w.get_value(), time_w.get_value()[0][1]))
+    menu.add.button("Read the moves", lambda: run_moves(name_w.get_value()))
     return menu

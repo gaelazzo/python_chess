@@ -196,6 +196,21 @@ def test_a_book_session_remembers_what_is_done(tmp_path):
     assert again.profile.read(bs.board_image(left[0].page, left[0].found)).board().board_fen() == MIDDLE.board_fen()
 
 
+def test_a_confirmed_position_is_kept_for_reading_the_moves(tmp_path):
+    import book_import as bi
+    render_page([START, MIDDLE]).save(str(tmp_path / "page1.png"))
+    s = bi.BookSession("Test book", folder=str(tmp_path))
+    first, second = list(s.pending())
+    confirmed = MIDDLE.copy()
+    confirmed.turn = chess.BLACK
+    s.confirmed(second.key, confirmed)
+    again = bi.BookSession("Test book", folder=str(tmp_path))
+    assert again.board_of(second.key, second.page, second.found).fen() == confirmed.fen()
+    # not confirmed: as read from the picture
+    assert again.board_of(first.key, first.page, first.found).board_fen() == \
+        again.profile.read(bs.board_image(first.page, first.found)).board().board_fen()
+
+
 def test_book_names_become_folder_names():
     import book_import as bi
     assert bi.clean_name('  Anthology: of "chess"  combinations. ') == "Anthology of chess combinations"

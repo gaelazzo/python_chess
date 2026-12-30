@@ -7,6 +7,21 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: le mosse lette dal testo** (`book_text.py`,
+  `book_import.py`): il nuovo bottone «Read the moves» legge il testo delle
+  pagine e ne fa partite, con le varianti, nel file PGN che ha il nome del
+  libro; si aprono con «Load game» e si correggono nell'analisi. Il testo lo
+  legge un lettore gratuito che gira sul PC (RapidOCR, facoltativo: senza, il
+  bottone dice che manca). Le figurine dei pezzi che il lettore perde le
+  ritrovano le regole e la foto (uno spazio con dell'inchiostro prima della
+  casa è un pezzo); i numeri delle mosse dicono dove attacca una variante; le
+  posizioni dei diagrammi scelgono dove il testo è incerto, e una didascalia
+  «Posizione dopo 22 f5-f6» fa partire una partita cominciata in una pagina
+  prima. Valgono i diagrammi già confermati con «Read the pages», le altre
+  posizioni come lette. Le mosse incerte e i diagrammi che non coincidono del
+  tutto restano scritti nei commenti. Su tre pagine fotografate di due libri:
+  77 mosse su 82, 2 sbagliate; le 5 mancanti su una riga che il lettore salta
+  dove la pagina si incurva.
 - **Le posizioni da un libro: più disegni per pezzo** (`book_scan.py`): il
   profilo del libro tiene 12 disegni per ogni pezzo e colore di casa, non più
   8. Con 8 il disegno raro (il pezzo appena mosso, col contorno più spesso)

@@ -1,0 +1,158 @@
+"""Reading the moves of a book page from its text (book_text.py).
+
+The text reader itself is not needed here: the tests give the text as it comes
+out of it, with the marks the picture adds (PIECE_HINT where a figurine was
+dropped, NO_PIECE where there is none).
+"""
+import chess
+
+import book_text as bt
+from book_text import NO_PIECE, PIECE_HINT as F
+
+D22 = "2rbr2k/p4ppp/3p1P2/1pqNp3/4P3/1PP2R2/P5PP/R3Q2K b - - 0 22"
+
+
+def _line(node):
+    """The main line from a node, in SAN."""
+    out = []
+    while node.children:
+        child = node.children[0]
+        out.append(node.board.san(child.move))
+        node = child
+    return out
+
+
+def _find(tree, *sans):
+    node = tree.roots[0]
+    for san in sans:
+        move = node.board.parse_san(san)
+        node = next(c for c in node.children if c.move == move)
+    return node
+
+
+def test_letters_and_numbers():
+    tree = bt.parse("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6")
+    assert _line(tree.roots[0]) == ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"]
+    assert tree.read == 6
+
+
+def test_numbers_without_dots():
+    tree = bt.parse("1 e4 e5 2 Nf3 Nc6")
+    assert _line(tree.roots[0]) == ["e4", "e5", "Nf3", "Nc6"]
+
+
+def test_lost_figurines_come_back_from_the_rules():
+    # the knight and bishop figurines dropped: "c6" can be the knight or the
+    # pawn, the picture says a figurine was there
+    tree = bt.parse(f"1. e4 e5 2. {F}f3 {F}c6 3. {F}b5")
+    assert _line(tree.roots[0]) == ["e4", "e5", "Nf3", "Nc6", "Bb5"]
+
+
+def test_no_figurine_is_a_pawn():
+    tree = bt.parse(f"1. e4 e5 2. {NO_PIECE}f3")
+    assert _line(tree.roots[0]) == ["e4", "e5", "f3"]
+
+
+def test_italian_letters():
+    tree = bt.parse("1. e4 e5 2. Cf3 Cc6 3. Ac4 Ac5 4. De2")
+    assert _line(tree.roots[0]) == ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "Qe2"]
+
+
+def test_variation_in_parentheses():
+    tree = bt.parse("1. e4 e5 2. Nf3 Nc6 (2... d6 3. d4) 3. Bb5")
+    after = _find(tree, "e4", "e5", "Nf3")
+    assert sorted(after.board.san(c.move) for c in after.children) == ["Nc6", "d6"]
+    assert _line(_find(tree, "e4", "e5", "Nf3", "Nc6")) == ["Bb5"]
+    assert _line(_find(tree, "e4", "e5", "Nf3", "d6")) == ["d4"]
+
+
+def test_a_number_seen_again_starts_an_alternative():
+    tree = bt.parse("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6. Otherwise 3. Bc4 Bc5")
+    after = _find(tree, "e4", "e5", "Nf3", "Nc6")
+    assert sorted(after.board.san(c.move) for c in after.children) == ["Bb5", "Bc4"]
+    assert _line(_find(tree, "e4", "e5", "Nf3", "Nc6", "Bc4")) == ["Bc5"]
+
+
+def test_the_check_sign_decides():
+    start = chess.Board("4k3/8/R7/8/2N5/8/8/4K3 w - - 0 1")
+    with_check = bt.parse(f"1. {F}d6+", [start])
+    assert [start.san(c.move) for c in with_check.roots[1].children] == ["Nd6+"]
+    without = bt.parse(f"1. {F}d6", [start])
+    assert [start.san(c.move) for c in without.roots[1].children] == ["Rd6"]
+
+
+def test_a_number_cut_by_the_edge_of_the_photo():
+    start = chess.Board(D22)
+    tree = bt.parse("2... gxf6 23. Qh4 Rg8", [start])
+    assert _line(tree.roots[1]) == ["gxf6", "Qh4", "Rg8"]
+
+
+def test_the_diagram_decides_what_the_text_leaves_open():
+    text = "1. e4 e5 2. f3 Nc6"        # the figurine (if any) lost without trace
+    assert _line(bt.reconstruct(text).roots[0])[2] == "Nf3"     # usually a piece
+    shown = chess.Board()
+    for san in ("e4", "e5", "f3", "Nc6"):
+        shown.push_san(san)
+    tree = bt.reconstruct(text, diagrams=[shown])
+    assert _line(tree.roots[0]) == ["e4", "e5", "f3", "Nc6"]
+
+
+def test_doubt_is_marked_when_nothing_decides():
+    # a book with figurines: "e6" with no sign from the picture can be the
+    # bishop or the pawn; the piece is taken (figurines are what the reader
+    # drops) and the move is marked to check
+    tree = bt.parse(f"1. d4 d5 2. c4 e6 3. {F}c3")
+    moved = _find(tree, "d4", "d5", "c4", "Be6")
+    assert moved.doubt == "Be6 or e6"
+    assert moved.printed == "e6"
+
+
+def test_a_book_with_letters_writes_pawn_moves_bare():
+    tree = bt.parse("1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 Be7")
+    assert _line(tree.roots[0]) == ["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7"]
+    assert not any(n.doubt for n in tree.nodes())
+
+
+def test_caption_gives_a_start():
+    board = chess.Board(D22)
+    box = (100.0, 100.0, 500.0, 500.0)
+    after_white = [bt.TextLine((120.0, 510.0, 480.0, 540.0), "Posizione dopo 22 f5-f6", 0.9)]
+    (k, b), = bt.caption_starts(after_white, [(box, board)])
+    assert k == 0 and b.turn == chess.BLACK and b.fullmove_number == 22
+    after_black = [bt.TextLine((120.0, 510.0, 480.0, 540.0), "Position after 22...Qc5", 0.9)]
+    (k, b), = bt.caption_starts(after_black, [(box, board)])
+    assert b.turn == chess.WHITE and b.fullmove_number == 23
+    far = [bt.TextLine((120.0, 900.0, 480.0, 930.0), "Posizione dopo 22 f5-f6", 0.9)]
+    assert bt.caption_starts(far, [(box, board)]) == []
+
+
+def test_a_start_already_reached_joins_its_game():
+    shown = chess.Board()
+    shown.push_san("e4")
+    shown.push_san("e5")
+    tree = bt.parse("1. e4 e5 and here 2. Nf3", [shown])
+    roots = bt._graft(tree)
+    assert len(roots) == 1
+    assert _line(roots[0]) == ["e4", "e5", "Nf3"]
+
+
+def test_game_from_a_position_keeps_its_setup_and_doubts():
+    start = chess.Board(D22)
+    root = bt.Node(start)
+    child = root.child(start.parse_san("gxf6"))
+    child.printed, child.doubt = "gxf6", "gxf6 or Qxf6"
+    child.diagram = 1
+    game = bt._to_game(root, {"Event": "Book"})
+    assert game.headers["FEN"] == D22
+    assert game.headers["Event"] == "Book"
+    node = game.variations[0]
+    assert node.move == start.parse_san("gxf6")
+    assert "could be gxf6 or Qxf6" in node.comment and "diagram 2" in node.comment
+    assert "differs" not in node.comment
+    child.diagram_differs = 3
+    game = bt._to_game(root, {})
+    assert "differs in 3 square(s)" in game.variations[0].comment
+
+
+def test_figurines_in_the_text_become_hints():
+    assert bt.normalise("2.\u2658f3 \u2013 \u00d7") == f"2.{F}f3 - x"
