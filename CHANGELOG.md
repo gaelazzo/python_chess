@@ -7,6 +7,21 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: la pagina curva e la pagina accanto**
+  (`book_text.py`): un numero di pagina che tocca il bordo della foto non
+  conta (il «[161]» di un altro libro sul tavolo faceva credere mancanti le
+  pagine 56-160); i pezzi di riga della pagina accanto, tagliati dal bordo
+  della foto, non si mescolano più al testo; due pezzi corti stanno sulla
+  stessa riga solo se ognuno è il più vicino dell'altro («6. ... Rc4» e poi
+  «7. Rd7!», non «6. ... 7. Rd7! Rc4»), e un pezzo sotto un altro non è sulla
+  sua riga; «l..» davanti a una mossa è «1..»; un numero prova anche le
+  posizioni raggiunte dalle mosse della pagina, oltre le prime sei linee
+  aperte (le novanta lasciate dalla pagina prima tagliavano fuori la linea
+  che si stava leggendo). Pagina 57 di Keres: il numero 57 va avanti fino a
+  10. f8=C+ (175 mosse invece di 141), ma la linea principale è ancora
+  intrecciata con le varianti dove la foto perde un numero («4. ...» davanti
+  a «Tg1!»); libri di partite, numeri di pagina e pagine in sequenza come
+  prima.
 - **Le posizioni da un libro: le tabelline delle mosse e la notazione di
   Keres** (`book_text.py`): le mosse stampate in colonnina («2. Rb7    Rh5»)
   si leggono nell'ordine giusto anche su una pagina storta: le colonne si

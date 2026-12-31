@@ -223,6 +223,52 @@ def test_a_little_table_of_moves_is_read_in_order():
         "Se il Nero ha due pedoni, tutto", "dipende dalla posizione dei pezzi."]
 
 
+def test_a_little_table_on_a_curved_page():
+    # Keres p. 57: "7. Rd7!" just under "6. ..", overlapping "Rc4" a little
+    # less: "6. .. Rc4" is one line, "7. Rd7!" the next
+    lines = [_tl(791, 197, 1356, 304, "Minacciando 7. f7. Se ora 6....Tg6"),
+             _tl(792, 237, 1036, 307, "7. Rb5 vince."),
+             _tl(913, 285, 1018, 345, "6...."),
+             _tl(1131, 304, 1220, 359, "Rc4"),
+             _tl(916, 324, 1071, 380, "7. Rd7!"),
+             _tl(792, 352, 1370, 450, "Approfittando del fatto che il Nero")]
+    assert [l.text for l in bt.reading_order(lines)] == [
+        "Minacciando 7. f7. Se ora 6....Tg6", "7. Rb5 vince.", "6....", "Rc4", "7. Rd7!",
+        "Approfittando del fatto che il Nero"]
+
+
+def test_the_facing_page_cut_by_the_photo_is_left_out():
+    text = [_tl(790, 100 + 50 * k, 1370, 140 + 50 * k, f"riga {k} del testo della pagina") for k in range(4)]
+    # pieces of lines, slanted: as tall as two lines
+    facing = [_tl(0, 100, 156, 211, "lei pezz"), _tl(0, 158, 147, 248, "vanzati"), _tl(42, 200, 152, 290, "e spesso")]
+    assert [l.text for l in bt.reading_order(text + facing, 1659)] == [l.text for l in text]
+    # without the width of the photo nothing is left out
+    assert len(bt.reading_order(text + facing)) == 7
+
+
+def test_a_one_read_as_a_letter_before_dots():
+    assert bt.normalise("perché se l..Tf5 2. Re4") == "perché se 1..Tf5 2. Re4"
+    assert bt.normalise("Il... Tf5") == "Il... Tf5"
+
+
+def test_the_line_being_read_past_many_open_positions():
+    # the page before left many positions of another game: the number goes
+    # on with the moves of this page, past them
+    start = chess.Board()
+    start.push_san("e4")
+    start.push_san("e5")
+    others = []
+    for san in ("c4", "Nf3", "Bg5", "Nc3", "e3", "g3", "Bf4"):
+        b = chess.Board()
+        for m in ("d4", "Nf6", san):
+            b.push_san(m)
+        others.append(b)                    # black to move, "Nf6" cannot be played
+    tree = bt.parse("2. Nf3 Nc6 3. Bb5 a6 Oppure 2... Nf6 3. Nxe5 d6", others + [start])
+    after = _find_from(tree.roots[-1], "Nf3")
+    assert sorted(after.board.san(c.move) for c in after.children) == ["Nc6", "Nf6"]
+    assert _line(_find_from(after, "Nf6")) == ["Nxe5", "d6"]
+
+
 def test_keres_notation():
     # "T:b2" a capture, "b1=C" the promotion to a knight, "Rai" read for Ra1
     assert bt.normalise(f"3. T:{NO_PIECE}b2 e g1=C+!") == "3. Txb2 e g1=N+!"
@@ -376,6 +422,8 @@ def test_what_is_not_a_page_number():
     # a numbered diagram, cut by the edge of the photo, a number beside other words
     assert bt.page_numbers(body + [_text("340.", 700, 1800, 760, 1840)], size) is None
     assert bt.page_numbers(body + [_text("349", 1550, 1800, 1598, 1840)], size) is None
+    # the page of another book on the table, at the edge of the photo
+    assert bt.page_numbers(body + [_text("[161]", 6, 1800, 110, 1850)], size) is None
     assert bt.page_numbers(body + [_text("96", 700, 1800, 740, 1840), _text("2", 680, 1800, 698, 1840)], size) is None
     # a number with text under it is inside the page
     assert bt.page_numbers(body + [_text("8", 700, 1000, 720, 1040)], size) is None

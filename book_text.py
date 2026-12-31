@@ -182,7 +182,7 @@ def read_lines(page: Image.Image, exclude: Sequence[Box] = ()) -> List[TextLine]
         if score < REREAD_BELOW:
             text, score = _reread(engine, rgb, box, text, score)
         lines.append(TextLine(box, text, float(score)))
-    return reading_order(lines)
+    return reading_order(lines, page.width)
 
 
 def _reread(engine, rgb: np.ndarray, box: Box, text: str, score: float) -> Tuple[str, float]:
@@ -225,6 +225,9 @@ def page_numbers(lines: Sequence[TextLine], size: Tuple[int, int]) -> Optional[T
     page: 280, 281... 289), nor cut by the edge of the photo."""
     width, height = size
     lone = [int(m.group(1)) for m in (_LONE_NUMBER.fullmatch(l.text) for l in lines) if m]
+    # touching the edge of the photo: cut, or the page of another book on the
+    # table beside it ("[161]")
+    edge = max(3, width // 100)
     found = []
     for l in lines:
         m = _PAGE_NUMBER.fullmatch(l.text)
@@ -232,7 +235,7 @@ def page_numbers(lines: Sequence[TextLine], size: Tuple[int, int]) -> Optional[T
             continue
         n = int(m.group(1))
         x0, y0, x1, y1 = l.box
-        if n == 0 or x0 <= 2 or x1 >= width - 3:
+        if n == 0 or x0 <= edge or x1 >= width - edge:
             continue
         if sum(1 for v in lone if v != n and abs(v - n) <= 15) >= 2:
             continue
@@ -258,8 +261,12 @@ def page_numbers(lines: Sequence[TextLine], size: Tuple[int, int]) -> Optional[T
     return n, n
 
 
-def reading_order(lines: List[TextLine]) -> List[TextLine]:
+def reading_order(lines: List[TextLine], width: Optional[int] = None) -> List[TextLine]:
     """Columns (lines starting more than 150 pixels apart), each top to bottom.
+
+    The pieces outside every column of text make a column of their own; with
+    the width of the photo, such a column is left out when most of its pieces
+    touch the edge: the ends of the lines of the facing page, cut by the photo.
 
     The columns are found on the lines of running text, at least WIDE_LINE
     times as wide as tall, the border halfway between them: a move printed in
@@ -279,18 +286,29 @@ def reading_order(lines: List[TextLine]) -> List[TextLine]:
 
     wide_ids = {id(l) for l in wide}
 
-    def column(l: TextLine) -> int:
+    def column(l: TextLine) -> float:
+        k = sum(l.box[0] >= c for c in cuts)
         if id(l) in wide_ids:
-            return sum(l.box[0] >= c for c in cuts)
+            return k
         centre = (l.box[0] + l.box[2]) / 2
-        inside = [k for k, (lo, hi) in extent.items() if lo <= centre <= hi]
-        return inside[0] if inside else sum(l.box[0] >= c for c in cuts)
+        inside = [j for j, (lo, hi) in extent.items() if lo <= centre <= hi]
+        if inside:
+            return inside[0]
+        # outside every column of text (the pieces of the facing page, cut by
+        # the edge of the photo): a column of its own, beside, not mixed in
+        lo, hi = extent.get(k, (centre, centre))
+        return k - 0.5 if centre < lo else k + 0.5
 
-    columns: Dict[int, List[TextLine]] = {}
+    columns: Dict[float, List[TextLine]] = {}
     for l in lines:
         columns.setdefault(column(l), []).append(l)
     out: List[TextLine] = []
     for k in sorted(columns):
+        if width and k != int(k):
+            edge = max(3, width // 100)
+            cut = sum(1 for l in columns[k] if l.box[0] <= edge or l.box[2] >= width - edge)
+            if 2 * cut >= len(columns[k]):
+                continue
         out.extend(_rows(columns[k], wide_ids))
     return out
 
@@ -299,7 +317,10 @@ def _rows(lines: List[TextLine], wide_ids: set) -> List[TextLine]:
     """The lines of one column top to bottom, the pieces of one line left to
     right. A short piece (a move of a little table) joins the piece it
     overlaps most in height, if by more than half: on a slanted page the black
-    move "Rh5" overlaps also the line of text above, but less than "2. Rb7"."""
+    move "Rh5" overlaps also the line of text above, but less than "2. Rb7".
+    Two pieces of one line stand side by side, not one above the other; two
+    short pieces join when each is the other's best ("6. ..  Rc4", not the
+    "7. Rd7!" just under "6. ..", that overlaps "Rc4" a little less)."""
     parent = list(range(len(lines)))
 
     def find(i):
@@ -308,19 +329,24 @@ def _rows(lines: List[TextLine], wide_ids: set) -> List[TextLine]:
             i = parent[i]
         return i
 
+    best: Dict[int, int] = {}
     for i, a in enumerate(lines):
         if id(a) in wide_ids:
             continue
-        best, share = None, 0.5
+        share = 0.5
         for j, b in enumerate(lines):
             if i == j:
+                continue
+            across = min(a.box[2], b.box[2]) - max(a.box[0], b.box[0])
+            if across > 0.3 * min(a.box[2] - a.box[0], b.box[2] - b.box[0]):
                 continue
             over = min(a.box[3], b.box[3]) - max(a.box[1], b.box[1])
             s = over / max(1.0, min(a.box[3] - a.box[1], b.box[3] - b.box[1]))
             if s > share:
-                best, share = j, s
-        if best is not None:
-            parent[find(i)] = find(best)
+                best[i], share = j, s
+    for i, j in best.items():
+        if id(lines[j]) in wide_ids or best.get(j) == i:
+            parent[find(i)] = find(j)
     groups: Dict[int, List[TextLine]] = {}
     for i, l in enumerate(lines):
         groups.setdefault(find(i), []).append(l)
@@ -345,6 +371,8 @@ def normalise(text: str) -> str:
     # a capture written with a colon, "T:b2" (Keres): the sign the picture put
     # after the colon goes, the colon is the x
     s = re.sub(f"(?<=[KQRBNDTACa-h]):[{PIECE_HINT}{NO_PIECE}]?(?=[a-h][1-8])", "x", s)
+    # the 1 of a black move read as a letter: "se l..Tf5"
+    s = re.sub(r"(?<![\w.])[lI|](?=\.{2,})", "1", s)
     # the piece of a promotion in Italian: "g1=C+"
     return re.sub(r"=([DTAC])", lambda m: "=" + {"D": "Q", "T": "R", "A": "B", "C": "N"}[m.group(1)], s)
 
@@ -640,7 +668,9 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
                 # closed), then the nearest; a diagram without caption last
                 # (in a game book it shows a position of the game)
                 cand.sort(key=lambda x: (x.from_diagram, bool(x.children) or x.closed, _distance(node, x), x.order))
-                cand = cand[:6]
+                # and the positions the moves of this page reached, even past
+                # many open ones of other games (the page before left ninety)
+                cand = cand[:6] + [x for x in cand[6:] if x.parent is not None][:6]
                 scores = [_simulate(x, s, end, letters=letters) for x in cand]
                 best = max(scores)
                 if best > 0:
