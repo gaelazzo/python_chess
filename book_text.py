@@ -71,6 +71,9 @@ INK_FIGURINE = 0.08
 INK_NONE = 0.03
 # Words like "Position after 22 f5-f6" under a diagram
 CAPTION = re.compile(r"\b(?:dopo|after|nach|apr[eè]s|despu[eé]s de)\s+(\d{1,3})\s*(\.\s?\.\s?\.|\u2026)?", re.I)
+# A line of running text is at least this many times as wide as tall: only
+# those say where the columns start (reading_order)
+WIDE_LINE = 3
 # The reconstruction tries other readings for at most this long
 SEARCH_SECONDS = 60.0
 
@@ -256,10 +259,73 @@ def page_numbers(lines: Sequence[TextLine], size: Tuple[int, int]) -> Optional[T
 
 
 def reading_order(lines: List[TextLine]) -> List[TextLine]:
-    """Columns (lines starting more than 150 pixels apart), each top to bottom."""
-    xs = sorted(l.box[0] for l in lines)
-    cuts = [b for a, b in zip(xs, xs[1:]) if b - a > 150]
-    return sorted(lines, key=lambda l: (sum(l.box[0] >= c for c in cuts), l.box[1]))
+    """Columns (lines starting more than 150 pixels apart), each top to bottom.
+
+    The columns are found on the lines of running text, at least WIDE_LINE
+    times as wide as tall, the border halfway between them: a move printed in
+    a little table ("2. Rb7    Rh5", the black move far to the right) is not
+    the start of a column, but belongs to the column it stands in, across.
+    In a column, the pieces at the same height are one line, read left to
+    right: on a page a little slanted the black move sits higher than the
+    white one."""
+    wide = [l for l in lines if l.box[2] - l.box[0] >= WIDE_LINE * (l.box[3] - l.box[1])] or lines
+    xs = sorted(l.box[0] for l in wide)
+    cuts = [(a + b) / 2 for a, b in zip(xs, xs[1:]) if b - a > 150]
+    extent: Dict[int, Tuple[float, float]] = {}
+    for l in wide:
+        k = sum(l.box[0] >= c for c in cuts)
+        lo, hi = extent.get(k, (l.box[0], l.box[2]))
+        extent[k] = (min(lo, l.box[0]), max(hi, l.box[2]))
+
+    wide_ids = {id(l) for l in wide}
+
+    def column(l: TextLine) -> int:
+        if id(l) in wide_ids:
+            return sum(l.box[0] >= c for c in cuts)
+        centre = (l.box[0] + l.box[2]) / 2
+        inside = [k for k, (lo, hi) in extent.items() if lo <= centre <= hi]
+        return inside[0] if inside else sum(l.box[0] >= c for c in cuts)
+
+    columns: Dict[int, List[TextLine]] = {}
+    for l in lines:
+        columns.setdefault(column(l), []).append(l)
+    out: List[TextLine] = []
+    for k in sorted(columns):
+        out.extend(_rows(columns[k], wide_ids))
+    return out
+
+
+def _rows(lines: List[TextLine], wide_ids: set) -> List[TextLine]:
+    """The lines of one column top to bottom, the pieces of one line left to
+    right. A short piece (a move of a little table) joins the piece it
+    overlaps most in height, if by more than half: on a slanted page the black
+    move "Rh5" overlaps also the line of text above, but less than "2. Rb7"."""
+    parent = list(range(len(lines)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, a in enumerate(lines):
+        if id(a) in wide_ids:
+            continue
+        best, share = None, 0.5
+        for j, b in enumerate(lines):
+            if i == j:
+                continue
+            over = min(a.box[3], b.box[3]) - max(a.box[1], b.box[1])
+            s = over / max(1.0, min(a.box[3] - a.box[1], b.box[3] - b.box[1]))
+            if s > share:
+                best, share = j, s
+        if best is not None:
+            parent[find(i)] = find(best)
+    groups: Dict[int, List[TextLine]] = {}
+    for i, l in enumerate(lines):
+        groups.setdefault(find(i), []).append(l)
+    rows = sorted(groups.values(), key=lambda g: min(l.box[1] for l in g))
+    return [l for g in rows for l in sorted(g, key=lambda l: l.box[0])]
 
 
 def normalise(text: str) -> str:
@@ -275,7 +341,12 @@ def normalise(text: str) -> str:
             out.append("...")
         else:
             out.append(ch)
-    return "".join(out)
+    s = "".join(out)
+    # a capture written with a colon, "T:b2" (Keres): the sign the picture put
+    # after the colon goes, the colon is the x
+    s = re.sub(f"(?<=[KQRBNDTACa-h]):[{PIECE_HINT}{NO_PIECE}]?(?=[a-h][1-8])", "x", s)
+    # the piece of a promotion in Italian: "g1=C+"
+    return re.sub(r"=([DTAC])", lambda m: "=" + {"D": "Q", "T": "R", "A": "B", "C": "N"}[m.group(1)], s)
 
 
 def caption_starts(lines: Sequence[TextLine], diagrams: Sequence[Tuple[Box, chess.Board]]) -> List[Tuple[int, chess.Board]]:
@@ -427,6 +498,11 @@ def _moves_here(board: chess.Board, s: str, i: int, letters: Optional[str] = Non
         if found:
             break
     if not found:
+        # a 1 read as a letter ("Rai" for Ra1, "Tel" for Te1): tried only where
+        # a move is expected, and only if nothing else fits
+        m = _ONE_AS_LETTER.match(s, j)
+        if m:
+            return _moves_here(board, s[:m.start(1)] + "1" + s[m.end(1):], i, letters)
         return []
     longest = max(o.end for o in found)
     found = [o for o in found if o.end == longest]
@@ -454,6 +530,10 @@ def _moves_here(board: chess.Board, s: str, i: int, letters: Optional[str] = Non
             p_hint = 0      # a figurine lost without trace: usually a piece
         o.key = (p_check, p_hint, _PIECE_ORDER[o.piece])
     return sorted(unique.values(), key=lambda o: o.key)
+
+
+_ONE_AS_LETTER = re.compile(f"[{PIECE_HINT}{NO_PIECE}]?[KQRBNDTAC]?x?[{PIECE_HINT}{NO_PIECE}]?[a-h]([liI|])(?![a-z])")
+_LOOKS_LIKE_MOVE = re.compile(f"\\s*[{PIECE_HINT}{NO_PIECE}]?[KQRBNDTAC]?x?[{PIECE_HINT}{NO_PIECE}]?[a-h][1-8]")
 
 
 def _after_move(s: str, i: int) -> int:
@@ -484,6 +564,11 @@ def _simulate(node: Node, s: str, i: int, limit: int = 8, letters: Optional[str]
             count += 0.5 if letters and options[0].key[1] else 1
             i = _after_move(s, options[0].end)
             continue
+        if count == 0 and _LOOKS_LIKE_MOVE.match(s, i):
+            # the move right after the number cannot be played here: this is
+            # not the line the number goes on with ("5. Re5!" where the kings
+            # would touch), whatever moves follow further on
+            return 0.0
         k = i + 1
         while k < len(s) and not (s[k].isdigit() and _number(s, k)):
             k += 1

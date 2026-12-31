@@ -7,6 +7,23 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: le tabelline delle mosse e la notazione di
+  Keres** (`book_text.py`): le mosse stampate in colonnina («2. Rb7    Rh5»)
+  si leggono nell'ordine giusto anche su una pagina storta: le colonne si
+  trovano dalle righe di testo, a metà dello spazio fra l'una e l'altra, e una
+  mossa corta sta nella colonna che la contiene; i pezzi alla stessa altezza
+  sono una riga sola, letta da sinistra (la mossa del Nero si unisce a quella
+  del Bianco, non alla riga di testo sopra). Prima «1. ... Rg6» finiva in
+  fondo alla colonna e «Rh5» prima di «2. Rb7». La presa coi due punti
+  («T:b2») e la promozione in italiano («b1=C») si leggono; un «1» letto come
+  lettera («Rai», «Tel») si riprova come 1 dove si aspetta una mossa. Una
+  posizione dove la mossa subito dopo il numero non si può giocare non è il
+  seguito di quel numero, anche se le mosse più avanti nel testo ci stanno
+  («5. Re5!» coi Re che si toccherebbero). Pagine 55 e 56 di Keres lette in
+  sequenza: la metà superiore del diagramma 56 continua sulla pagina dopo come
+  nel libro (2. Rb7 Rh5 … 5. Re5! g4 6. Ta3+, con le varianti), la metà
+  inferiore parte dalla pagina dopo (1. Rc3 b2 2. Tg2 Ra1 3. T:b2); le pagine
+  dei libri di partite e i numeri di pagina come prima.
 - **Le posizioni da un libro: due posizioni su una scacchiera, e i libri di
   finali** (`book_scan.py`, `book_text.py`, `book_import.py`): un diagramma
   diviso da una linea che attraversa la scacchiera (Keres mette così due

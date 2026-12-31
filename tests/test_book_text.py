@@ -201,6 +201,49 @@ def _root_of(game):
     return root
 
 
+def _tl(x0, y0, x1, y1, text):
+    return bt.TextLine((float(x0), float(y0), float(x1), float(y1)), text, 0.9)
+
+
+def test_a_little_table_of_moves_is_read_in_order():
+    # Keres p. 56, slanted: "Rh5" sits higher than "2. Rb7" and overlaps the
+    # line above too; it lies far to the right, but in the left column
+    lines = [_tl(613, 599, 1004, 669, "questa manovra costa troppi tempi"),
+             _tl(615, 674, 805, 723, "re il proprio Re."),
+             _tl(837, 695, 903, 735, "Rh5"),
+             _tl(691, 703, 789, 745, "2. Rb7"),
+             _tl(838, 728, 901, 765, "Rg4"),
+             _tl(694, 733, 786, 773, "3. Rc6"),
+             _tl(616, 751, 1006, 806, "Il Nero deve perdere altri tempi per"),
+             _tl(1028, 639, 1435, 693, "Se il Nero ha due pedoni, tutto"),
+             _tl(1031, 673, 1434, 724, "dipende dalla posizione dei pezzi.")]
+    assert [l.text for l in bt.reading_order(lines)] == [
+        "questa manovra costa troppi tempi", "re il proprio Re.", "2. Rb7", "Rh5", "3. Rc6", "Rg4",
+        "Il Nero deve perdere altri tempi per",
+        "Se il Nero ha due pedoni, tutto", "dipende dalla posizione dei pezzi."]
+
+
+def test_keres_notation():
+    # "T:b2" a capture, "b1=C" the promotion to a knight, "Rai" read for Ra1
+    assert bt.normalise(f"3. T:{NO_PIECE}b2 e g1=C+!") == "3. Txb2 e g1=N+!"
+    text = bt.normalise("1. Rc3 b2 2. Tg2 Oppure 2. Tg8 b1=C+! patta. 2.... Rai 3. T:b2 stallo.")
+    tree = bt.parse(text, [KERES_DOWN])
+    assert _line(tree.roots[1]) == ["Kc3", "b2", "Rg2", "Ka1", "Rxb2"]
+    after = _find_from(tree.roots[1], "Kc3", "b2")
+    assert sorted(after.board.san(c.move) for c in after.children) == ["Rg2", "Rg8"]
+    assert _line(_find_from(after, "Rg8")) == ["b1=N+"]
+
+
+def test_a_move_that_cannot_be_played_rules_the_line_out():
+    # "5. Re5!": after 4... Rf4 the kings would touch; the text further on
+    # ("5. Rd4 g4 6. Rd3 ...") must not pull the number there
+    after4 = chess.Board("8/8/8/R2K2p1/8/5k2/8/8 w - - 0 5")      # 4... Rf3
+    other = chess.Board("8/8/8/R2K2p1/5k2/8/8/8 w - - 0 5")       # 4... Rf4
+    text = "5. Re5! Molto più semplice di 5. Rd4 g4 6. Rd3 g3 7. Tf5+ Rg4"
+    tree = bt.parse(text, [other, after4])
+    assert [after4.san(c.move) for c in tree.roots[2].children] == ["Ke5"]
+
+
 def test_a_number_coming_back_goes_on_with_the_line_left_open():
     # "3. Tg7 oppure 3. Rc5 ... 3.... Rf4": back to 3. Tg7, although 3...Rf4
     # is legal after 3. Rc5 too, which is nearer
