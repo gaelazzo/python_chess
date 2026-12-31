@@ -7,6 +7,27 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: due posizioni su una scacchiera, e i libri di
+  finali** (`book_scan.py`, `book_text.py`, `book_import.py`): un diagramma
+  diviso da una linea che attraversa la scacchiera (Keres mette così due
+  finali su un diagramma) dà due posizioni, ognuna coi pezzi della sua metà,
+  che si confermano una dopo l'altra. La linea si trova sulle case chiare,
+  da bordo a bordo, dove i pezzi non arrivano: su foto e scansioni di sei
+  libri la linea di Keres copre tutto, gli altri 93 diagrammi al massimo il 62%
+  (una fila di pedoni). Senza linea bastano due Re per parte, separati. Le
+  mosse partono anche da un diagramma senza didascalia («1. Ta5!» sotto il
+  diagramma): il testo trova da solo la metà giusta, perché le mosse sono
+  possibili solo lì; un diagramma che le mosse della partita raggiungono
+  resta un diagramma della partita. Un diagramma che resta senza mosse
+  sulla sua pagina (la metà inferiore, spiegata dopo) passa alla pagina
+  seguente come punto di partenza, anche da una sessione all'altra. Nel
+  testo in italiano R è il Re («1.
+  Rb7?», anche se la Torre in a7 potrebbe andarci); «3....» con quattro
+  puntini è una mossa del Nero; un numero che torna dopo una sottovariante
+  («3. Tg7 oppure 3. Rc5 … 3.... Rf4») continua la linea rimasta aperta, non
+  quella che ha già la sua mossa (una linea fra parentesi è chiusa). Sulla
+  pagina di Keres la metà superiore esce come nel libro; sulle pagine dei
+  libri di partite il risultato è identico a prima.
 - **Le posizioni da un libro: il numero stampato sulla pagina**
   (`book_text.py`, `book_import.py`): le pagine si mettono in ordine col
   numero stampato in fondo (o in cima), non col nome del file: le foto del

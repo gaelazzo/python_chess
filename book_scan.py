@@ -43,8 +43,15 @@ Public API:
     board_image(page, found) -> Image              # the 8x8 squares, straightened
     BookProfile.load(path) / .save(path)
     BookProfile.read(board_image) -> Reading       # placement + doubtful squares
-    BookProfile.learn(board_image, board)          # after the user confirmed it
+    BookProfile.learn(board_image, board, squares) # after the user confirmed it
+    parts(board_image, board) -> two SquareSets or None   # a diagram with two positions
+    only(board, squares) -> chess.Board            # one of them
     guess_turn(board, evaluate) -> chess.Color     # who is to move
+
+Two positions on one board: some books (Keres's endings) draw a line across the
+board between two ranks and set a different position on either side. The line
+is found on the straightened diagram (`divider`); without a line, two kings of
+each side apart say the same (`kings_apart`).
 """
 from __future__ import annotations
 
@@ -94,6 +101,14 @@ DEFAULT_THRESHOLDS = {"l": 0.16, "d": 0.21}
 # A pixel is part of a piece when it is this far from the ground of its square
 # (0..1): the paper, or the grey of the hatching.
 OCCUPANCY_DEVIATION = 0.10
+
+# A line drawn across the board between two ranks (or two files) divides one
+# diagram into two positions: Keres prints two endings on one board this way.
+# Along the border, on the light squares, from edge to edge, the line darkens
+# all the width; pieces never reach the edges of their square. Measured on the
+# 94 diagrams of the photos and scans of six books: 1.0 on the divided one, at
+# most 0.62 on the other 93 (a row of pawns standing on the light squares).
+DIVIDER_SHARE = 0.85
 
 # The paper is estimated as the brightest value within this many blocks of 8
 # pixels. On the whole page a small window, to follow the sharp edge of a
@@ -794,6 +809,82 @@ def _tile(core: np.ndarray) -> np.ndarray:
     return np.asarray(img, dtype=np.float32) / 255.0
 
 
+# ------------------------------------------------------------------- two positions
+
+# Where a diagram is divided: ("rank", k) between the k-th and the k+1-th rank,
+# ("file", k) between the k-th and the k+1-th file (k from 1 to 7).
+Divider = Tuple[str, int]
+
+
+def _line_share(g: np.ndarray, border: int) -> float:
+    """How much of the light squares a line along screen border `border`
+    (1..7, between rows border-1 and border) darkens, the least of them."""
+    n = g.shape[0] / 8.0
+    reach = int(n * 0.2)
+    best = 0.0
+    for y in range(int(border * n) - reach, int(border * n) + reach + 1):
+        row = int(y // n)
+        shares = [float((g[y, int(c * n) + 2:int((c + 1) * n) - 2] < 0.5).mean())
+                  for c in range(8) if (row + c) % 2 == 0]
+        best = max(best, min(shares))
+    return best
+
+
+def divider(board_img: Image.Image) -> Optional[Divider]:
+    """The line that divides the diagram into two positions, if there is one."""
+    g = np.asarray(board_img.convert("L"), dtype=np.float32) / 255.0
+    found = []
+    for kind, a in (("rank", g), ("file", g.T)):
+        for border in range(1, 8):
+            share = _line_share(a, border)
+            if share >= DIVIDER_SHARE:
+                # the screen shows the 8th rank on top and the a-file on the left
+                found.append((share, (kind, 8 - border if kind == "rank" else border)))
+    return max(found)[1] if found else None
+
+
+def kings_apart(board: chess.Board) -> Optional[Divider]:
+    """Without a line, two kings of each side, on two sides of a border: the
+    border nearest the middle that leaves one of each on either side."""
+    if len(board.pieces(chess.KING, chess.WHITE)) != 2 or len(board.pieces(chess.KING, chess.BLACK)) != 2:
+        return None
+    kings = [(sq, board.piece_at(sq).color) for sq in board.pieces(chess.KING, chess.WHITE)
+             | board.pieces(chess.KING, chess.BLACK)]
+    fits = []
+    for kind, where in (("rank", chess.square_rank), ("file", chess.square_file)):
+        for k in range(1, 8):
+            low = [colour for sq, colour in kings if where(sq) < k]
+            if sorted(low) == [False, True]:
+                fits.append((abs(k - 4), kind != "rank", (kind, k)))
+    return min(fits)[2] if fits else None
+
+
+def halves(div: Divider) -> Tuple[chess.SquareSet, chess.SquareSet]:
+    """The squares of the two positions: the upper (or left) one first."""
+    kind, k = div
+    if kind == "rank":
+        low = chess.SquareSet([sq for sq in chess.SQUARES if chess.square_rank(sq) < k])
+        return ~low, low
+    left = chess.SquareSet([sq for sq in chess.SQUARES if chess.square_file(sq) < k])
+    return left, ~left
+
+
+def only(board: chess.Board, squares) -> chess.Board:
+    """The position with only the pieces on `squares`."""
+    b = board.copy(stack=False)
+    for sq in chess.SQUARES:
+        if sq not in squares:
+            b.remove_piece_at(sq)
+    return b
+
+
+def parts(board_img: Image.Image, board: chess.Board) -> Optional[Tuple[chess.SquareSet, chess.SquareSet]]:
+    """The squares of the two positions of a divided diagram, None for one
+    position: the line printed, or else two kings of each side apart."""
+    div = divider(board_img) or kings_apart(board)
+    return halves(div) if div else None
+
+
 # ------------------------------------------------------------------------- profile
 
 @dataclass
@@ -908,8 +999,9 @@ class BookProfile:
         return Reading(placement, doubtful, unknown)
 
     # ---- learning
-    def learn(self, board_img: Image.Image, board: chess.Board) -> None:
-        """Takes the squares of a diagram the user has confirmed as templates.
+    def learn(self, board_img: Image.Image, board: chess.Board, squares=None) -> None:
+        """Takes the squares of a diagram the user has confirmed as templates;
+        `squares`: only those (one of the two positions of a divided diagram).
 
         A piece seen only on one square colour gets a template for the other
         colour too, built from this one (the hatching taken away or put
@@ -920,6 +1012,8 @@ class BookProfile:
         seen = []
         for i, core in enumerate(cores):
             r, c = divmod(i, 8)
+            if squares is not None and chess.square(c, 7 - r) not in squares:
+                continue
             colour = square_colour(r, c)
             piece = board.piece_at(chess.square(c, 7 - r))
             occ = occupied[i]

@@ -18,6 +18,10 @@ book_scans/<book name>/ (the menu opens that folder). Then "Read the pages" goes
 3. on "Save" the position goes into the learning base named as the book, to be
    studied with "Solve positions".
 
+A diagram divided by a line across the board (two endings on one board, as
+Keres prints them) gives two positions, done one after the other ("upper half",
+"lower half"): each with only the pieces of its side of the line.
+
 What was done is remembered in the book folder (book_state.json, with the
 learned print in book_profile.json): reading the pages again goes on from the
 first diagram not done yet, so pages can be added a few at a time.
@@ -29,7 +33,10 @@ comment; the user opens the games with Load game and corrects them in the
 analysis. The diagrams of the page help to choose where the text is unclear:
 those the user confirmed with "Read the pages" (their positions are kept in
 book_state.json), the others as read with the learned print. On a new book
-they are read badly and help little: better to do the diagrams first.
+they are read badly and help little: better to do the diagrams first. A
+diagram without a caption is also a position the text can start from (a book
+of endings: "1. Ta5!" under the diagram), and so is, on the next page, a
+diagram its own page left without moves (kept in book_state.json, "left").
 
 The pages are read in the order of the book, by the page number printed on
 them (book_text.page_numbers; a double page has two), so photos named by the
@@ -50,7 +57,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 import chess
 import chess.engine
@@ -164,6 +171,22 @@ class BookSession:
             return chess.Board(self.boards[key])
         return self.profile.read(book_scan.board_image(page, found)).board()
 
+    def boards_of(self, key: str, page, found: book_scan.Found) -> List[chess.Board]:
+        """The positions of a diagram: one, or the two of a divided diagram;
+        the confirmed ones, else as read."""
+        if key in self.boards:
+            return [chess.Board(self.boards[key])]
+        keys = [part_key(key, k) for k in (0, 1)]
+        if all(k in self.boards for k in keys):
+            return [chess.Board(self.boards[k]) for k in keys]
+        img = book_scan.board_image(page, found)
+        board = self.profile.read(img).board()
+        halves = book_scan.parts(img, board)
+        if halves is None:
+            return [board]
+        return [chess.Board(self.boards[k]) if k in self.boards else book_scan.only(board, squares)
+                for k, squares in zip(keys, halves)]
+
     def number_found(self, key: str, number: Optional[Tuple[int, int]]) -> None:
         self.numbers[key] = list(number) if number else None
         self._write()
@@ -172,8 +195,12 @@ class BookSession:
         n = self.numbers.get(key)
         return (n[0], n[1]) if n else None
 
-    def page_read(self, key: str, games: List[int], last: Optional[chess.Board]) -> None:
-        self.pages[key] = {"games": sorted(set(games)), "last": last.fen() if last is not None else None}
+    def page_read(self, key: str, games: List[int], last: Optional[chess.Board],
+                  left: Sequence[chess.Board] = ()) -> None:
+        """`left`: the diagrams of the page without moves on it (they may be
+        on the next page)."""
+        self.pages[key] = {"games": sorted(set(games)), "last": last.fen() if last is not None else None,
+                           "left": [b.fen() for b in left]}
         self.mark(key, "read" if games else "no moves")
 
     def _write(self) -> None:
@@ -196,13 +223,16 @@ class BookSession:
             learningBases[self.name] = base
         return base
 
-    def save_position(self, d: Diagram, board: chess.Board, move: chess.Move) -> bool:
-        """Into the book's learning base; False when the position is there already."""
+    def save_position(self, d: Diagram, board: chess.Board, move: chess.Move, key: Optional[str] = None) -> bool:
+        """Into the book's learning base; False when the position is there already.
+        `key`: the position's, when it is one of the two of a divided diagram."""
         game = chess.pgn.Game()
         game.headers["Event"] = self.name
         game.headers["White"] = self.name
         game.headers["Black"] = f"{d.file} #{d.index + 1}" if d.pages == 1 else \
             f"{d.file} p.{d.page_index + 1} #{d.index + 1}"
+        if key and key != d.key:
+            game.headers["Black"] += "abc"[int(key.rsplit("|", 1)[1]) - 1]
         base = self.base()
         added = base.addPosition(game, board, move.uci()) is not None
         base.save()
@@ -423,15 +453,52 @@ def run(name: str, seconds: float = 5.0) -> None:
 
 
 def _one_diagram(session: BookSession, d: Diagram, ui: _Screen, seconds: float) -> str:
-    """Edit, confirm and save one diagram. Returns 'saved', 'skipped', 'stop' or 'quit'."""
+    """Edit, confirm and save one diagram, or the two positions of a divided
+    one, one after the other. Returns 'saved', 'skipped', 'stop' or 'quit'."""
     board_img = book_scan.board_image(d.page, d.found)
     reading = session.profile.read(board_img)
-    board = reading.board()
-    marks: Dict[chess.Square, tuple] = {sq: DOUBT_COLOUR for sq in reading.doubtful}
-    marks.update({sq: UNKNOWN_COLOUR for sq in reading.occupied_unknown})
     picture = _diagram_picture(d, ui.right_w, ui.pic_h)
     where = (f"{session.name} - {d.file}" + (f", page {d.page_index + 1}/{d.pages}" if d.pages > 1 else "")
              + f", diagram {d.index + 1} of {d.count}")
+    halves = book_scan.parts(board_img, reading.board())
+    if halves is None:
+        return _one_position(session, d, d.key, None, board_img, reading, picture, where, seconds, ui)
+    names = _part_names(halves)
+    outcome = "skipped"
+    for k, squares in enumerate(halves):
+        key = part_key(d.key, k)
+        if key in session.state:
+            continue
+        outcome = _one_position(session, d, key, squares, board_img, reading, picture,
+                                f"{where}, {names[k]}", seconds, ui)
+        if outcome in ("stop", "quit"):
+            return outcome
+    session.mark(d.key, "parts")
+    return outcome
+
+
+def part_key(key: str, k: int) -> str:
+    """How the state remembers the k-th position (0 or 1) of a divided diagram."""
+    return f"{key}|{k + 1}"
+
+
+def _part_names(halves) -> Tuple[str, str]:
+    upper, _ = halves
+    if chess.A8 in upper and chess.H8 in upper:
+        return "upper half", "lower half"
+    return "left half", "right half"
+
+
+def _one_position(session: BookSession, d: Diagram, key: str, squares, board_img, reading,
+                  picture, where: str, seconds: float, ui: _Screen) -> str:
+    """Edit, confirm and save one position: a whole diagram, or the `squares`
+    of a divided one. Returns 'saved', 'skipped', 'stop' or 'quit'."""
+    board = reading.board()
+    marks: Dict[chess.Square, tuple] = {sq: DOUBT_COLOUR for sq in reading.doubtful}
+    marks.update({sq: UNKNOWN_COLOUR for sq in reading.occupied_unknown})
+    if squares is not None:
+        board = book_scan.only(board, squares)
+        marks = {sq: c for sq, c in marks.items() if sq in squares}
     # The side to move is guessed once, on the position as read: when the reading
     # is not a real position yet (the first diagram of a book), the user sets it.
     guessed = False
@@ -469,7 +536,7 @@ def _one_diagram(session: BookSession, d: Diagram, ui: _Screen, seconds: float) 
                     board.clear()
                     marks.clear()
                 elif label == "Skip":
-                    session.mark(d.key, "skipped")
+                    session.mark(key, "skipped")
                     return "skipped"
                 elif label == "Stop":
                     return "stop"
@@ -478,9 +545,9 @@ def _one_diagram(session: BookSession, d: Diagram, ui: _Screen, seconds: float) 
                     if trouble:
                         error = "Not a real position: " + "; ".join(trouble)
                         continue
-                    session.learn(board_img, board)
-                    session.confirmed(d.key, board)
-                    result = _choose_move(session, d, ui, board, picture, where, seconds)
+                    session.learn(board_img, board, squares)
+                    session.confirmed(key, board)
+                    result = _choose_move(session, d, key, ui, board, picture, where, seconds)
                     if result != "edit":
                         return result
                 continue
@@ -498,7 +565,7 @@ def _one_diagram(session: BookSession, d: Diagram, ui: _Screen, seconds: float) 
                 board.set_piece_at(sq, chess.Piece(armed[1], armed[0]))
 
 
-def _choose_move(session, d, ui, board, picture, where, seconds) -> str:
+def _choose_move(session, d, key, ui, board, picture, where, seconds) -> str:
     """The engine proposes, the user may play the book's move. Returns
     'saved', 'skipped', 'stop', 'quit' or 'edit' (back to the position)."""
     ui.draw(board, {}, picture, [where, f"The engine is thinking ({seconds:.0f} s)..."], [], False)
@@ -541,14 +608,14 @@ def _choose_move(session, d, ui, board, picture, where, seconds) -> str:
                     if chosen is None:
                         error = "Play the move to learn first"
                         continue
-                    if not session.save_position(d, board, chosen):
+                    if not session.save_position(d, board, chosen, key):
                         _message("This position is already in the base", 1.5)
-                    session.mark(d.key, "saved")
+                    session.mark(key, "saved")
                     return "saved"
                 if label == "Edit position":
                     return "edit"
                 if label == "Skip":
-                    session.mark(d.key, "skipped")
+                    session.mark(key, "skipped")
                     return "skipped"
                 if label == "Stop":
                     return "stop"
@@ -660,18 +727,20 @@ def run_moves(name: str) -> None:
             loaded = (bp.file, book_scan.load_pages(os.path.join(session.folder, bp.file)))
         page = loaded[1][bp.index]
         # a page missing in between: what follows does not go on from before it
-        saved, refs, before = _page_before(session, None if bp.key in missing or before_page is None
-                                           else before_page.key)
+        before_key = None if bp.key in missing or before_page is None else before_page.key
+        saved, refs, before = _page_before(session, before_key)
+        carried = _left_before(session, before_key)
         where = bp.label()
         _progress([f"Reading the moves: {where}"])
-        diagrams = [(f.box, session.board_of(f"{bp.file}|{bp.index}|{di}", page, f))
-                    for di, f in enumerate(book_scan.find_diagrams(page))]
+        # a divided diagram gives two positions, both where the diagram is
+        diagrams = [(f.box, board) for di, f in enumerate(book_scan.find_diagrams(page))
+                    for board in session.boards_of(f"{bp.file}|{bp.index}|{di}", page, f)]
         headers = {"Event": session.name, "Site": bp.site(), "White": "?", "Black": "?"}
         if bp.number:
             headers["Pages"] = _pages_tag(None, bp.number)
         try:
             result = book_text.read_page_moves(page, diagrams, headers, tick, before, where,
-                                               lines_of.get(bp.key))
+                                               lines_of.get(bp.key), carried)
         except _Stopped as s:
             stopped = True
             if s.quit:
@@ -697,7 +766,7 @@ def run_moves(name: str) -> None:
         moves += result.moves
         doubtful += result.doubtful
         pages += 1
-        session.page_read(bp.key, written, result.last)
+        session.page_read(bp.key, written, result.last, [diagrams[k][1] for k in result.left])
     done = (f"{pages} page(s) read: {games} game(s)"
             + (f", {continued} going on from the page before" if continued else "")
             + f", {moves} move(s), {doubtful} to check (marked in the comments). "
@@ -821,6 +890,14 @@ def _page_before(session: BookSession, key: Optional[str]):
         target = chess.Board(last)
         refs.sort(key=lambda r: (r[1].board().board_fen(), r[1].board().turn) != (target.board_fen(), target.turn))
     return saved, refs, [node.board() for _, node in refs]
+
+
+def _left_before(session: BookSession, key: Optional[str]) -> List[chess.Board]:
+    """The diagrams the page before left without moves: the text of this page
+    may start from them (Keres: the lower half of a divided diagram, explained
+    on the next page)."""
+    info = session.pages.get(key) if key else None
+    return [chess.Board(fen) for fen in (info or {}).get("left", [])]
 
 
 class _Stopped(Exception):

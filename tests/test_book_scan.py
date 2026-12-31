@@ -31,8 +31,9 @@ def _hatched_square() -> Image.Image:
     return sq
 
 
-def render_board(board: chess.Board) -> Image.Image:
-    """A diagram as a book prints it, frame included."""
+def render_board(board: chess.Board, divider=None) -> Image.Image:
+    """A diagram as a book prints it, frame included; `divider` ("rank", k):
+    a line across it between the k-th and the k+1-th rank (two positions)."""
     side = 8 * TILE + 2 * FRAME
     img = Image.new("L", (side, side), 0)          # the frame: all ink, then the squares on top
     hatch = _hatched_square()
@@ -50,10 +51,18 @@ def render_board(board: chess.Board) -> Image.Image:
                 halo = pic.getchannel("A").point(lambda a: 255 if a > 20 else 0).filter(ImageFilter.MaxFilter(7))
                 img.paste(255, off, halo)
             img.paste(pic.convert("L"), off, pic.getchannel("A"))
+    if divider:
+        kind, k = divider
+        at = FRAME + (8 - k) * TILE if kind == "rank" else FRAME + k * TILE
+        d = ImageDraw.Draw(img)
+        if kind == "rank":
+            d.rectangle([FRAME, at - 1, side - FRAME, at + 1], fill=0)
+        else:
+            d.rectangle([at - 1, FRAME, at + 1, side - FRAME], fill=0)
     return img
 
 
-def render_page(boards) -> Image.Image:
+def render_page(boards, divider=None) -> Image.Image:
     """A page with the diagrams side by side, two per row, with some text around."""
     side = 8 * TILE + 2 * FRAME
     rows = (len(boards) + 1) // 2
@@ -63,7 +72,7 @@ def render_page(boards) -> Image.Image:
         x = 100 + (i % 2) * (side + 100)
         y = 100 + (i // 2) * (side + 160)
         d.text((x, y - 40), f"{i + 1}. A PLAYER - ANOTHER PLAYER", fill=0)
-        page.paste(render_board(b), (x, y))
+        page.paste(render_board(b, divider if i == 0 else None), (x, y))
         d.text((x, y + side + 10), "1. ?", fill=0)
     return page.convert("RGB")
 
@@ -209,6 +218,70 @@ def test_a_confirmed_position_is_kept_for_reading_the_moves(tmp_path):
     # not confirmed: as read from the picture
     assert again.board_of(first.key, first.page, first.found).board_fen() == \
         again.profile.read(bs.board_image(first.page, first.found)).board().board_fen()
+
+
+# Keres, diagram 56: two endings on one board, a line between the 5th and the 4th rank
+KERES = chess.Board("K7/R7/5k2/6p1/3K4/1p4R1/k7/8 w - - 0 1")
+KERES_UP = "K7/R7/5k2/6p1/8/8/8/8"
+KERES_DOWN = "8/8/8/8/3K4/1p4R1/k7/8"
+
+
+def test_a_line_divides_a_diagram_into_two_positions():
+    page = render_page([KERES, MIDDLE, START, ENDING], divider=("rank", 4))
+    for picture in (page, photograph(page)):
+        imgs = [bs.board_image(picture, f) for f in bs.find_diagrams(picture)]
+        assert bs.divider(imgs[0]) == ("rank", 4)
+        # no line: rows of pawns on the light squares are not one
+        assert [bs.divider(img) for img in imgs[1:]] == [None, None, None]
+    up, down = bs.parts(imgs[0], chess.Board(None))
+    assert [bs.only(KERES, up).board_fen(), bs.only(KERES, down).board_fen()] == [KERES_UP, KERES_DOWN]
+    # a line between two files
+    page = render_page([KERES], divider=("file", 3))
+    img = bs.board_image(page, bs.find_diagrams(page)[0])
+    left, right = bs.parts(img, chess.Board(None))
+    assert bs.divider(img) == ("file", 3) and chess.C1 in left and chess.D1 in right
+
+
+def test_two_kings_of_each_side_apart_without_a_line():
+    assert bs.kings_apart(KERES) == ("rank", 4)
+    side_by_side = chess.Board("K1k5/8/8/8/8/8/8/5K1k w - - 0 1")
+    assert bs.kings_apart(side_by_side) is not None
+    assert bs.kings_apart(ENDING) is None
+    page = render_page([KERES])
+    img = bs.board_image(page, bs.find_diagrams(page)[0])
+    assert bs.divider(img) is None
+    assert [bs.only(KERES, h).board_fen() for h in bs.parts(img, KERES)] == [KERES_UP, KERES_DOWN]
+
+
+def test_one_position_of_a_divided_diagram_is_learned_alone():
+    page = render_page([KERES, ENDING], divider=("rank", 4))
+    imgs = [bs.board_image(page, f) for f in bs.find_diagrams(page)]
+    up, _ = bs.parts(imgs[0], chess.Board(None))
+    profile = bs.BookProfile()
+    profile.learn(imgs[0], bs.only(KERES, up), up)
+    learned = {s for s, _, _, built in profile.templates if not built}
+    assert learned == {"K", "R", "k", "p"}
+    assert sum(sum(h) for h in profile.empty_hist.values()) + sum(sum(h) for h in profile.occupied_hist.values()) == 32
+
+
+def test_a_book_session_gives_the_two_positions(tmp_path):
+    import book_import as bi
+    render_page([KERES], divider=("rank", 4)).save(str(tmp_path / "page1.png"))
+    s = bi.BookSession("Test book", folder=str(tmp_path))
+    d, = list(s.pending())
+    read = s.boards_of(d.key, d.page, d.found)
+    assert len(read) == 2                       # nothing learned yet: the squares are empty
+    up = chess.Board(KERES_UP + " w - - 0 1")
+    down = chess.Board(KERES_DOWN + " b - - 0 1")
+    s.confirmed(bi.part_key(d.key, 0), up)
+    s.confirmed(bi.part_key(d.key, 1), down)
+    again = bi.BookSession("Test book", folder=str(tmp_path))
+    assert [b.fen() for b in again.boards_of(d.key, d.page, d.found)] == [up.fen(), down.fen()]
+    # the lower half without moves on its page: kept for the next one
+    again.page_read("moves|page1.png|0", [], None, [down])
+    later = bi.BookSession("Test book", folder=str(tmp_path))
+    assert [b.fen() for b in bi._left_before(later, "moves|page1.png|0")] == [down.fen()]
+    assert bi._left_before(later, None) == []
 
 
 def test_the_games_of_the_page_before_are_found_again(tmp_path, monkeypatch):

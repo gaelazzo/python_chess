@@ -145,6 +145,104 @@ def test_a_start_already_reached_joins_its_game():
     assert _line(roots[0]) == ["e4", "e5", "Nf3"]
 
 
+# Keres, diagram 56: two endings on one board, a line between them
+KERES_UP = chess.Board("K7/R7/5k2/6p1/8/8/8/8 w - - 0 1")
+KERES_DOWN = chess.Board("8/8/8/8/3K4/1p4R1/k7/8 w - - 0 1")
+KERES_TEXT = ("Nella metà superiore il Bianco vince. 1. Ta5! Il Bianco non ha alternative: 1. Rb7? Re5! "
+              "2. Rc6 g4 3. Tg7 oppure 3. Rc5 g3 4. Rc4 Re4! 5. Tg7 Rf3 6. Rd3 g2 7. Rd2 Rf2 8. Tf7+ Rg3! "
+              "3.... Rf4 4. Rd5 g3 5. Rd4 Rf3 6. Rd3 oppure 6. Tf7+ Re2! 6. ... g2 e il Nero patta. "
+              "Il pedone non può avanzare, perché dopo 1.... g4 2. Rb7 g3 3. Ta3! è perduto.")
+
+
+def test_four_dots_are_a_black_move():
+    tree = bt.parse("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6. Otherwise 3.... Nf6")
+    after = _find(tree, "e4", "e5", "Nf3", "Nc6", "Bb5")
+    assert sorted(after.board.san(c.move) for c in after.children) == ["Nf6", "a6"]
+
+
+def test_in_italian_r_is_the_king():
+    # Ra7-b7 is legal too: in Italian R is the Re
+    tree = bt.parse("1. Rb7 Re5 2. Rc6 g4 3. Tg7", [KERES_UP])
+    assert _line(tree.roots[1]) == ["Kb7", "Ke5", "Kc6", "g4", "Rg7"]
+    # in English it stays the rook
+    tree = bt.parse("1. Rb7 Ke5 2. Kc6 g4 3. Bb5", [KERES_UP])
+    assert _line(tree.roots[1])[0] == "Rb7"
+
+
+def test_the_moves_start_from_a_diagram_without_caption():
+    res = bt.moves_from_text(KERES_TEXT, diagrams=[KERES_UP, KERES_DOWN],
+                             open_starts=[(0, KERES_UP), (1, KERES_DOWN)])
+    assert len(res.games) == 1
+    game = res.games[0]
+    assert game.headers["FEN"] == KERES_UP.fen()
+    assert [game.board().san(v.move) for v in game.variations] == ["Ra5", "Kb7"]
+    assert res.diagrams_found == 1          # the lower half has no moves on this page
+
+
+def test_a_diagram_left_without_moves_goes_on_the_next_page():
+    res = bt.moves_from_text(KERES_TEXT, diagrams=[KERES_UP, KERES_DOWN],
+                             open_starts=[(0, KERES_UP), (1, KERES_DOWN)])
+    assert res.left == [1]
+    # the next page: the lower half explained, in Italian; carried as a start
+    nxt = bt.moves_from_text("Nella metà inferiore 1. Rc4 b2 2. Tg2 Ra1 3. Rb3 e vince.",
+                             open_starts=[(0, KERES_DOWN)])
+    game, = nxt.games
+    assert game.headers["FEN"] == KERES_DOWN.fen()
+    assert _line(_root_of(game)) == ["Kc4", "b2", "Rg2", "Ka1", "Kb3"]
+
+
+def _root_of(game):
+    """A pgn game as a Node tree, to read its main line with _line."""
+    root = bt.Node(game.board())
+    node, pgn = root, game
+    while pgn.variations:
+        pgn = pgn.variations[0]
+        node = node.child(pgn.move)
+    return root
+
+
+def test_a_number_coming_back_goes_on_with_the_line_left_open():
+    # "3. Tg7 oppure 3. Rc5 ... 3.... Rf4": back to 3. Tg7, although 3...Rf4
+    # is legal after 3. Rc5 too, which is nearer
+    tree = bt.parse(KERES_TEXT, [KERES_UP])
+    rook = _find_from(tree.roots[1], "Kb7", "Ke5", "Kc6", "g4", "Rg7")
+    assert _line(rook) == ["Kf4", "Kd5", "g3", "Kd4", "Kf3", "Kd3", "g2"]
+    king = _find_from(tree.roots[1], "Kb7", "Ke5", "Kc6", "g4", "Kc5")
+    assert [king.board.san(c.move) for c in king.children] == ["g3"]
+    # "6. ... g2": the pawn, after 6. Rd3, not the king after 6. Tf7+
+    check = _find_from(rook, "Kf4", "Kd5", "g3", "Kd4", "Kf3", "Rf7+")
+    assert _line(check) == ["Ke2"]
+
+
+def test_a_line_in_parentheses_is_closed():
+    # "2. Bc4 Nf6" fits after 1... c5 too, a line with no moves yet: but the
+    # parenthesis closed it
+    tree = bt.parse("1. e4 (1... c5) 1... e5 2. Nf3 Nc6 3. Bb5 and 2. Bc4 Nf6")
+    after = _find(tree, "e4", "e5")
+    assert sorted(after.board.san(c.move) for c in after.children) == ["Bc4", "Nf3"]
+    assert not _find(tree, "e4", "c5").children
+
+
+def test_a_diagram_of_the_game_is_not_a_start():
+    shown = chess.Board()
+    for san in ("e4", "e5", "Nf3", "Nc6"):
+        shown.push_san(san)
+    diagram = chess.Board(shown.fen().rsplit(" ", 1)[0] + " 1")    # as confirmed: move 1
+    res = bt.moves_from_text("1. e4 e5 2. Nf3 Nc6 Instead 1. d4 d5 2. c4", diagrams=[diagram],
+                             open_starts=[(0, diagram)])
+    assert len(res.games) == 1
+    first = res.games[0].board()
+    assert sorted(first.san(v.move) for v in res.games[0].variations) == ["d4", "e4"]
+    assert res.diagrams_found == 1
+
+
+def _find_from(node, *sans):
+    for san in sans:
+        move = node.board.parse_san(san)
+        node = next(c for c in node.children if c.move == move)
+    return node
+
+
 def test_game_from_a_position_keeps_its_setup_and_doubts():
     start = chess.Board(D22)
     root = bt.Node(start)

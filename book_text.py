@@ -27,7 +27,7 @@ missing were on a line the reader skipped where the page curls.
 
 Public API:
     available() -> bool
-    read_page_moves(page, diagrams, headers=None, tick=None, before=(), page_name, lines) -> PageMoves
+    read_page_moves(page, diagrams, headers=None, tick=None, before=(), page_name, lines, carried) -> PageMoves
     read_lines(page, exclude) -> List[TextLine]
     page_numbers(lines, size) -> (first, last) or None
     moves_from_text(text, starts, diagrams, headers, tick, before, page_name) -> PageMoves
@@ -59,6 +59,8 @@ NO_PIECE = "\u00ac"     # the picture says there is no figurine here: a pawn mov
 # Letters a reader may give for a piece: English, and the Italian D(onna),
 # T(orre), A(lfiere), C(avallo). Only a preference: legality decides.
 LETTERS = {"K": "K", "Q": "Q", "R": "R", "B": "B", "N": "N", "D": "Q", "T": "R", "A": "B", "C": "N"}
+# On a page in Italian R is the king (Re), the rook being T(orre)
+ITALIAN = {"R": "K", "D": "Q", "T": "R", "A": "B", "C": "N"}
 # Characters after which a square starts a new move (not the inside of one)
 _BEFORE_MOVE = "0123456789.!?+#()-,;:'\"\u2019\u201c\u201d"
 # A line read with less confidence is read again, enlarged
@@ -315,6 +317,8 @@ class Node:
         self.diagram: Optional[int] = None
         self.diagram_differs = 0          # squares where the diagram is not this position
         self.diagram_page = "the page"    # the page of the diagram, as the comment names it
+        self.from_diagram = False         # a root: a diagram without caption the text may start from
+        self.closed = False               # a line the text ended with ")"
         Node._count += 1
         self.order = Node._count
 
@@ -338,7 +342,8 @@ class Node:
             yield from c.walk()
 
 
-NUMBER = re.compile(r"(\d{1,3})(?!\d)\s?(\.\s?\.\s?\.|\.)?")
+# "3...", and "3...." as some books print it (Keres): Black's move
+NUMBER = re.compile(r"(\d{1,3})(?!\d)\s?(\.\s?\.\s?\.(?:\s?\.)?|\.)?")
 _PIECE_ORDER = {"N": 0, "B": 1, "R": 2, "Q": 3, "K": 4, None: 5}
 
 
@@ -356,7 +361,7 @@ def _number(s: str, i: int):
 
 
 def _black(m) -> bool:
-    return bool(m.group(2)) and len(m.group(2).replace(" ", "")) == 3
+    return bool(m.group(2)) and len(m.group(2).replace(" ", "")) >= 3
 
 
 def _forms(board: chess.Board, m: chess.Move) -> Tuple[List[str], Optional[str]]:
@@ -383,18 +388,25 @@ class _Option:
 
 
 _LETTER_MOVE = re.compile(r"(?<![A-Za-z])[KQRBNDTAC]x?[a-h][1-8]")
+_ITALIAN_MOVE = re.compile(r"(?<![A-Za-z])[DTAC]x?[a-h][1-8]")
+_ENGLISH_MOVE = re.compile(r"(?<![A-Za-z])[QBN]x?[a-h][1-8]")
 
 
-def _uses_letters(s: str) -> bool:
+def _uses_letters(s: str) -> Optional[str]:
     """The page writes the pieces with letters (Nf3, Cf3), not figurines: a
-    move without a letter is then a pawn's."""
+    move without a letter is then a pawn's. "it" when the letters are the
+    Italian ones (Tf1, Cf3: R is then the king), "en" otherwise, None for
+    figurines."""
     letters = len(_LETTER_MOVE.findall(s))
-    return letters > s.count(PIECE_HINT)
+    if letters <= s.count(PIECE_HINT):
+        return None
+    return "it" if len(_ITALIAN_MOVE.findall(s)) > len(_ENGLISH_MOVE.findall(s)) else "en"
 
 
-def _moves_here(board: chess.Board, s: str, i: int, letters: bool = False) -> List[_Option]:
+def _moves_here(board: chess.Board, s: str, i: int, letters: Optional[str] = None) -> List[_Option]:
     """The legal moves the text from i on can be, best first. `letters`: the
     page writes the pieces with letters (see _uses_letters)."""
+    table = ITALIAN if letters == "it" else {}
     j = i
     while j < len(s) and s[j] == " ":
         j += 1
@@ -431,7 +443,7 @@ def _moves_here(board: chess.Board, s: str, i: int, letters: bool = False) -> Li
             # for the knight's), it says a piece, not which
             p_hint = 0 if o.piece else 4
         elif o.hint and o.hint in LETTERS:
-            p_hint = 0 if o.piece == LETTERS[o.hint] else 9
+            p_hint = 0 if o.piece == table.get(o.hint, LETTERS[o.hint]) else 9
         elif o.hint == NO_PIECE:
             p_hint = 0 if o.piece is None else 4
         elif o.hint == PIECE_HINT:
@@ -452,10 +464,12 @@ def _after_move(s: str, i: int) -> int:
     return i
 
 
-def _simulate(node: Node, s: str, i: int, limit: int = 8, letters: bool = False) -> int:
+def _simulate(node: Node, s: str, i: int, limit: int = 8, letters: Optional[str] = None) -> float:
     """How many moves are read in a row from node, following the numbers that
-    continue it (and skipping the words in between)."""
-    count = 0
+    continue it (and skipping the words in between). On a page with letters,
+    a move whose piece is not the one printed (the king's "Kg2" for a bare
+    "g2") counts half; with figurines a sign lost or misread is common."""
+    count = 0.0
     b = node.board.copy()
     while i < len(s) and count < limit:
         m = _number(s, i)
@@ -467,7 +481,7 @@ def _simulate(node: Node, s: str, i: int, limit: int = 8, letters: bool = False)
         options = _moves_here(b, s, i, letters)
         if options:
             b.push(options[0].move)
-            count += 1
+            count += 0.5 if letters and options[0].key[1] else 1
             i = _after_move(s, options[0].end)
             continue
         k = i + 1
@@ -503,18 +517,24 @@ class Tree:
             yield from r.walk()
 
 
-def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int, int]] = None) -> Tree:
+def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int, int]] = None,
+          open_starts: Sequence[chess.Board] = ()) -> Tree:
     """The tree of moves of the text. `choices`: for the places where more than
-    one move fits the text (by their offset), which one to take."""
+    one move fits the text (by their offset), which one to take. `open_starts`:
+    the diagrams without a caption, roots after the `starts`."""
     choices = choices or {}
     letters = _uses_letters(s)
-    tree = Tree([Node(chess.Board())] + [Node(b.copy()) for b in starts])
+    opened = [Node(b.copy()) for b in open_starts]
+    for x in opened:
+        x.from_diagram = True
+    tree = Tree([Node(chess.Board())] + [Node(b.copy()) for b in starts] + opened)
     node, in_moves, i = tree.roots[0], False, 0
     stack: List[Node] = []            # open parentheses: where the line resumes
     while i < len(s):
         if s[i] == "(" and not s.startswith("(D", i):
             stack.append(node)
         elif s[i] == ")" and stack:
+            node.closed = True
             node = stack.pop()
         m = _number(s, i)
         if m:
@@ -529,13 +549,18 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
                     cand = others
             if cand:
                 end = m.end()
-                cand.sort(key=lambda x: (_distance(node, x), x.order))
+                # a line still open first (a number that comes back after a
+                # variation goes on with the line, not with the variation
+                # whose move it has already given; a line in parentheses is
+                # closed), then the nearest; a diagram without caption last
+                # (in a game book it shows a position of the game)
+                cand.sort(key=lambda x: (x.from_diagram, bool(x.children) or x.closed, _distance(node, x), x.order))
                 cand = cand[:6]
                 scores = [_simulate(x, s, end, letters=letters) for x in cand]
                 best = max(scores)
                 if best > 0:
                     # the nearest that reads almost as far as the best
-                    k = next(k for k, v in enumerate(scores) if v >= max(1, best - 1))
+                    k = next(k for k, v in enumerate(scores) if v >= max(min(1, best), best - 1))
                     node, in_moves, i = cand[k], True, end
                     continue
             i = m.end()
@@ -575,17 +600,19 @@ def _same_squares(a: chess.Board, b: chess.Board) -> int:
 
 def _score(tree: Tree, diagrams: Sequence[chess.Board]) -> float:
     """Moves read, minus the choices against the picture, plus, for every
-    diagram of the page, the squares in common with the closest position."""
-    nodes = list(tree.nodes())
+    diagram of the page, the squares in common with the closest position (not
+    the diagram itself, put as a root to start from)."""
+    nodes = [x for x in tree.nodes() if not x.from_diagram]
     return tree.read - 0.5 * tree.against + sum(max(_same_squares(x.board, d) for x in nodes) for d in diagrams)
 
 
 def reconstruct(s: str, starts: Sequence[chess.Board] = (), diagrams: Sequence[chess.Board] = (),
-                tick: Optional[Callable[[], None]] = None, seconds: float = SEARCH_SECONDS) -> Tree:
+                tick: Optional[Callable[[], None]] = None, seconds: float = SEARCH_SECONDS,
+                open_starts: Sequence[chess.Board] = ()) -> Tree:
     """The tree of the text, choosing where it is ambiguous the readings that
     get closest to the diagrams: one choice changed at a time, then two."""
     choices: Dict[int, int] = {}
-    tree = parse(s, starts)
+    tree = parse(s, starts, open_starts=open_starts)
     best = _score(tree, diagrams)
     deadline = time.monotonic() + seconds
     changed = True
@@ -603,7 +630,7 @@ def reconstruct(s: str, starts: Sequence[chess.Board] = (), diagrams: Sequence[c
                     tick()
                 trial = dict(choices)
                 trial.update(change)
-                t2 = parse(s, starts, trial)
+                t2 = parse(s, starts, trial, open_starts)
                 sc = _score(t2, diagrams)
                 if sc > best + 1e-9 and (better is None or sc > better[0]):
                     better = (sc, trial, t2)
@@ -626,6 +653,9 @@ class PageMoves:
     diagrams: int
     text: str
     last: Optional[chess.Board] = None    # the position after the last move read
+    # the diagrams of the page the text neither starts from nor reaches: their
+    # moves may be on the next page (Keres: the lower half of diagram 56)
+    left: List[int] = field(default_factory=list)
 
 
 def _graft(tree: Tree, keep: Optional[set] = None) -> List[Node]:
@@ -686,25 +716,41 @@ def _key(board: chess.Board) -> Tuple[str, bool]:
 def moves_from_text(text: str, starts: Sequence[Tuple[int, chess.Board]] = (),
                     diagrams: Sequence[chess.Board] = (), headers: Optional[Dict[str, str]] = None,
                     tick: Optional[Callable[[], None]] = None,
-                    before: Sequence[chess.Board] = (), page_name: str = "the page") -> PageMoves:
+                    before: Sequence[chess.Board] = (), page_name: str = "the page",
+                    open_starts: Sequence[Tuple[int, chess.Board]] = ()) -> PageMoves:
     """The games of a text. `starts`: (index of the diagram, position) the
     captions start from; `diagrams`: the positions of the page; `before`: the
     positions of the page before, best first (where its last line stopped),
     from which the moves of this page can go on; `page_name`: how the
-    comments name the page."""
+    comments name the page; `open_starts`: (index, position) of the diagrams
+    without a caption, from which the text may start too (a book of endings
+    or studies: "1. Ra5!" under the diagram)."""
     kept = [(i, b) for i, b in enumerate(before) if _key(b) != _key(chess.Board())]
     start_index = {k for k, _ in starts}
+    opened = [(k, b) for k, b in open_starts if k not in start_index]
     boards = list(diagrams)
-    tree = reconstruct(text, [b for _, b in kept] + [b for _, b in starts], boards, tick)
+    tree = reconstruct(text, [b for _, b in kept] + [b for _, b in starts], boards, tick,
+                       open_starts=[b for _, b in opened])
     continuation = {id(tree.roots[1 + n]): i for n, (i, _) in enumerate(kept)}
+    first_open = 1 + len(kept) + len(starts)
+    # a diagram the moves of the text reach is a diagram of the game, not a
+    # start: what was read from it is a number met by chance
+    reached = {x.board.board_fen() for x in tree.nodes() if x.parent is not None and not x.from_diagram}
+    for r in tree.roots[first_open:]:
+        if r.board.board_fen() in reached:
+            r.children = []
+    # a diagram the text started from is found
+    start_index |= {k for (k, _), r in zip(opened, tree.roots[first_open:]) if r.children}
     # which diagram each position shows (those not used as a start)
     found = 0
+    left = []
     nodes = [x for x in tree.nodes() if x.parent is not None]
     for k, d in enumerate(boards):
         if k in start_index:
             found += 1
             continue
         if not nodes:
+            left.append(k)
             continue
         best = max(nodes, key=lambda x: _same_squares(x.board, d))
         same = _same_squares(best.board, d)
@@ -713,6 +759,8 @@ def moves_from_text(text: str, starts: Sequence[Tuple[int, chess.Board]] = (),
             best.diagram_differs = 64 - same
             best.diagram_page = page_name
             found += 1
+        else:
+            left.append(k)
         if same == 64:
             # the moves that lead to the diagram are confirmed by it
             x = best
@@ -728,20 +776,26 @@ def moves_from_text(text: str, starts: Sequence[Tuple[int, chess.Board]] = (),
     moves = sum(1 for _ in nodes)
     doubtful = sum(1 for x in nodes if x.doubt)
     last = max(nodes, key=lambda x: x.order).board if nodes else None
-    return PageMoves(games, continued, moves, doubtful, found, len(diagrams), text, last)
+    return PageMoves(games, continued, moves, doubtful, found, len(diagrams), text, last, left)
 
 
 def read_page_moves(page: Image.Image, diagrams: Sequence[Tuple[Box, chess.Board]],
                     headers: Optional[Dict[str, str]] = None,
                     tick: Optional[Callable[[], None]] = None,
                     before: Sequence[chess.Board] = (), page_name: str = "the page",
-                    lines: Optional[Sequence[TextLine]] = None) -> PageMoves:
+                    lines: Optional[Sequence[TextLine]] = None,
+                    carried: Sequence[chess.Board] = ()) -> PageMoves:
     """The games of a page: its text read, its diagrams (box on the page, and
     the position read from it) to start from and to check against; `before`
     and `page_name` as in moves_from_text; `lines`: the text, when it was
-    read already (read_lines)."""
+    read already (read_lines); `carried`: the diagrams the page before left
+    without moves (PageMoves.left), from which the text may start too."""
     if lines is None:
         lines = read_lines(page, [b for b, _ in diagrams])
     text = normalise(" ".join(l.text for l in lines))
-    return moves_from_text(text, caption_starts(lines, diagrams), [b for _, b in diagrams],
-                           headers, tick, before, page_name)
+    starts = caption_starts(lines, diagrams)
+    captioned = {k for k, _ in starts}
+    open_starts = [(k, b) for k, (_, b) in enumerate(diagrams) if k not in captioned and b.is_valid()]
+    open_starts += [(len(diagrams) + i, b) for i, b in enumerate(carried) if b.is_valid()]
+    return moves_from_text(text, starts, [b for _, b in diagrams],
+                           headers, tick, before, page_name, open_starts)
