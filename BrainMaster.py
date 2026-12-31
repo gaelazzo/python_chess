@@ -52,6 +52,44 @@ def _admin_headers() -> Dict[str, str]:
     return {"X-Admin-Token": token} if token else {}
 
 
+# The key of the desktop program for BrainMaster (X-App-Key). It comes with the
+# installed program, never from the public repository: the release build
+# (.github/workflows/release.yml) writes it from the repository secret
+# BRAINMASTER_DESKTOP_KEY into this file, which chessMain.spec bundles; on a
+# developer's PC the file sits next to chessMain.py (it is in .gitignore). It is
+# the desktop's own key, not the site's: BrainMaster can disable it alone.
+DESKTOP_KEY_FILE = "brainmaster_key.txt"
+_desktop_key: Optional[str] = None
+
+
+def desktop_key() -> str:
+    """The desktop's key, read once: next to the program (a key put there by
+    hand wins), else inside the bundle. Empty when there is none."""
+    global _desktop_key
+    if _desktop_key is None:
+        _desktop_key = ""
+        folders = [BASE_PATH] + ([getattr(sys, "_MEIPASS")] if hasattr(sys, "_MEIPASS") else [])
+        for folder in folders:
+            path = os.path.join(folder, DESKTOP_KEY_FILE)
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as f:
+                    _desktop_key = f.read().strip()
+                break
+    return _desktop_key
+
+
+def _app_headers(headers: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    """The headers of a call of the desktop, with X-App-Key added when the
+    program has its key: a server with require_auth on wants it on every call,
+    register and list_courses included. No key = nothing added, as before. The
+    web does not go through here: it builds its own calls (web/py/lezioni.py)."""
+    out = dict(headers or {})
+    key = desktop_key()
+    if key:
+        out["X-App-Key"] = key
+    return out
+
+
 def ensure_registered() -> bool:
     """Register this installation with the BrainMaster service the first time it
     is actually needed.
@@ -69,7 +107,7 @@ def ensure_registered() -> bool:
     if getattr(config, "id_student", "") and getattr(config, "api_key", ""):
         return True
     try:
-        response = requests.post(f"{base_url}register", json={}, timeout=10)
+        response = requests.post(f"{base_url}register", json={}, headers=_app_headers(), timeout=10)
         if response.status_code == 200:
             data = response.json()
             config.id_student = data["id_student"]
@@ -97,7 +135,7 @@ def create_course(id_course:str):
 
 
     try:
-        response = requests.post(url, json=payload, headers=_admin_headers())
+        response = requests.post(url, json=payload, headers=_app_headers(_admin_headers()))
 
         # Check the result
         if response.status_code == 200:
@@ -126,7 +164,7 @@ def create_lesson(id_lesson:str, id_course:str, title:str, description:str):
     }
 
     try:
-        response = requests.post(url, json=payload, headers=_admin_headers())
+        response = requests.post(url, json=payload, headers=_app_headers(_admin_headers()))
 
         # Check the result
         if response.status_code == 200:
@@ -154,7 +192,7 @@ def add_question(id_course:str, id_test:str, id_lesson:str, id_question:str,
     }
 
     try:
-        response = requests.post(url, json=payload, headers=_admin_headers())
+        response = requests.post(url, json=payload, headers=_app_headers(_admin_headers()))
 
         # Check the result
         if response.status_code == 200:
@@ -181,7 +219,7 @@ def unlock_lesson(id_course:str, id_student:str, id_lesson:str)->bool:
     }
 
     try:
-        response = requests.post(url, json=payload, headers=_student_headers())
+        response = requests.post(url, json=payload, headers=_app_headers(_student_headers()))
 
         # Check the result
         if response.status_code == 200:
@@ -256,7 +294,7 @@ def ask_for_quiz(id_course:str, id_student:str):
     }
 
     try:
-        response = requests.post(url, json=payload, headers=_student_headers())
+        response = requests.post(url, json=payload, headers=_app_headers(_student_headers()))
 
         # Check the result
         if response.status_code in (200, 400):
@@ -301,7 +339,7 @@ def give_answers(id_course:str, action:int, answers:List[AnswerData]):
     }
 
     try:
-        response = requests.post(url, json=payload, headers=_student_headers())
+        response = requests.post(url, json=payload, headers=_app_headers(_student_headers()))
 
         # Check the result
         if response.status_code == 200:
@@ -360,7 +398,7 @@ def list_courses() -> List[str]:
     url = f'{config.base_url}list_courses'
 
     try:
-        response = requests.get(url)
+        response = requests.get(url, headers=_app_headers())
 
         # Check the result
         if response.status_code == 200:
@@ -386,7 +424,7 @@ def unlock_new_lesson(id_course:str)->str:
     }
 
     try:
-        response = requests.post(url, json=payload, headers=_student_headers())
+        response = requests.post(url, json=payload, headers=_app_headers(_student_headers()))
 
         # Check the result
         if response.status_code == 200:

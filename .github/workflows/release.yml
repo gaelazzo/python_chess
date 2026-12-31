@@ -38,6 +38,14 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt
 
+      - name: Write the desktop's BrainMaster key
+        # From the repository secret, into the file chessMain.spec bundles (it
+        # is in .gitignore). No secret = no file: the program then calls
+        # BrainMaster without X-App-Key.
+        env:
+          BRAINMASTER_DESKTOP_KEY: ${{ secrets.BRAINMASTER_DESKTOP_KEY }}
+        run: python -c "import os; k = os.environ.get('BRAINMASTER_DESKTOP_KEY', '').strip(); k and open('brainmaster_key.txt', 'w', encoding='utf-8').write(k)"
+
       - name: Build and package release artifact
         run: python release.py
 

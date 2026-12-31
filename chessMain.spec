@@ -10,6 +10,12 @@ datas += collect_data_files('pygame_menu')
 datas += collect_data_files('pygame_gui')
 # NOTE: do NOT bundle books/ -- it holds COMMERCIAL opening books (ChessBase/Fritz)
 # that must not be redistributed. The user downloads a free Polyglot book (INSTALL.md).
+# The desktop's BrainMaster key (BrainMaster.desktop_key): the release build writes
+# it from a repository secret; never in the repository. Without it the program
+# calls BrainMaster with no X-App-Key, as before.
+import os
+if os.path.exists('brainmaster_key.txt'):
+    datas += [('brainmaster_key.txt', '.')]
 
 # Dynamic imports that PyInstaller's static analysis does not detect.
 hiddenimports = [

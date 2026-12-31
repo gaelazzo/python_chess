@@ -3,6 +3,9 @@
 # Per-user config: personal paths + BrainMaster api_key/admin_token. Never commit;
 # the app generates a clean one from DEFAULT_CONFIG on first run.
 config.json
+# The desktop's BrainMaster key: written by the release build from a secret
+# (or put here by hand on a developer's PC). Never commit it.
+brainmaster_key.txt
 
 # Temporary files including undo
 *~
