@@ -255,6 +255,51 @@ def test_a_little_table_on_a_sloping_page():
     assert texts.index("deve essere giudicata vinta per il") < texts.index("1. ...") < texts.index("2. Rf2")
 
 
+def test_the_rows_of_a_little_table_are_marked():
+    # Keres p. 61: the table is indented from the text; "bile." ends a word
+    up = -0.21
+    lines = [bt.TextLine((1233.0, 528.0, 1610.0, 653.0), "perciò la posizione del diagr. n. 62", 0.9, up),
+             bt.TextLine((1287.0, 447.0, 1379.0, 502.0), "1. Re2", 0.9, -0.31),
+             bt.TextLine((1235.0, 558.0, 1613.0, 675.0), "deve essere giudicata vinta per il", 0.9, up),
+             _tl(1444, 636, 1511, 677, "Rh5"),
+             bt.TextLine((1241.0, 641.0, 1622.0, 751.0), "Nessuna mossa di pedone è gioca-", 0.9, up),
+             _tl(1310, 672, 1370, 700, "1. ..."),
+             _tl(1249, 734, 1301, 774, "bile."),
+             _tl(1310, 732, 1403, 783, "2. Rf2"),
+             _tl(1452, 716, 1521, 759, "Rh4"),
+             bt.TextLine((1244.0, 721.0, 1632.0, 829.0), "Se 2...Rh6 3. Re3 rientrando nella", 0.9, up)]
+    table = {l.text for l in bt.reading_order(lines) if l.table}
+    assert table == {"1. Re2", "1. ...", "Rh5", "2. Rf2", "Rh4"}
+
+
+def _table(text):
+    return bt.TextLine((0.0, 0.0, 10.0, 10.0), text, 0.9, table=True)
+
+
+def test_the_moves_of_a_little_table_are_the_main_line():
+    # Keres 62: the text tries 1. Rf4 first, the table gives the line of the book
+    diagram = chess.Board("6R1/8/7k/5p2/6p1/4K2p/8/8 w - - 0 1")
+    text = bt.joined([_tl(0, 0, 10, 10, "Non basta 1. Rf4 Rh7 2. Tg5 Rh6. Kopayev dà le seguenti analisi:"),
+                      _table("1. Re2"), _table("1. ..."), _table("Rh5"),
+                      _tl(0, 0, 10, 10, "Nessuna mossa di pedone è giocabile."),
+                      _table("2. Rf2"), _table("Rh4"), _tl(0, 0, 10, 10, "Se 2... Rh6 3. Re3."),
+                      _table("3. Tg7"), _table("f4")])
+    res = bt.moves_from_text(bt.normalise(text), diagrams=[diagram], open_starts=[(0, diagram)])
+    game, = [g for g in res.games if g.board().turn == chess.WHITE]
+    assert [n.san() for n in game.mainline()] == ["Ke2", "Kh5", "Kf2", "Kh4", "Rg7", "f4"]
+    assert [game.variations[1].san()] + [n.san() for n in game.variations[1].mainline()][:1] == ["Kf4", "Kh7"]
+
+
+def test_a_lone_move_of_a_little_table_goes_on_from_the_table():
+    # Keres 64: "1. ..." was lost, "g3" stands alone after a sentence
+    diagram = chess.Board("3R3K/8/8/1pk5/5pp1/8/8/8 w - - 0 1")
+    text = bt.joined([_table("1. Tg8!"), _tl(0, 0, 10, 10, "Il Nero non ha niente di meglio."),
+                      _table("g3"), _table("2. Tg4"), _table("b4"), _table("3. T:f4")])
+    res = bt.moves_from_text(bt.normalise(text), diagrams=[diagram], open_starts=[(0, diagram)])
+    game, = [g for g in res.games if g.board().turn == chess.WHITE]
+    assert [n.san() for n in game.mainline()] == ["Rg8", "g3", "Rg4", "b4", "Rxf4"]
+
+
 def test_the_caption_is_right_under_the_diagram():
     board = chess.Board("2rbr2k/p4ppp/3p1P2/1pqNp3/4P3/1PP2R2/P5PP/R3Q2K b - - 0 22")
     box = (48.0, 910.0, 456.0, 1337.0)

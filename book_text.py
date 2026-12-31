@@ -95,6 +95,17 @@ class TextLine:
     text: str
     score: float
     slope: float = 0.0      # how much the line goes down to the right (a curved page)
+    table: bool = False     # a row of a little table of moves: the main line (Keres)
+
+
+# The pieces of a little table of moves are marked so in the text read: the
+# moves between the two marks are the main line (characters no reader gives)
+TABLE_START, TABLE_END = "\x1e", "\x1f"
+
+
+def joined(lines: Sequence[TextLine]) -> str:
+    """The text of the lines, the pieces of the little tables marked."""
+    return " ".join(TABLE_START + l.text + TABLE_END if l.table else l.text for l in lines)
 
 
 _engine = None
@@ -348,6 +359,9 @@ def reading_order(lines: List[TextLine], width: Optional[int] = None) -> List[Te
     return out
 
 
+_TABLE_MOVE = re.compile(r"[a-h][1-8]|\d+\s?\.")
+
+
 def _rows(lines: List[TextLine], wide_ids: set) -> List[TextLine]:
     """The lines of one column top to bottom, the pieces of one line left to
     right. A short piece (a move of a little table) joins the piece it
@@ -411,6 +425,23 @@ def _rows(lines: List[TextLine], wide_ids: set) -> List[TextLine]:
         groups.setdefault(find(i), []).append(i)
     order = sorted(groups.values(), key=lambda g: min(bands[i][0] for i in g))
     rows = [[lines[i] for i in g] for g in order]
+    # a row of a little table: short pieces only, with a move, set in from the
+    # start of the lines of text beside it ("Re2." ending a sentence is not)
+    for row in rows:
+        for l in row:
+            l.table = False
+        if not wide or any(id(l) in wide_ids for l in row):
+            continue
+        if not _TABLE_MOVE.search(" ".join(l.text for l in row)):
+            continue
+        cy = sum((l.box[1] + l.box[3]) / 2 for l in row) / len(row)
+        near = min(wide, key=lambda w: abs((w.box[1] + w.box[3]) / 2 - cy))
+        # the height of the letters, not of the box of a sloping line
+        tall = min(max((l.box[3] - l.box[1]) - abs(l.slope) * (l.box[2] - l.box[0]), 0.3 * (l.box[3] - l.box[1]))
+                   for l in row)
+        if min(l.box[0] for l in row) > near.box[0] + tall:
+            for l in row:
+                l.table = True
     return [l for g in rows for l in sorted(g, key=lambda l: l.box[0])]
 
 
@@ -720,7 +751,23 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
     tree = Tree([Node(chess.Board())] + [Node(b.copy()) for b in starts] + opened)
     node, in_moves, i = tree.roots[0], False, 0
     stack: List[Node] = []            # open parentheses: where the line resumes
+    # where the text is a little table of moves (between TABLE_START and
+    # TABLE_END): its moves are the main line, wherever the text gave others first
+    in_table, table = False, []
+    for ch in s:
+        in_table = (in_table or ch == TABLE_START) and ch != TABLE_END
+        table.append(in_table)
+    starts_piece = {k for k, ch in enumerate(s) if ch == TABLE_START}
+    s = s.replace(TABLE_START, " ").replace(TABLE_END, " ")      # same places
+    last_table: Optional[Node] = None     # after the last move of a little table
     while i < len(s):
+        if i in starts_piece and not in_moves and last_table is not None and not _number(s, i + 1):
+            # a move alone in its column, its number lost by the reader
+            # ("1. ..." over "g3"): the answer to the last move of the table
+            if _moves_here(last_table.board, s, i + 1, letters):
+                node, in_moves = last_table, True
+                i += 1
+                continue
         if s[i] == "(" and not s.startswith("(D", i):
             stack.append(node)
         elif s[i] == ")" and stack:
@@ -777,6 +824,11 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
                         # nothing in the text or the picture told them apart
                         doubt = " or ".join(node.board.san(o.move) for o in options[:3])
                 node = node.child(pick.move)
+                if table[i]:
+                    # the main line: first among the moves of its position
+                    brothers = node.parent.children
+                    brothers.insert(0, brothers.pop(brothers.index(node)))
+                    last_table = node
                 node.printed = s[i:pick.end].strip().replace(PIECE_HINT, "?").replace(NO_PIECE, "")
                 if doubt and choices.get(i) is None:
                     node.doubt = doubt
@@ -1001,7 +1053,7 @@ def read_page_moves(page: Image.Image, diagrams: Sequence[Tuple[Box, chess.Board
     without moves (PageMoves.left), from which the text may start too."""
     if lines is None:
         lines = read_lines(page, [b for b, _ in diagrams])
-    text = normalise(" ".join(l.text for l in lines))
+    text = normalise(joined(lines))
     starts = caption_starts(lines, diagrams)
     captioned = {k for k, _ in starts}
     open_starts = [(k, b) for k, (_, b) in enumerate(diagrams) if k not in captioned and b.is_valid()]

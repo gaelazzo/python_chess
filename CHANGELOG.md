@@ -7,6 +7,16 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: le tabelline dei libri di finali**
+  (`book_text.py`): una riga di mosse rientrata rispetto al testo («1. Re2»,
+  «1. ...   Rh5», «2. Rf2   Rh4»), che a Keres serve per la linea del libro,
+  è la linea principale, e quello che il testo prova prima diventa una
+  variante; una mossa da sola all'inizio di una riga della tabellina («g3»,
+  se il «1. ...» davanti non si legge) continua dall'ultima mossa della
+  tabellina. Il rientro si misura con l'altezza delle lettere, non della riga
+  pendente. Keres pagine 57-63: 337 mosse invece di 309; 62 con la linea di
+  Kopayev, 1. Re2, come principale, e 64 tutto fino a 9. Tg1; libri di
+  partite, numeri di pagina e pagine in sequenza come prima.
 - **Le posizioni da un libro: i diagrammi dei libri di finali**
   (`book_text.py`): la didascalia di un diagramma sta nelle sue prime due
   righe sotto (le lettere delle colonne non contano): «Dopo 2.... h5» quattro
