@@ -165,6 +165,36 @@ def test_scanned_pdf_pages_are_read(tmp_path):
     assert len(bs.find_diagrams(pages[0])) == 1
 
 
+def test_a_phone_photo_is_turned_as_it_was_held(tmp_path):
+    page = render_page([MIDDLE])
+    sideways = page.rotate(90, expand=True)        # stored sideways, the phone says: turn it back
+    exif = Image.Exif()
+    exif[0x0112] = 6                               # orientation: turn 90 degrees clockwise to view
+    path = str(tmp_path / "photo.jpg")
+    sideways.save(path, exif=exif)
+    loaded = bs.load_pages(path)[0]
+    assert loaded.size == page.size
+    assert len(bs.find_diagrams(loaded)) == 1
+
+
+def test_a_page_photographed_sideways_is_turned_once(tmp_path, monkeypatch):
+    import book_import as bi
+    import book_text as bt
+    page = render_page([START, MIDDLE])
+    page.rotate(270, expand=True).save(str(tmp_path / "page1.png"))
+    asked = []
+    monkeypatch.setattr(bt, "available", lambda: True)
+    monkeypatch.setattr(bt, "turn_upright", lambda p: asked.append(p.size) or 90)
+    s = bi.BookSession("Test book", folder=str(tmp_path))
+    assert [d.index for d in s.pending()] == [0, 1]
+    assert s.pages_of("page1.png")[0].size == page.size
+    assert len(asked) == 1                          # found once, then remembered
+    again = bi.BookSession("Test book", folder=str(tmp_path))
+    assert again.turns == {"page1.png|0": 90}
+    assert again.pages_of("page1.png")[0].size == page.size
+    assert len(asked) == 1
+
+
 def test_page_files_in_natural_order(tmp_path):
     for name in ("p10.jpg", "p2.jpg", "p1.png", "notes.txt"):
         (tmp_path / name).write_bytes(b"")

@@ -63,7 +63,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import chess
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageOps
 
 # Every square is reduced to TILE x TILE by averaging: at this size the hatching
 # of the dark squares becomes an even grey, while the shape of a piece stays.
@@ -161,7 +161,8 @@ def load_pages(path: str) -> List[Image.Image]:
     pages = []
     try:
         while True:
-            pages.append(img.copy())
+            # a phone photo says how the phone was held: turned as it was seen
+            pages.append(ImageOps.exif_transpose(img.copy()))
             img.seek(img.tell() + 1)
     except EOFError:
         pass

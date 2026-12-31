@@ -126,6 +126,8 @@ class BookSession:
         self.pages: Dict[str, dict] = {}
         # page -> the page numbers printed on it, [first, last], or None if none seen
         self.numbers: Dict[str, Optional[List[int]]] = {}
+        # page -> how much it is turned to stand upright (a book photographed sideways)
+        self.turns: Dict[str, int] = {}
         path = os.path.join(self.folder, STATE_FILE)
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
@@ -134,17 +136,33 @@ class BookSession:
             self.boards = saved.get("boards", {})
             self.pages = saved.get("pages", {})
             self.numbers = saved.get("numbers", {})
+            self.turns = saved.get("turns", {})
         self.saved = 0
 
     # ---- what to do
     def files(self) -> List[str]:
         return book_scan.page_files(self.folder)
 
+    def pages_of(self, file: str) -> list:
+        """The pages of a file, upright: a page photographed sideways is
+        turned, as its text says (found once, then remembered)."""
+        import book_text
+        pages = book_scan.load_pages(os.path.join(self.folder, file))
+        out = []
+        for pi, page in enumerate(pages):
+            key = f"{file}|{pi}"
+            if key not in self.turns and book_text.available():
+                self.turns[key] = book_text.turn_upright(page)
+                self._write()
+            angle = self.turns.get(key, 0)
+            out.append(page.rotate(angle, expand=True) if angle else page)
+        return out
+
     def pending(self) -> Iterator[Diagram]:
         """The diagrams not done yet, page after page."""
         for file in self.files():
             try:
-                pages = book_scan.load_pages(os.path.join(self.folder, file))
+                pages = self.pages_of(file)
             except Exception as ex:      # a file that is not a page: skip it, say why
                 print(f"book_import: {file}: {ex}")
                 continue
@@ -207,7 +225,7 @@ class BookSession:
         path = os.path.join(self.folder, STATE_FILE)
         with open(path + ".tmp", "w", encoding="utf-8") as f:
             json.dump({"diagrams": self.state, "boards": self.boards, "pages": self.pages,
-                       "numbers": self.numbers}, f, indent=1)
+                       "numbers": self.numbers, "turns": self.turns}, f, indent=1)
         os.replace(path + ".tmp", path)
 
     # ---- learning and saving
@@ -696,7 +714,7 @@ def run_moves(name: str) -> None:
     try:
         for file in session.files():
             try:
-                book_pages = book_scan.load_pages(os.path.join(session.folder, file))
+                book_pages = session.pages_of(file)
             except Exception as ex:
                 print(f"book_import: {file}: {ex}")
                 continue
@@ -724,7 +742,7 @@ def run_moves(name: str) -> None:
         if bp.key in session.state:
             continue
         if loaded[0] != bp.file:
-            loaded = (bp.file, book_scan.load_pages(os.path.join(session.folder, bp.file)))
+            loaded = (bp.file, session.pages_of(bp.file))
         page = loaded[1][bp.index]
         # a page missing in between: what follows does not go on from before it
         before_key = None if bp.key in missing or before_page is None else before_page.key

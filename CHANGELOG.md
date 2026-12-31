@@ -7,6 +7,15 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: le foto di traverso** (`book_scan.py`,
+  `book_text.py`, `book_import.py`): una foto del telefono si gira come il
+  telefono era tenuto (l'orientamento scritto nella foto); una pagina
+  fotografata di traverso, o capovolta, si raddrizza da sola: il lettore del
+  testo legge il centro della pagina senza girare lui le righe, le righe più
+  larghe che alte dicono dritta o capovolta da di traverso, e dei due versi
+  rimasti vince quello con più righe lette con sicurezza. Il verso di ogni
+  pagina si trova una volta e si ricorda nello stato del libro. Provato su 19
+  foto (16 dritte, 3 doppie pagine di Keres di traverso): tutte giuste.
 - **Le posizioni da un libro: la pagina curva e la pagina accanto**
   (`book_text.py`): un numero di pagina che tocca il bordo della foto non
   conta (il «[161]» di un altro libro sul tavolo faceva credere mancanti le

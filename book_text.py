@@ -108,6 +108,38 @@ def _reader():
     return _engine
 
 
+def turn_upright(page: Image.Image) -> int:
+    """How much to turn the page (counterclockwise, degrees: 0, 90, 180, 270,
+    for Image.rotate) for its text to stand upright: a book photographed
+    sideways. The text of the middle of the page is read without the
+    reader's own turning of the lines upside down: lines wider than tall
+    tell upright or upside down from sideways, and of the two ways left the
+    one whose lines read surely."""
+    engine = _reader()
+
+    def read(angle: int):
+        img = page.rotate(angle, expand=True) if angle else page
+        w, h = img.size
+        crop = np.asarray(img.crop((w // 4, h // 4, 3 * w // 4, 3 * h // 4)).convert("RGB"))
+        r = engine(crop, use_cls=False)
+        if r.txts is None or r.boxes is None:
+            return 0, 0, 0
+        boxes = [_corners(b) for b in r.boxes]
+        wide = sum(1 for b in boxes if b[2] - b[0] > b[3] - b[1])
+        return len(boxes), wide, sum(1 for s in r.scores if s > 0.9)
+
+    lines, wide, sure = read(0)
+    if lines < 3:
+        return 0
+    if 2 * wide >= lines:
+        # upright, or upside down
+        if 2 * sure >= lines:
+            return 0
+        return 180 if read(180)[2] > sure else 0
+    # sideways (a tall line is read turned anyway: the count does not say which way)
+    return 90 if read(90)[2] >= read(270)[2] else 270
+
+
 def _corners(points) -> Box:
     xs = [q[0] for q in points]
     ys = [q[1] for q in points]
