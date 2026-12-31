@@ -237,6 +237,60 @@ def test_a_little_table_on_a_curved_page():
         "Approfittando del fatto che il Nero"]
 
 
+def test_a_little_table_on_a_sloping_page():
+    # Keres p. 61, near the spine: the lines go up to the right, "Rh5" sits
+    # higher than "1. ..." but on its line, under "deve essere ... per il"
+    up = -0.21
+    lines = [bt.TextLine((1235.0, 558.0, 1613.0, 675.0), "deve essere giudicata vinta per il", 0.9, up),
+             _tl(1444, 636, 1511, 677, "Rh5"),
+             bt.TextLine((1241.0, 641.0, 1622.0, 751.0), "Nessuna mossa di pedone è gioca-", 0.9, up),
+             _tl(1310, 672, 1370, 700, "1. ..."),
+             _tl(1249, 734, 1301, 774, "bile."),
+             _tl(1310, 732, 1403, 783, "2. Rf2"),
+             _tl(1452, 716, 1521, 759, "Rh4"),
+             bt.TextLine((1244.0, 721.0, 1632.0, 829.0), "Se 2...Rh6 3. Re3 rientrando nella", 0.9, up)]
+    texts = [l.text for l in bt.reading_order(lines)]
+    assert texts.index("1. ...") + 1 == texts.index("Rh5")
+    assert texts.index("2. Rf2") + 1 == texts.index("Rh4")
+    assert texts.index("deve essere giudicata vinta per il") < texts.index("1. ...") < texts.index("2. Rf2")
+
+
+def test_the_caption_is_right_under_the_diagram():
+    board = chess.Board("2rbr2k/p4ppp/3p1P2/1pqNp3/4P3/1PP2R2/P5PP/R3Q2K b - - 0 22")
+    box = (48.0, 910.0, 456.0, 1337.0)
+    # the letters of the files, the number of the diagram, the caption
+    lines = [_tl(358, 1341, 390, 1371, "g"), _tl(140, 1378, 356, 1423, "Diagramma 40"),
+             _tl(79, 1418, 421, 1471, "Posizione dopo 22 ¬f5-f6")]
+    (k, start), = bt.caption_starts(lines, [(box, board)])
+    assert start.turn == chess.BLACK and start.fullmove_number == 22
+    # Keres: the players, then the text: "Dopo 2...." four lines under is not a caption
+    box = (497.0, 301.0, 839.0, 667.0)
+    lines = [_tl(539, 679, 784, 720, "Lehner-Rotschild, 1881"), _tl(487, 736, 719, 775, "con lo stesso risultato."),
+             _tl(555, 764, 619, 801, "1. ..."), _tl(687, 761, 743, 794, "Re5"),
+             _tl(484, 811, 834, 854, "Dopo 2.... h5 3. Te8+ Rf5 4. Rd4")]
+    assert bt.caption_starts(lines, [(box, chess.Board("7R/7p/1K1k4/8/5p2/8/8/8 b - - 0 1"))]) == []
+
+
+def test_a_diagram_its_own_moves_come_back_to_is_still_a_start():
+    # Keres 62: "Se 2... Rh6 3. Re3, back to the position of the diagram"
+    diagram = chess.Board("6R1/8/7k/5p2/6p1/4K2p/8/8 w - - 0 1")
+    res = bt.moves_from_text(bt.normalise("1. Re2 Rh5 2. Rf2 Rh6 3. Re3 Rh5"), diagrams=[diagram],
+                             open_starts=[(0, diagram)])
+    assert len(res.games) == 1
+    assert [n.san() for n in res.games[0].mainline()] == ["Ke2", "Kh5", "Kf2", "Kh6", "Ke3", "Kh5"]
+
+
+def test_a_diagram_with_the_other_side_to_move():
+    # Keres 63, Black to move; "Se invece muove il Bianco è patta. 1. Rh1!"
+    diagram = chess.Board("8/8/8/8/5pk1/6p1/6Kp/5R2 b - - 0 1")
+    text = bt.normalise("1. ... f3+! 2. T:f3 h1=D+ 3. R:h1 R:f3 Se invece muove il Bianco è patta. "
+                        "1. Rh1! f3 2. T:f3 R:f3 stallo.")
+    res = bt.moves_from_text(text, diagrams=[diagram], open_starts=[(0, diagram)])
+    lines = {g.board().turn: [n.san() for n in g.mainline()] for g in res.games}
+    assert lines[chess.BLACK] == ["f3+", "Rxf3", "h1=Q+", "Kxh1", "Kxf3"]
+    assert lines[chess.WHITE] == ["Kh1", "f3", "Rxf3", "Kxf3"]
+
+
 def test_the_facing_page_cut_by_the_photo_is_left_out():
     text = [_tl(790, 100 + 50 * k, 1370, 140 + 50 * k, f"riga {k} del testo della pagina") for k in range(4)]
     # pieces of lines, slanted: as tall as two lines

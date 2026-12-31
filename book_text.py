@@ -94,6 +94,7 @@ class TextLine:
     box: Box
     text: str
     score: float
+    slope: float = 0.0      # how much the line goes down to the right (a curved page)
 
 
 _engine = None
@@ -213,7 +214,9 @@ def read_lines(page: Image.Image, exclude: Sequence[Box] = ()) -> List[TextLine]
         text = _mark(text, chars, grey)
         if score < REREAD_BELOW:
             text, score = _reread(engine, rgb, box, text, score)
-        lines.append(TextLine(box, text, float(score)))
+        (lx, ly), (rx, ry) = points[0][:2], points[1][:2]
+        slope = float(ry - ly) / float(rx - lx) if rx - lx > 1 else 0.0
+        lines.append(TextLine(box, text, float(score), slope))
     return reading_order(lines, page.width)
 
 
@@ -352,7 +355,10 @@ def _rows(lines: List[TextLine], wide_ids: set) -> List[TextLine]:
     move "Rh5" overlaps also the line of text above, but less than "2. Rb7".
     Two pieces of one line stand side by side, not one above the other; two
     short pieces join when each is the other's best ("6. ..  Rc4", not the
-    "7. Rd7!" just under "6. ..", that overlaps "Rc4" a little less)."""
+    "7. Rd7!" just under "6. ..", that overlaps "Rc4" a little less).
+    On a page bent near the spine the lines slope: the heights are compared
+    along the slope of the lines of text (their own, the middle one of the
+    column for a short piece), as if the page were flat."""
     parent = list(range(len(lines)))
 
     def find(i):
@@ -361,6 +367,26 @@ def _rows(lines: List[TextLine], wide_ids: set) -> List[TextLine]:
             i = parent[i]
         return i
 
+    wide = [l for l in lines if id(l) in wide_ids]
+    middle = float(np.median([(l.box[0] + l.box[2]) / 2 for l in lines])) if lines else 0.0
+
+    def slope(l: TextLine) -> float:
+        """A line of text its own; a short piece that of the nearest line of
+        text (the page bends: flat at the top, sloping lower down)."""
+        if id(l) in wide_ids or not wide:
+            return l.slope if id(l) in wide_ids else 0.0
+        cy = (l.box[1] + l.box[3]) / 2
+        return min(wide, key=lambda w: abs((w.box[1] + w.box[3]) / 2 - cy)).slope
+
+    def band(l: TextLine) -> Tuple[float, float]:
+        """Top and bottom of the line where the middle of the column is."""
+        x0, y0, x1, y1 = l.box
+        s = slope(l)
+        tall = max((y1 - y0) - abs(s) * (x1 - x0), 0.3 * (y1 - y0))
+        centre = (y0 + y1) / 2 + s * (middle - (x0 + x1) / 2)
+        return centre - tall / 2, centre + tall / 2
+
+    bands = [band(l) for l in lines]
     best: Dict[int, int] = {}
     for i, a in enumerate(lines):
         if id(a) in wide_ids:
@@ -372,17 +398,19 @@ def _rows(lines: List[TextLine], wide_ids: set) -> List[TextLine]:
             across = min(a.box[2], b.box[2]) - max(a.box[0], b.box[0])
             if across > 0.3 * min(a.box[2] - a.box[0], b.box[2] - b.box[0]):
                 continue
-            over = min(a.box[3], b.box[3]) - max(a.box[1], b.box[1])
-            s = over / max(1.0, min(a.box[3] - a.box[1], b.box[3] - b.box[1]))
+            (a0, a1), (b0, b1) = bands[i], bands[j]
+            over = min(a1, b1) - max(a0, b0)
+            s = over / max(1.0, min(a1 - a0, b1 - b0))
             if s > share:
                 best[i], share = j, s
     for i, j in best.items():
         if id(lines[j]) in wide_ids or best.get(j) == i:
             parent[find(i)] = find(j)
-    groups: Dict[int, List[TextLine]] = {}
-    for i, l in enumerate(lines):
-        groups.setdefault(find(i), []).append(l)
-    rows = sorted(groups.values(), key=lambda g: min(l.box[1] for l in g))
+    groups: Dict[int, List[int]] = {}
+    for i in range(len(lines)):
+        groups.setdefault(find(i), []).append(i)
+    order = sorted(groups.values(), key=lambda g: min(bands[i][0] for i in g))
+    rows = [[lines[i] for i in g] for g in order]
     return [l for g in rows for l in sorted(g, key=lambda l: l.box[0])]
 
 
@@ -417,10 +445,27 @@ def caption_starts(lines: Sequence[TextLine], diagrams: Sequence[Tuple[Box, ches
     for k, (box, board) in enumerate(diagrams):
         x0, y0, x1, y1 = box
         height = y1 - y0
-        for line in lines:
-            lx0, ly0, lx1, _ = line.box
+        # the caption is right under the diagram: its first two lines (the
+        # players, "Position after ..."), not the text further down ("Dopo
+        # 2.... h5 3. Te8+" in Keres, four lines under); the letters of the
+        # files, under the board, are not a line
+        under = sorted((l for l in lines if y1 <= l.box[1] <= y1 + 0.5 * height and l.box[0] < x1 and l.box[2] > x0
+                        and len(l.text.strip()) > 1),
+                       key=lambda l: l.box[1])
+        rows: List[TextLine] = []
+        count, bottom = 0, None
+        for l in under:
+            if bottom is None or l.box[1] > bottom - 0.5 * (l.box[3] - l.box[1]):
+                count += 1                     # a new row
+                if count > 2:
+                    break
+                bottom = l.box[3]
+            else:
+                bottom = max(bottom, l.box[3])
+            rows.append(l)
+        for line in rows:
             m = CAPTION.search(line.text)
-            if m and y1 <= ly0 <= y1 + 0.5 * height and lx0 < x1 and lx1 > x0:
+            if m:
                 n, black_moved = int(m.group(1)), bool(m.group(2))
                 b = chess.Board(None)
                 b.set_piece_map(board.piece_map())
@@ -700,9 +745,11 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
                 # closed), then the nearest; a diagram without caption last
                 # (in a game book it shows a position of the game)
                 cand.sort(key=lambda x: (x.from_diagram, bool(x.children) or x.closed, _distance(node, x), x.order))
-                # and the positions the moves of this page reached, even past
-                # many open ones of other games (the page before left ninety)
-                cand = cand[:6] + [x for x in cand[6:] if x.parent is not None][:6]
+                # and the positions the moves of this page reached, and its
+                # diagrams, even past many open ones of other games (the page
+                # before left ninety)
+                cand = (cand[:6] + [x for x in cand[6:] if x.parent is not None and not x.from_diagram][:6]
+                        + [x for x in cand[6:] if x.from_diagram])
                 scores = [_simulate(x, s, end, letters=letters) for x in cand]
                 best = max(scores)
                 if best > 0:
@@ -875,16 +922,31 @@ def moves_from_text(text: str, starts: Sequence[Tuple[int, chess.Board]] = (),
     kept = [(i, b) for i, b in enumerate(before) if _key(b) != _key(chess.Board())]
     start_index = {k for k, _ in starts}
     opened = [(k, b) for k, b in open_starts if k not in start_index]
+    # and the same diagrams with the other side to move, after them: a book of
+    # endings tells what happens then too ("Se invece muove il Bianco è
+    # patta. 1. Rh1!")
+    for k, b in list(opened):
+        other = b.copy(stack=False)
+        other.turn = not b.turn
+        other.ep_square = None
+        if other.is_valid():
+            opened.append((k, other))
     boards = list(diagrams)
     tree = reconstruct(text, [b for _, b in kept] + [b for _, b in starts], boards, tick,
                        open_starts=[b for _, b in opened])
     continuation = {id(tree.roots[1 + n]): i for n, (i, _) in enumerate(kept)}
     first_open = 1 + len(kept) + len(starts)
     # a diagram the moves of the text reach is a diagram of the game, not a
-    # start: what was read from it is a number met by chance
-    reached = {x.board.board_fen() for x in tree.nodes() if x.parent is not None and not x.from_diagram}
+    # start: what was read from it is a number met by chance. Its own moves
+    # coming back to it do not count (Keres 62: "3. Re3, back to the
+    # position of the diagram with Black to move")
+    reached: Dict[str, set] = {}
+    for root in tree.roots:
+        for x in root.walk():
+            if x.parent is not None and not x.from_diagram:
+                reached.setdefault(x.board.board_fen(), set()).add(id(root))
     for r in tree.roots[first_open:]:
-        if r.board.board_fen() in reached:
+        if reached.get(r.board.board_fen(), set()) - {id(r)}:
             r.children = []
     # a diagram the text started from is found
     start_index |= {k for (k, _), r in zip(opened, tree.roots[first_open:]) if r.children}

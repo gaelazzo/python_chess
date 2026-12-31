@@ -7,6 +7,21 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: i diagrammi dei libri di finali**
+  (`book_text.py`): la didascalia di un diagramma sta nelle sue prime due
+  righe sotto (le lettere delle colonne non contano): «Dopo 2.... h5» quattro
+  righe più giù, nel testo, faceva del diagramma di Keres 61 una posizione di
+  partita, col tratto e il numero sbagliati; i diagrammi della pagina sono
+  sempre fra le posizioni da cui un numero può partire, anche dopo le linee
+  aperte delle pagine prima; un diagramma resta una partenza se a tornarci
+  sono le sue stesse mosse («3. Re3, rientrando nella posizione di
+  partenza»); ogni diagramma si prova anche col tratto all'altro colore («Se
+  invece muove il Bianco è patta. 1. Rh1!»); su una pagina curva le righe si
+  confrontano lungo la loro pendenza (quella della riga di testo più vicina,
+  per una mossa corta), e «1. ... Rh5» resta una riga. Keres pagine 57-63:
+  10 partite e 309 mosse invece di 6 e 201; 61 e 63 (coi due tratti) come nel
+  libro, 62 con l'analisi di Kopayev; libri di partite, numeri di pagina e
+  pagine in sequenza come prima.
 - **Le posizioni da un libro: le foto di traverso** (`book_scan.py`,
   `book_text.py`, `book_import.py`): una foto del telefono si gira come il
   telefono era tenuto (l'orientamento scritto nella foto); una pagina
