@@ -203,5 +203,42 @@ def test_a_new_game_on_the_next_page_stays_a_new_game():
     assert [n.san() for n in second.games[0].mainline()] == ["d4", "d5", "c4", "dxc4"]
 
 
+def _text(text, x0, y0, x1, y1):
+    return bt.TextLine((float(x0), float(y0), float(x1), float(y1)), text, 1.0)
+
+
+def _column(x0, x1, top=200, bottom=1700):
+    return [_text("some words of the book, 12. Nf3", x0, y, x1, y + 40) for y in range(top, bottom, 60)]
+
+
+def test_the_page_number_at_the_foot_of_the_page():
+    size = (1600, 2200)
+    assert bt.page_numbers(_column(200, 1400) + [_text("41", 1300, 1800, 1340, 1840)], size) == (41, 41)
+    assert bt.page_numbers(_column(200, 1400) + [_text("[76]", 700, 1800, 780, 1850)], size) == (76, 76)
+    assert bt.page_numbers(_column(200, 1400) + [_text("12", 700, 80, 740, 120)], size) == (12, 12)    # at the top
+    assert bt.page_numbers(_column(200, 1400), size) is None
+
+
+def test_a_double_page_has_two_numbers():
+    size = (1600, 2200)
+    lines = _column(100, 700) + _column(900, 1500) + [_text("84 \u2014", 120, 1800, 180, 1840),
+                                                      _text("\u2014 85", 1400, 1800, 1460, 1840)]
+    assert bt.page_numbers(lines, size) == (84, 85)
+
+
+def test_what_is_not_a_page_number():
+    size = (1600, 2200)
+    body = _column(200, 1400)
+    # the numbers of the problems of a page, a series
+    problems = [_text(str(n), 300 + 400 * (k % 3), 1800, 360 + 400 * (k % 3), 1840) for k, n in enumerate((295, 296, 297))]
+    assert bt.page_numbers(body + problems, size) is None
+    # a numbered diagram, cut by the edge of the photo, a number beside other words
+    assert bt.page_numbers(body + [_text("340.", 700, 1800, 760, 1840)], size) is None
+    assert bt.page_numbers(body + [_text("349", 1550, 1800, 1598, 1840)], size) is None
+    assert bt.page_numbers(body + [_text("96", 700, 1800, 740, 1840), _text("2", 680, 1800, 698, 1840)], size) is None
+    # a number with text under it is inside the page
+    assert bt.page_numbers(body + [_text("8", 700, 1000, 720, 1040)], size) is None
+
+
 def test_figurines_in_the_text_become_hints():
     assert bt.normalise("2.\u2658f3 \u2013 \u00d7") == f"2.{F}f3 - x"

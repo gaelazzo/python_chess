@@ -7,6 +7,19 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: il numero stampato sulla pagina**
+  (`book_text.py`, `book_import.py`): le pagine si mettono in ordine col
+  numero stampato in fondo (o in cima), non col nome del file: le foto del
+  telefono («IMG_20261231_…») e una pagina rifatta più tardi vanno al loro
+  posto. Una doppia pagina ha due numeri (84–85). Dove il numero non si vede
+  resta l'ordine dei nomi. Una pagina mancante si vede: la partita non
+  continua attraverso il buco, e il riepilogo dice quali pagine mancano. Una
+  pagina fotografata due volte si legge una volta sola. Nelle partite le
+  pagine hanno il loro numero: «Pages» nell'intestazione («41-43»), «continues
+  on page 42» e «diagram 1 of page 41» nei commenti. Su tredici foto vere di
+  cinque libri: il numero giusto in tutte le undici dove è stampato (anche
+  «[76]», «84 —», «— 85»), e nessun numero nelle due che non lo mostrano,
+  dove i numeri dei problemi (295, 304…) non vengono presi per pagine.
 - **Le posizioni da un libro: le partite che continuano nella pagina dopo**
   (`book_text.py`, `book_import.py`): le pagine si leggono in sequenza,
   nell'ordine dei nomi dei file. Le mosse che riprendono da dove la pagina

@@ -27,7 +27,9 @@ missing were on a line the reader skipped where the page curls.
 
 Public API:
     available() -> bool
-    read_page_moves(page, diagrams, headers=None, tick=None, before=(), page_name) -> PageMoves
+    read_page_moves(page, diagrams, headers=None, tick=None, before=(), page_name, lines) -> PageMoves
+    read_lines(page, exclude) -> List[TextLine]
+    page_numbers(lines, size) -> (first, last) or None
     moves_from_text(text, starts, diagrams, headers, tick, before, page_name) -> PageMoves
     extend(pgn_node, root, note=None)
 
@@ -202,6 +204,53 @@ def _reread(engine, rgb: np.ndarray, box: Box, text: str, score: float) -> Tuple
     if new_score <= score:
         return text, score
     return " ".join(_mark(r.txts[k], r.word_results[k], g2) for k in keep), new_score
+
+
+# The number printed in the margin: "41", "[76]", "84 —", "— 85", "-25"
+_PAGE_NUMBER = re.compile(r"[\s\[\]()|\-\u2013\u2014]*(\d{1,4})[\s\[\]()|\-\u2013\u2014]*")
+_LONE_NUMBER = re.compile(r"\W*(\d{1,4})\.?\W*")
+
+
+def page_numbers(lines: Sequence[TextLine], size: Tuple[int, int]) -> Optional[Tuple[int, int]]:
+    """The page numbers printed on the photo: (first, last), the same twice for
+    one page, two in a row for a double page (84 on the left, 85 on the right).
+    None when none is seen. A page number stands alone on its line, at the
+    bottom (or top) of its column, without a dot ("340." numbers a diagram); it
+    is not one of a series of numbers close to each other (the problems of a
+    page: 280, 281... 289), nor cut by the edge of the photo."""
+    width, height = size
+    lone = [int(m.group(1)) for m in (_LONE_NUMBER.fullmatch(l.text) for l in lines) if m]
+    found = []
+    for l in lines:
+        m = _PAGE_NUMBER.fullmatch(l.text)
+        if not m or l.score < 0.8:
+            continue
+        n = int(m.group(1))
+        x0, y0, x1, y1 = l.box
+        if n == 0 or x0 <= 2 or x1 >= width - 3:
+            continue
+        if sum(1 for v in lone if v != n and abs(v - n) <= 15) >= 2:
+            continue
+        # alone on its line: nothing at the same height close beside it (a
+        # slanted line above, wider, is not beside)
+        tall = y1 - y0
+        if any(o is not l and min(o.box[3], y1) - max(o.box[1], y0) > tall / 2
+               and (x1 - 3 <= o.box[0] < x1 + 2 * tall or x0 - 2 * tall < o.box[2] <= x0 + 3) for o in lines):
+            continue
+        band = [o for o in lines if o is not l and o.box[0] < x1 + 200 and o.box[2] > x0 - 200]
+        below = sum(1 for o in band if o.box[1] > y1 - 5)
+        above = sum(1 for o in band if o.box[3] < y0 + 5)
+        middle = (y0 + y1) / 2
+        if (middle > height / 2 and below <= 1) or (middle <= height / 2 and above <= 1):
+            found.append((n, (x0 + x1) / 2))
+    if not found:
+        return None
+    found.sort(key=lambda f: f[1])
+    for (a, xa), (b, xb) in zip(found, found[1:]):
+        if b == a + 1:
+            return a, b
+    n = found[0][0] if len(found) == 1 else max(found, key=lambda f: sum(1 for g in found if g[0] == f[0]))[0]
+    return n, n
 
 
 def reading_order(lines: List[TextLine]) -> List[TextLine]:
@@ -685,11 +734,14 @@ def moves_from_text(text: str, starts: Sequence[Tuple[int, chess.Board]] = (),
 def read_page_moves(page: Image.Image, diagrams: Sequence[Tuple[Box, chess.Board]],
                     headers: Optional[Dict[str, str]] = None,
                     tick: Optional[Callable[[], None]] = None,
-                    before: Sequence[chess.Board] = (), page_name: str = "the page") -> PageMoves:
+                    before: Sequence[chess.Board] = (), page_name: str = "the page",
+                    lines: Optional[Sequence[TextLine]] = None) -> PageMoves:
     """The games of a page: its text read, its diagrams (box on the page, and
     the position read from it) to start from and to check against; `before`
-    and `page_name` as in moves_from_text."""
-    lines = read_lines(page, [b for b, _ in diagrams])
+    and `page_name` as in moves_from_text; `lines`: the text, when it was
+    read already (read_lines)."""
+    if lines is None:
+        lines = read_lines(page, [b for b, _ in diagrams])
     text = normalise(" ".join(l.text for l in lines))
     return moves_from_text(text, caption_starts(lines, diagrams), [b for _, b in diagrams],
                            headers, tick, before, page_name)

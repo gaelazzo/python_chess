@@ -239,6 +239,51 @@ def test_the_games_of_the_page_before_are_found_again(tmp_path, monkeypatch):
     assert bi._page_before(again, "moves|p1.jpg|0") == ({}, [], [])
 
 
+def _pages(*numbers):
+    import book_import as bi
+    return [bi.BookPage(f"moves|IMG_{k}.jpg|0", f"IMG_{k}.jpg", 0, 1, n, k) for k, n in enumerate(numbers)]
+
+
+def test_pages_go_in_the_order_printed_on_them():
+    import book_import as bi
+    # a page taken again later goes back to its place; a page without a
+    # number stays after the page before it in the order of the files
+    pages = _pages((41, 41), (43, 43), None, (42, 42))
+    sequence, twice, missing = bi.book_order(pages, set())
+    assert [p.number for p in sequence] == [(41, 41), (42, 42), (43, 43), None]
+    assert twice == [] and missing == {}
+
+
+def test_a_missing_page_is_seen():
+    import book_import as bi
+    pages = _pages((84, 85), (86, 86), (90, 90))
+    sequence, twice, missing = bi.book_order(pages, set())
+    assert missing == {pages[2].key: [87, 88, 89]}       # 84-85 is a double page: nothing missing before 86
+    assert bi._ranges([42, 43, 44, 50]) == "42-44, 50"
+
+
+def test_a_page_photographed_twice_is_read_once():
+    import book_import as bi
+    pages = _pages((41, 41), (42, 42), (41, 41))
+    sequence, twice, missing = bi.book_order(pages, set())
+    assert [p.order for p in sequence] == [2, 1]            # the later photo of 41
+    assert twice == [(pages[0], pages[2])]
+    sequence, twice, _ = bi.book_order(pages, {pages[0].key})
+    assert [p.order for p in sequence] == [0, 1]            # the one already read stays
+    assert twice == [(pages[2], pages[0])]
+
+
+def test_the_pages_of_a_game_and_the_labels():
+    import book_import as bi
+    assert bi._pages_tag(None, (41, 41)) == "41"
+    assert bi._pages_tag("41", (42, 42)) == "41-42"
+    assert bi._pages_tag("41-42", (43, 44)) == "41-44"
+    page, double, plain = _pages((41, 41), (84, 85), None)
+    assert page.label() == "page 41" and page.site() == "page 41 (IMG_0.jpg)"
+    assert double.label() == "pages 84-85"
+    assert plain.label() == plain.site() == "IMG_2.jpg"
+
+
 def test_book_names_become_folder_names():
     import book_import as bi
     assert bi.clean_name('  Anthology: of "chess"  combinations. ') == "Anthology of chess combinations"
