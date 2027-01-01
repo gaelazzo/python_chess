@@ -5,6 +5,8 @@ out of it, with the marks the picture adds (PIECE_HINT where a figurine was
 dropped, NO_PIECE where there is none).
 """
 import chess
+import chess.pgn
+import numpy as np
 
 import book_text as bt
 from book_text import NO_PIECE, PIECE_HINT as F
@@ -530,3 +532,105 @@ def test_what_is_not_a_page_number():
 
 def test_figurines_in_the_text_become_hints():
     assert bt.normalise("2.\u2658f3 \u2013 \u00d7") == f"2.{F}f3 - x"
+
+
+def _chars(*boxes):
+    """The characters of a line as the reader gives them: (text, score, corners)."""
+    return [(t, 0.9, [(x0, 0), (x1, 0), (x1, 20), (x0, 20)]) for t, x0, x1 in boxes]
+
+
+def test_no_room_for_a_figurine_between_two_characters():
+    # "6. d4" of a heading: the reader's boxes take in the edges of the letters,
+    # so there is ink between the dot and the d, but their middles are too close
+    # for a figurine to stand between them
+    grey = np.full((20, 80), 255.0, dtype=np.float32)
+    grey[:, 15:17] = 0
+    assert bt._mark("6. d4", _chars(("6", 0, 10), (".", 10, 14), ("d", 18, 28), ("4", 28, 38)), grey) \
+        == f"6. {NO_PIECE}d4"
+    # a figurine lost by the reader leaves a wide gap with ink in it
+    grey = np.full((20, 80), 255.0, dtype=np.float32)
+    grey[4:16, 18:30] = 0
+    assert bt._mark("6. d4", _chars(("6", 0, 10), (".", 10, 14), ("d", 34, 44), ("4", 44, 54)), grey) \
+        == f"6. {F}d4"
+
+
+def _bold_line(text, *spans):
+    line = _tl(0, 0, 10, 10, text)
+    line.main = list(spans)
+    return line
+
+
+def test_the_moves_in_bold_are_marked():
+    text = bt.joined([_bold_line("Dopo 5. c3 Ad7 il Bianco", (5, 14)), _table("6. d4")])
+    assert text == f"Dopo {bt.BOLD_START}5. c3 Ad7{bt.BOLD_END} il Bianco {bt.TABLE_START}6. d4{bt.TABLE_END}"
+
+
+def test_the_moves_in_bold_are_the_main_line():
+    # an opening book: the text names 3. Ac4 first, the bold gives the line of the book
+    text = bt.joined([_bold_line("1. e4 e5 2. Cf3 Cc6", (0, 19)), _tl(0, 0, 10, 10, "Dopo 3. Ac4 Ac5 si ha l'Italiana."),
+                      _bold_line("3. Ab5 a6", (0, 9))])
+    game, = bt.moves_from_text(bt.normalise(text)).games
+    assert [n.san() for n in game.mainline()] == ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"]
+    nc6 = game.end().parent.parent
+    assert [v.san() for v in nc6.variations] == ["Bb5", "Bc4"]
+    assert [n.san() for n in nc6.variations[1].mainline()] == ["Bc5"]
+
+
+def test_a_move_in_bold_goes_on_from_the_main_line():
+    # "3. Ac4" was read last and is open too: the move in bold goes on from the main line
+    text = bt.joined([_bold_line("1. e4 e5 2. Cf3 Cc6 3. Ab5", (0, 26)), _tl(0, 0, 10, 10, "Anche 3. Ac4."),
+                      _bold_line("3... a6 4. Aa4", (0, 14))])
+    game, = bt.moves_from_text(bt.normalise(text)).games
+    assert [n.san() for n in game.mainline()] == ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4"]
+    nc6 = game.next().next().next().next()
+    assert [v.san() for v in nc6.variations] == ["Bb5", "Bc4"]
+    assert not nc6.variations[1].variations
+
+
+def test_a_line_of_moves_standing_alone_is_a_heading_of_the_main_line():
+    lines = [_text("questa manovra costa troppi tempi", 0, y, 400, y + 30) for y in (0, 40, 80)]
+    heading = _text("5... Ad7 (32)", 100, 160, 250, 190)
+    inside = _text("6. Te1 b5", 0, 240, 150, 270)
+    lines += [heading, inside] + [_text("il Bianco ha un vantaggio", 0, y, 400, y + 30) for y in (280, 320, 360)]
+    bt._headings(lines)
+    assert heading.main == [(0, len(heading.text))]
+    assert inside.main == []
+
+
+def test_on_a_page_with_little_tables_the_bold_is_a_variation():
+    lines = [_bold_line("Molto più semplice di 5. Rd4 g4,", (22, 31)), _table("5. Re5!")]
+    bt._tables_before_bold(lines)
+    assert lines[0].main == []
+    lines = [_bold_line("Molto più semplice di 5. Rd4 g4,", (22, 31))]
+    bt._tables_before_bold(lines)
+    assert lines[0].main == [(22, 31)]
+
+
+def test_a_variation_on_the_next_page_goes_back_to_the_main_line():
+    # an opening book: the page before ends with the main line (5. c3 Ad7 6. d4)
+    # and a side line (5. 0-0 Ag4 6. h3), both with moves after 5. ...; "5... g6"
+    # in bold on the next page goes on from the main line
+    game = chess.pgn.Game()
+    node = game
+    for san in "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 d6".split():
+        node = node.add_main_variation(node.board().parse_san(san))
+    fork = node
+    for san in "c3 Bd7 d4".split():
+        node = node.add_main_variation(node.board().parse_san(san))
+    side = fork
+    for san in "O-O Bg4 h3".split():
+        side = side.add_variation(side.board().parse_san(san))
+    # the page stopped on the side line: its positions first
+    refs = [side, fork.variations[1], fork.variations[1].next()] + [n for n in game.mainline()]
+    place = {n.board().fen(): k for k, n in enumerate(refs)}
+    links = [(place.get(n.parent.board().fen()), n.is_mainline(), bool(n.variations)) for n in refs]
+    before = [n.board() for n in refs]
+    text = bt.joined([_bold_line("5... g6", (0, 7))])
+    res = bt.moves_from_text(bt.normalise(text), before=before, before_links=links)
+    (index, root), = res.continued
+    assert before[index].fen() == fork.variations[0].board().fen()          # after 5. c3
+    assert [before[index].san(c.move) for c in root.children] == ["g6"]
+    # without knowing how they follow one another, the side line read last wins
+    res = bt.moves_from_text(bt.normalise(text), before=before)
+    (index, root), = res.continued
+    assert before[index].fen() == fork.variations[1].board().fen()          # after 5. 0-0

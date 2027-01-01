@@ -746,7 +746,7 @@ def run_moves(name: str) -> None:
         page = loaded[1][bp.index]
         # a page missing in between: what follows does not go on from before it
         before_key = None if bp.key in missing or before_page is None else before_page.key
-        saved, refs, before = _page_before(session, before_key)
+        saved, refs, before, links = _page_before(session, before_key)
         carried = _left_before(session, before_key)
         where = bp.label()
         _progress([f"Reading the moves: {where}"])
@@ -758,7 +758,7 @@ def run_moves(name: str) -> None:
             headers["Pages"] = _pages_tag(None, bp.number)
         try:
             result = book_text.read_page_moves(page, diagrams, headers, tick, before, where,
-                                               lines_of.get(bp.key), carried)
+                                               lines_of.get(bp.key), carried, links)
         except _Stopped as s:
             stopped = True
             if s.quit:
@@ -880,12 +880,14 @@ def _ranges(numbers: List[int]) -> str:
 def _page_before(session: BookSession, key: Optional[str]):
     """The games the page before wrote or went on with, as saved in the book's
     PGN: (index -> game, the positions of those games as (index, node), the
-    same positions as boards, where the page stopped first). Nothing when the
-    page before was not read or its games are no longer there."""
+    same positions as boards, where the page stopped first; for each, the
+    index of the position before it in its game, whether it is on the main
+    line and whether moves follow it). Nothing when the page before was not read or its games are no
+    longer there."""
     import pgngamelist
     info = session.pages.get(key) if key else None
     if not info:
-        return {}, [], []
+        return {}, [], [], []
     saved: Dict[int, chess.pgn.Game] = {}
     refs: List[Tuple[int, chess.pgn.GameNode]] = []
     seen = set()
@@ -907,7 +909,15 @@ def _page_before(session: BookSession, key: Optional[str]):
     if last:
         target = chess.Board(last)
         refs.sort(key=lambda r: (r[1].board().board_fen(), r[1].board().turn) != (target.board_fen(), target.turn))
-    return saved, refs, [node.board() for _, node in refs]
+    place = {_position(node): k for k, (_, node) in enumerate(refs)}
+    links = [(place.get(_position(node.parent)) if node.parent is not None else None, node.is_mainline(),
+              bool(node.variations)) for _, node in refs]
+    return saved, refs, [node.board() for _, node in refs], links
+
+
+def _position(node: chess.pgn.GameNode) -> Tuple[str, bool]:
+    b = node.board()
+    return b.board_fen(), b.turn
 
 
 def _left_before(session: BookSession, key: Optional[str]) -> List[chess.Board]:

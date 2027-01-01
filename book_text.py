@@ -69,11 +69,21 @@ REREAD_BELOW = 0.7
 GAP_FIGURINE = 0.35
 INK_FIGURINE = 0.08
 INK_NONE = 0.03
+# The middles of two characters with a figurine between them are about one
+# line height apart; closer than this there is none
+NEAR_FIGURINE = 0.75
 # Words like "Position after 22 f5-f6" under a diagram
 CAPTION = re.compile(r"\b(?:dopo|after|nach|apr[eè]s|despu[eé]s de)\s+(\d{1,3})\s*(\.\s?\.\s?\.|\u2026)?", re.I)
 # A line of running text is at least this many times as wide as tall: only
 # those say where the columns start (reading_order)
 WIDE_LINE = 3
+# Moves in bold: strokes this many times as thick as those of the lines around
+BOLD = 1.18
+BOLD_WORD = 1.25        # a word alone
+_ZOOM = 4
+# A paragraph of its own: this many times as far from the lines above and below
+# as the lines of a paragraph are from each other
+HEADING = 1.5
 # The reconstruction tries other readings for at most this long
 SEARCH_SECONDS = 60.0
 
@@ -96,16 +106,32 @@ class TextLine:
     score: float
     slope: float = 0.0      # how much the line goes down to the right (a curved page)
     table: bool = False     # a row of a little table of moves: the main line (Keres)
+    # the pieces of the text printed in bold, (start, end) in `text`: the main
+    # line of an opening book ("5. c3", "8... Cge7")
+    main: List[Tuple[int, int]] = field(default_factory=list)
+    own: Optional[float] = None       # how thick its strokes are (_thickness)
+    thick: Optional[List[Optional[float]]] = None    # and of each word
 
 
-# The pieces of a little table of moves are marked so in the text read: the
-# moves between the two marks are the main line (characters no reader gives)
+# The pieces of a little table of moves, and the moves in bold, are marked so
+# in the text read: the moves between the two marks are the main line
+# (characters no reader gives)
 TABLE_START, TABLE_END = "\x1e", "\x1f"
+BOLD_START, BOLD_END = "\x1c", "\x1d"
 
 
 def joined(lines: Sequence[TextLine]) -> str:
-    """The text of the lines, the pieces of the little tables marked."""
-    return " ".join(TABLE_START + l.text + TABLE_END if l.table else l.text for l in lines)
+    """The text of the lines, the main line (little tables, bold) marked."""
+    out = []
+    for l in lines:
+        if l.table:
+            out.append(TABLE_START + l.text + TABLE_END)
+            continue
+        t = l.text
+        for a, b in sorted(l.main, reverse=True):
+            t = t[:a] + BOLD_START + t[a:b] + BOLD_END + t[b:]
+        out.append(t)
+    return " ".join(out)
 
 
 _engine = None
@@ -196,11 +222,151 @@ def _mark(text: str, chars, grey: np.ndarray) -> str:
                 gap = (g1 - g0) / max(height, 1)
                 if gap >= GAP_FIGURINE and ink >= INK_FIGURINE:
                     out.append(PIECE_HINT)
-                elif gap < GAP_FIGURINE and ink < INK_NONE:
+                elif ink < INK_NONE or ((cb[1] + cb[3]) - (pb[1] + pb[3])) / 2 < NEAR_FIGURINE * height:
+                    # no ink in the gap (the space after the number of a
+                    # heading, "6.  d4"), or no room for a figurine between
+                    # the two characters (their boxes, as the reader gives
+                    # them, may overlap and take in the edges of the letters
+                    # as ink): no figurine
                     out.append(NO_PIECE)
         out.append(ch)
         k += 1
     return "".join(out)
+
+
+def _otsu(z: np.ndarray) -> float:
+    """The grey that parts ink from paper best."""
+    h, _ = np.histogram(z, bins=64, range=(0, 256))
+    cs, cm = np.cumsum(h), np.cumsum(h * np.arange(64))
+    best, t = -1.0, 128.0
+    for k in range(1, 63):
+        w0, w1 = cs[k], cs[-1] - cs[k]
+        if w0 == 0 or w1 == 0:
+            continue
+        v = w0 * w1 * (cm[k] / w0 - (cm[-1] - cm[k]) / w1) ** 2
+        if v > best:
+            best, t = v, k * 4.0
+    return t
+
+
+def _trimmed(v: np.ndarray) -> Optional[float]:
+    """The mean of the middle three fifths."""
+    if len(v) == 0:
+        return None
+    lo, hi = np.percentile(v, [20, 80])
+    v = v[(v >= lo) & (v <= hi)]
+    return float(v.mean()) if len(v) else None
+
+
+def _thickness(grey: np.ndarray, box: Box, text: str, chars) -> Tuple[Optional[float], Optional[List[Optional[float]]]]:
+    """How thick the strokes of a line are, and of each of its words: the mean
+    width of the runs of ink across the line, the line enlarged four times
+    (the upright strokes of a letter are 3 or 4 pixels wide in a photo)."""
+    x0, y0, x1, y1 = (int(v) for v in box)
+    z = grey[max(0, y0):y1, max(0, x0):x1]
+    solid = text.replace(" ", "")
+    if z.shape[0] < 8 or z.shape[1] < 8 or not chars or len(chars) != len(solid):
+        return None, None
+    big = np.asarray(Image.fromarray(z.astype(np.uint8)).resize((z.shape[1] * _ZOOM, z.shape[0] * _ZOOM),
+                                                                Image.BICUBIC), dtype=np.float32)
+    dark = (big < _otsu(big)).astype(np.int8)
+    d = np.diff(np.pad(dark, ((0, 0), (1, 1))), axis=1)
+    _, s = np.where(d == 1)
+    _, e = np.where(d == -1)
+    lengths = (e - s).astype(float)
+    centres = (s + e) / 2 / _ZOOM + max(0, x0)
+    per: List[Optional[float]] = []
+    k = 0
+    for w in text.split(" "):
+        if not w:
+            per.append(None)
+            continue
+        a, b = _corners(chars[k][2])[0], _corners(chars[k + len(w) - 1][2])[2]
+        sel = lengths[(centres >= a) & (centres <= b)]
+        per.append(_trimmed(sel) if len(sel) > 20 else None)
+        k += len(w)
+    return _trimmed(lengths), per
+
+
+# A word of moves, as read: a move number, a move, a castling
+_MOVE_WORD = re.compile(f"[(\\[]?(?:\\d+\\.|[{PIECE_HINT}{NO_PIECE}]?[KQRBNDTAC]?[{PIECE_HINT}{NO_PIECE}]?"
+                        f"[a-h]?[1-8]?[x\u00d7:]?[a-h][1-8]|[0O]-[0O])")
+_NUMBER_WORD = re.compile(r"[(\[]?\d+\.")
+
+
+def _bold(lines: Sequence[TextLine]) -> None:
+    """The moves printed in bold (the main line of an opening book): a move
+    number with the moves after it whose strokes are BOLD times as thick as
+    those of the lines around it, in its column (the focus of a photo
+    changes across the page). Sets TextLine.main."""
+    measured = [l for l in lines if l.own]
+    for l in lines:
+        l.main = []
+        if not l.thick:
+            continue
+        x0, x1 = l.box[0], l.box[2]
+        same = sorted((o for o in measured if min(x1, o.box[2]) - max(x0, o.box[0]) > 0.3 * (x1 - x0)),
+                      key=lambda o: abs(o.box[1] - l.box[1]))
+        if not same:
+            continue
+        ref = float(np.median([o.own for o in same[:7]]))
+        words = l.text.split(" ")
+        if len(words) != len(l.thick):
+            continue
+        starts, pos = [], 0
+        for w in words:
+            starts.append(pos)
+            pos += len(w) + 1
+        k = 0
+        while k < len(words):
+            if not _MOVE_WORD.match(words[k]):
+                k += 1
+                continue
+            j = k + 1
+            while j < len(words) and _MOVE_WORD.match(words[j]) and not _NUMBER_WORD.match(words[j]):
+                j += 1
+            vals = [v for v in l.thick[k:j] if v]
+            # a word alone is measured less surely: it must stand out more
+            if vals and float(np.mean(vals)) >= (BOLD if j - k > 1 else BOLD_WORD) * ref:
+                l.main.append((starts[k], starts[j - 1] + len(words[j - 1])))
+            k = j
+    _headings(lines)
+
+
+_REFERENCE = re.compile(r"\(\d+\)[.,;:]?")
+
+
+def _headings(lines: Sequence[TextLine]) -> None:
+    """A line of moves only, a paragraph of its own ("5... Ad7", "8... Cge7
+    (32)" with the number of the diagram): a heading of the main line, in bold
+    even where the photo does not show it."""
+    def across(a: TextLine, b: TextLine) -> bool:
+        return min(a.box[2], b.box[2]) - max(a.box[0], b.box[0]) > 0.3 * min(a.box[2] - a.box[0], b.box[2] - b.box[0])
+
+    def cy(l: TextLine) -> float:
+        return (l.box[1] + l.box[3]) / 2
+
+    below: Dict[int, float] = {}
+    above: Dict[int, float] = {}
+    for l in lines:
+        col = [o for o in lines if o is not l and across(o, l)]
+        down = [cy(o) - cy(l) for o in col if cy(o) > cy(l)]
+        up = [cy(l) - cy(o) for o in col if cy(o) < cy(l)]
+        if down:
+            below[id(l)] = min(down)
+        if up:
+            above[id(l)] = min(up)
+    if not below:
+        return
+    spacing = float(np.median(list(below.values())))
+    for l in lines:
+        words = [w for w in l.text.split(" ") if w]
+        if not words or not any(_NUMBER_WORD.match(w) for w in words):
+            continue
+        if not all(_MOVE_WORD.match(w) or _REFERENCE.fullmatch(w) for w in words):
+            continue
+        if above.get(id(l), 1e9) >= HEADING * spacing and below.get(id(l), 1e9) >= HEADING * spacing:
+            l.main = [(0, len(l.text))]
 
 
 def _inside(box: Box, boxes: Sequence[Box]) -> bool:
@@ -222,13 +388,29 @@ def read_lines(page: Image.Image, exclude: Sequence[Box] = ()) -> List[TextLine]
         box = _corners(points)
         if _inside(box, exclude):
             continue
+        own, thick = _thickness(grey, box, text, chars)
         text = _mark(text, chars, grey)
         if score < REREAD_BELOW:
-            text, score = _reread(engine, rgb, box, text, score)
+            read_again = _reread(engine, rgb, box, text, score)
+            if read_again != (text, score):
+                text, score = read_again
+                thick = None            # other words
         (lx, ly), (rx, ry) = points[0][:2], points[1][:2]
         slope = float(ry - ly) / float(rx - lx) if rx - lx > 1 else 0.0
-        lines.append(TextLine(box, text, float(score), slope))
-    return reading_order(lines, page.width)
+        lines.append(TextLine(box, text, float(score), slope, own=own, thick=thick))
+    _bold(lines)
+    lines = reading_order(lines, page.width)
+    _tables_before_bold(lines)
+    return lines
+
+
+def _tables_before_bold(lines: Sequence[TextLine]) -> None:
+    """On a page with little tables (Keres) they give the main line: the bold
+    of its text picks out a variation worth seeing ("Molto più semplice di
+    5. Rd4 g4"), not the main line."""
+    if any(l.table for l in lines):
+        for l in lines:
+            l.main = []
 
 
 def _reread(engine, rgb: np.ndarray, box: Box, text: str, score: float) -> Tuple[str, float]:
@@ -526,6 +708,10 @@ class Node:
         self.diagram_page = "the page"    # the page of the diagram, as the comment names it
         self.from_diagram = False         # a root: a diagram without caption the text may start from
         self.closed = False               # a line the text ended with ")"
+        self.main = False                 # on the main line (in a table, in bold; the page before's)
+        # a position of the page before: the one before it in its game (a root
+        # here, its moves being there already)
+        self.above: Optional[Node] = None
         Node._count += 1
         self.order = Node._count
 
@@ -714,15 +900,29 @@ def _simulate(node: Node, s: str, i: int, limit: int = 8, letters: Optional[str]
     return count
 
 
+def _up(x: Node) -> Optional[Node]:
+    """The position before, in the game: on this page, or the page before."""
+    return x.parent if x.parent is not None else x.above
+
+
+def _chain(x: Optional[Node]) -> set:
+    """The ids of a position and of those before it in the game."""
+    out = set()
+    while x is not None:
+        out.add(id(x))
+        x = _up(x)
+    return out
+
+
 def _distance(a: Node, b: Node) -> int:
     up = {}
     x, d = a, 0
     while x is not None:
         up[id(x)] = d
-        x, d = x.parent, d + 1
+        x, d = _up(x), d + 1
     x, d = b, 0
     while x is not None and id(x) not in up:
-        x, d = x.parent, d + 1
+        x, d = _up(x), d + 1
     return 1000 if x is None else up[id(x)] + d
 
 
@@ -739,7 +939,7 @@ class Tree:
 
 
 def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int, int]] = None,
-          open_starts: Sequence[chess.Board] = ()) -> Tree:
+          open_starts: Sequence[chess.Board] = (), links: Sequence[Tuple[Optional[int], bool, bool]] = ()) -> Tree:
     """The tree of moves of the text. `choices`: for the places where more than
     one move fits the text (by their offset), which one to take. `open_starts`:
     the diagrams without a caption, roots after the `starts`."""
@@ -749,17 +949,31 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
     for x in opened:
         x.from_diagram = True
     tree = Tree([Node(chess.Board())] + [Node(b.copy()) for b in starts] + opened)
+    # the first starts: positions of the page before, each with the one before
+    # it in its game (its index among the starts), whether it is on the main
+    # line and whether moves follow it there (a line not open)
+    for k, (before, main, more) in enumerate(links):
+        tree.roots[1 + k].main = main
+        tree.roots[1 + k].closed = more
+        if before is not None:
+            tree.roots[1 + k].above = tree.roots[1 + before]
     node, in_moves, i = tree.roots[0], False, 0
     stack: List[Node] = []            # open parentheses: where the line resumes
     # where the text is a little table of moves (between TABLE_START and
     # TABLE_END): its moves are the main line, wherever the text gave others first
+    # (or in bold)
     in_table, table = False, []
     for ch in s:
-        in_table = (in_table or ch == TABLE_START) and ch != TABLE_END
+        in_table = (in_table or ch in (TABLE_START, BOLD_START)) and ch not in (TABLE_END, BOLD_END)
         table.append(in_table)
     starts_piece = {k for k, ch in enumerate(s) if ch == TABLE_START}
-    s = s.replace(TABLE_START, " ").replace(TABLE_END, " ")      # same places
+    for mark in (TABLE_START, TABLE_END, BOLD_START, BOLD_END):
+        s = s.replace(mark, " ")        # same places
     last_table: Optional[Node] = None     # after the last move of a little table
+    # after the last move of the main line read (in a table, in bold): where
+    # the main line the text is about stands; at first, where the page before
+    # left its main line
+    spine: Optional[Node] = max((r for r in tree.roots if r.main), key=lambda r: r.ply, default=None)
     while i < len(s):
         if i in starts_piece and not in_moves and last_table is not None and not _number(s, i + 1):
             # a move alone in its column, its number lost by the reader
@@ -786,12 +1000,25 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
                     cand = others
             if cand:
                 end = m.end()
-                # a line still open first (a number that comes back after a
-                # variation goes on with the line, not with the variation
-                # whose move it has already given; a line in parentheses is
-                # closed), then the nearest; a diagram without caption last
-                # (in a game book it shows a position of the game)
-                cand.sort(key=lambda x: (x.from_diagram, bool(x.children) or x.closed, _distance(node, x), x.order))
+                # in parentheses, the line being read first (the moves that
+                # led there: "(a volte si gioca anche 5... Cf6 ..., oppure
+                # 5... Ad7" are other answers to the same 5th move); then a
+                # line still open (a number that comes back after a variation
+                # goes on with the line, not with the variation whose move it
+                # has already given; a line in parentheses is closed); a
+                # number in bold then goes on with the main line as far as it
+                # was read ("5... Ad7" after 5. c3, past the variations
+                # between: the positions of the page before are all open
+                # here); then the nearest; a diagram without caption last (in
+                # a game book it shows a position of the game)
+                line = _chain(node) if stack else set()
+                main = _chain(spine) if table[m.start()] else set()
+
+                def rank(x: Node):
+                    return (x.from_diagram, id(x) not in line, bool(x.children) or x.closed,
+                            id(x) not in main, _distance(node, x), x.order)
+
+                cand.sort(key=rank)
                 # and the positions the moves of this page reached, and its
                 # diagrams, even past many open ones of other games (the page
                 # before left ninety)
@@ -826,9 +1053,13 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
                 node = node.child(pick.move)
                 if table[i]:
                     # the main line: first among the moves of its position
+                    # (the first the book gives in bold, if it gives more: "9.
+                    # Ae3", then "9. d5!?")
                     brothers = node.parent.children
-                    brothers.insert(0, brothers.pop(brothers.index(node)))
-                    last_table = node
+                    if not any(b.main for b in brothers if b is not node):
+                        brothers.insert(0, brothers.pop(brothers.index(node)))
+                    node.main = True
+                    last_table = spine = node
                 node.printed = s[i:pick.end].strip().replace(PIECE_HINT, "?").replace(NO_PIECE, "")
                 if doubt and choices.get(i) is None:
                     node.doubt = doubt
@@ -854,11 +1085,11 @@ def _score(tree: Tree, diagrams: Sequence[chess.Board]) -> float:
 
 def reconstruct(s: str, starts: Sequence[chess.Board] = (), diagrams: Sequence[chess.Board] = (),
                 tick: Optional[Callable[[], None]] = None, seconds: float = SEARCH_SECONDS,
-                open_starts: Sequence[chess.Board] = ()) -> Tree:
+                open_starts: Sequence[chess.Board] = (), links: Sequence[Tuple[Optional[int], bool, bool]] = ()) -> Tree:
     """The tree of the text, choosing where it is ambiguous the readings that
     get closest to the diagrams: one choice changed at a time, then two."""
     choices: Dict[int, int] = {}
-    tree = parse(s, starts, open_starts=open_starts)
+    tree = parse(s, starts, open_starts=open_starts, links=links)
     best = _score(tree, diagrams)
     deadline = time.monotonic() + seconds
     changed = True
@@ -876,7 +1107,7 @@ def reconstruct(s: str, starts: Sequence[chess.Board] = (), diagrams: Sequence[c
                     tick()
                 trial = dict(choices)
                 trial.update(change)
-                t2 = parse(s, starts, trial, open_starts)
+                t2 = parse(s, starts, trial, open_starts, links)
                 sc = _score(t2, diagrams)
                 if sc > best + 1e-9 and (better is None or sc > better[0]):
                     better = (sc, trial, t2)
@@ -963,14 +1194,19 @@ def moves_from_text(text: str, starts: Sequence[Tuple[int, chess.Board]] = (),
                     diagrams: Sequence[chess.Board] = (), headers: Optional[Dict[str, str]] = None,
                     tick: Optional[Callable[[], None]] = None,
                     before: Sequence[chess.Board] = (), page_name: str = "the page",
-                    open_starts: Sequence[Tuple[int, chess.Board]] = ()) -> PageMoves:
+                    open_starts: Sequence[Tuple[int, chess.Board]] = (),
+                    before_links: Sequence[Tuple[Optional[int], bool, bool]] = ()) -> PageMoves:
     """The games of a text. `starts`: (index of the diagram, position) the
     captions start from; `diagrams`: the positions of the page; `before`: the
     positions of the page before, best first (where its last line stopped),
     from which the moves of this page can go on; `page_name`: how the
     comments name the page; `open_starts`: (index, position) of the diagrams
     without a caption, from which the text may start too (a book of endings
-    or studies: "1. Ra5!" under the diagram)."""
+    or studies: "1. Ra5!" under the diagram); `before_links`: for each of
+    `before`, the index in `before` of the position before it in its game
+    (None: not there), whether it is on the main line and whether moves follow
+    it there: a variation of an opening book goes back to it ("2) 5. A:c6+" on
+    the page after 5. c3)."""
     kept = [(i, b) for i, b in enumerate(before) if _key(b) != _key(chess.Board())]
     start_index = {k for k, _ in starts}
     opened = [(k, b) for k, b in open_starts if k not in start_index]
@@ -984,8 +1220,15 @@ def moves_from_text(text: str, starts: Sequence[Tuple[int, chess.Board]] = (),
         if other.is_valid():
             opened.append((k, other))
     boards = list(diagrams)
+    # how the positions of the page before follow one another, the main line
+    links: List[Tuple[Optional[int], bool, bool]] = []
+    if before_links:
+        place = {i: n for n, (i, _) in enumerate(kept)}
+        for i, _ in kept:
+            up, main, more = before_links[i]
+            links.append((place.get(up) if up is not None else None, main, more))
     tree = reconstruct(text, [b for _, b in kept] + [b for _, b in starts], boards, tick,
-                       open_starts=[b for _, b in opened])
+                       open_starts=[b for _, b in opened], links=links)
     continuation = {id(tree.roots[1 + n]): i for n, (i, _) in enumerate(kept)}
     first_open = 1 + len(kept) + len(starts)
     # a diagram the moves of the text reach is a diagram of the game, not a
@@ -1045,12 +1288,14 @@ def read_page_moves(page: Image.Image, diagrams: Sequence[Tuple[Box, chess.Board
                     tick: Optional[Callable[[], None]] = None,
                     before: Sequence[chess.Board] = (), page_name: str = "the page",
                     lines: Optional[Sequence[TextLine]] = None,
-                    carried: Sequence[chess.Board] = ()) -> PageMoves:
+                    carried: Sequence[chess.Board] = (),
+                    before_links: Sequence[Tuple[Optional[int], bool, bool]] = ()) -> PageMoves:
     """The games of a page: its text read, its diagrams (box on the page, and
     the position read from it) to start from and to check against; `before`
     and `page_name` as in moves_from_text; `lines`: the text, when it was
     read already (read_lines); `carried`: the diagrams the page before left
-    without moves (PageMoves.left), from which the text may start too."""
+    without moves (PageMoves.left), from which the text may start too;
+    `before_links` as in moves_from_text."""
     if lines is None:
         lines = read_lines(page, [b for b, _ in diagrams])
     text = normalise(joined(lines))
@@ -1059,4 +1304,4 @@ def read_page_moves(page: Image.Image, diagrams: Sequence[Tuple[Box, chess.Board
     open_starts = [(k, b) for k, (_, b) in enumerate(diagrams) if k not in captioned and b.is_valid()]
     open_starts += [(len(diagrams) + i, b) for i, b in enumerate(carried) if b.is_valid()]
     return moves_from_text(text, starts, [b for _, b in diagrams],
-                           headers, tick, before, page_name, open_starts)
+                           headers, tick, before, page_name, open_starts, before_links)

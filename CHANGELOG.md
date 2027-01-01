@@ -7,6 +7,25 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: il grassetto e le varianti dei libri di
+  aperture** (`book_text.py`, `book_import.py`): le mosse stampate in
+  grassetto sono la linea principale (lo spessore dei tratti di ogni parola,
+  confrontato con quello delle righe vicine della stessa colonna, perché il
+  fuoco della foto cambia lungo la pagina); una riga di sole mosse che fa
+  paragrafo da sé («5... Ad7», «8... Cge7 (32)») è un titolo della linea
+  principale anche se la foto non mostra il grassetto. Un numero in grassetto
+  continua dalla linea principale; dentro una parentesi, prima dalla linea
+  della parentesi. Le posizioni della pagina prima si portano dietro come si
+  seguono nella partita, quale è della linea principale e quali hanno già
+  mosse dopo: una variante della pagina dopo («5... f5») torna alla linea
+  principale, non all'ultima variante laterale letta. Dove la pagina ha le
+  tabelline (Keres) la linea principale la danno loro: il grassetto del testo
+  segna una variante importante. Fra due caratteri vicini, con i centri a meno
+  di tre quarti dell'altezza della riga, non c'è posto per una figurina: «6.
+  d4» non si legge più «6. Cd4». Enciclopedia delle aperture, pagine 58-61:
+  la linea 4... d6 5. c3 Ad7 6. d4 g6 7. 0-0 Ag7 e le deviazioni 4... Cf6
+  5. 0-0, 5. De2, 5. A:c6, 5... f5 al loro posto; Keres 55-57 con la
+  tabellina di pagina 57 più fedele; libri di partite come prima.
 - **Le posizioni da un libro: le tabelline dei libri di finali**
   (`book_text.py`): una riga di mosse rientrata rispetto al testo («1. Re2»,
   «1. ...   Rh5», «2. Rf2   Rh4»), che a Keres serve per la linea del libro,

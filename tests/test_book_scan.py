@@ -332,14 +332,20 @@ def test_the_games_of_the_page_before_are_found_again(tmp_path, monkeypatch):
     index = pgngamelist.append_game(bi._GameText(game), "Test book")
     s.page_read("moves|p1.jpg|0", [index], node.board())
     again = bi.BookSession("Test book", folder=str(tmp_path / "book"))
-    saved, refs, before = bi._page_before(again, "moves|p1.jpg|0")
+    saved, refs, before, links = bi._page_before(again, "moves|p1.jpg|0")
     assert list(saved) == [index]
     assert before[0].fen() == node.board().fen()        # where the page stopped, first
     assert len(before) == 5                             # start, e4, e5, Nf3, Nc3
-    assert bi._page_before(again, "moves|p0.jpg|0") == ({}, [], [])
+    # each with the position before it, whether on the main line, whether followed
+    at = {b.peek().uci() if b.move_stack else "start": k for k, b in enumerate(before)}
+    assert links[at["g1f3"]] == (at["e7e5"], True, False)
+    assert links[at["b1c3"]] == (at["e7e5"], False, False)
+    assert links[at["e7e5"]] == (at["e2e4"], True, True)
+    assert links[at["start"]] == (None, True, True)
+    assert bi._page_before(again, "moves|p0.jpg|0") == ({}, [], [], [])
     # a game changed by hand into another one is not gone on with
     again.pages["moves|p1.jpg|0"]["games"] = [0]
-    assert bi._page_before(again, "moves|p1.jpg|0") == ({}, [], [])
+    assert bi._page_before(again, "moves|p1.jpg|0") == ({}, [], [], [])
 
 
 def _pages(*numbers):
