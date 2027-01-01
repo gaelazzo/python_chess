@@ -1,0 +1,77 @@
+"""opening_names.py -- the names of the openings, from the positions.
+
+The names are those of Lichess's list of openings (opening_names.tsv: ECO
+code, name, moves; https://github.com/lichess-org/chess-openings, in the
+public domain, CC0). A name is "family: variation, subvariation": the family
+("Ruy Lopez", "Sicilian Defense") is what tells one opening from another.
+
+A book of openings prints each opening in sections, every one from 1. e4 again
+(book_import): a section goes into the game of the opening being read when it
+passes through the position where that opening begins (anchor).
+"""
+from __future__ import annotations
+
+import os
+import sys
+from typing import Dict, Optional, Tuple
+
+import chess
+import chess.pgn
+
+NAMES_FILE = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "opening_names.tsv")
+
+Key = Tuple[str, bool]
+_names: Optional[Dict[Key, str]] = None
+
+
+def key(board: chess.Board) -> Key:
+    """A position as the names know it: the pieces and the side to move (a
+    position reached by other moves has the same name)."""
+    return board.board_fen(), board.turn
+
+
+def _load() -> Dict[Key, str]:
+    global _names
+    if _names is None:
+        names: Dict[Key, str] = {}
+        with open(NAMES_FILE, encoding="utf-8") as f:
+            next(f)                             # eco, name, pgn
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) != 3:
+                    continue
+                board = chess.Board()
+                for token in parts[2].split():
+                    if not token[0].isdigit():  # "1." the move numbers
+                        board.push_san(token)
+                names.setdefault(key(board), parts[1])
+        _names = names
+    return _names
+
+
+def name(board: chess.Board) -> Optional[str]:
+    """The name of a position, None if it has none."""
+    return _load().get(key(board))
+
+
+def family(opening: str) -> str:
+    """"Ruy Lopez: Steinitz Defense Deferred" -> "Ruy Lopez"."""
+    return opening.split(":")[0].strip()
+
+
+def anchor(game: chess.pgn.Game) -> Optional[Key]:
+    """Where the opening of a game begins, along its main line: the first
+    position named as the family of the last one with a name ("Ruy Lopez" from
+    3. Bb5 on, for 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 d6). None if the game
+    does not start from the initial position or no position of it has a name."""
+    if game.board().fen() != chess.STARTING_FEN:
+        return None
+    named = []
+    for node in game.mainline():
+        n = name(node.board())
+        if n:
+            named.append((key(node.board()), family(n)))
+    if not named:
+        return None
+    last = named[-1][1]
+    return next(k for k, f in named if f == last)

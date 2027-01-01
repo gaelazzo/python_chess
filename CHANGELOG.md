@@ -7,6 +7,20 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: le sezioni di un'apertura in una partita sola**
+  (`book_import.py`, `opening_names.py`): nel menu si dice di che cosa è il
+  libro (aperture, finali, partite), e il libro lo ricorda. In un libro di
+  aperture una sezione che riparte da 1. e4 va nella partita dell'apertura
+  che si sta leggendo (quella in cui si è fermata la pagina prima, o l'ultima
+  cominciata), come variante, se è la stessa apertura: se passa dalla
+  posizione dove quell'apertura comincia (la Spagnola da 3. Ab5, la
+  Siciliana da 1... c5), o se ripete mosse che la partita ha già; una che
+  esce prima (3. Ac4, l'Italiana) apre una partita nuova. Sulla prima mossa
+  nuova di ogni sezione c'è la pagina («from page 60»). I finali e le
+  partite di una raccolta restano una partita ciascuno. I nomi delle aperture
+  sono quelli dell'elenco di Lichess (`opening_names.tsv`, 3.864 nomi, di
+  pubblico dominio, CC0). Enciclopedia delle aperture, pagine 58-61: una
+  partita sola.
 - **Le posizioni da un libro: il programma impara le figurine del libro**
   (`book_text.py`, `book_import.py`): dove il lettore del testo perde una
   figurina («8. ☐e1») o la legge come un'altra lettera («Ee1»), la sua forma

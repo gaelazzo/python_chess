@@ -83,6 +83,8 @@ BOOKS_FOLDER = os.path.join(_base_path(), "book_scans")
 STATE_FILE = "book_state.json"
 PROFILE_FILE = "book_profile.json"
 FIGURINES_FILE = "book_figurines.json"
+# What a book can be about, as the menu offers it: (shown, kept)
+KINDS = [("Openings", "openings"), ("Endings", "endings"), ("Games", "games")]
 
 
 def clean_name(name: str) -> str:
@@ -131,6 +133,9 @@ class BookSession:
         self.numbers: Dict[str, Optional[List[int]]] = {}
         # page -> how much it is turned to stand upright (a book photographed sideways)
         self.turns: Dict[str, int] = {}
+        # what the book is about, as the user said (KINDS): in a book of
+        # openings the sections of one opening go into one game
+        self.kind: Optional[str] = None
         path = os.path.join(self.folder, STATE_FILE)
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
@@ -140,6 +145,7 @@ class BookSession:
             self.pages = saved.get("pages", {})
             self.numbers = saved.get("numbers", {})
             self.turns = saved.get("turns", {})
+            self.kind = saved.get("kind")
         self.saved = 0
         # the shapes of the book's figurines in its text, with their piece
         # (book_text: learned where the rules tell the piece)
@@ -240,6 +246,11 @@ class BookSession:
         return [chess.Board(self.boards[k]) if k in self.boards else book_scan.only(board, squares)
                 for k, squares in zip(keys, halves)]
 
+    def set_kind(self, kind: Optional[str]) -> None:
+        if kind != self.kind:
+            self.kind = kind
+            self._write()
+
     def number_found(self, key: str, number: Optional[Tuple[int, int]]) -> None:
         self.numbers[key] = list(number) if number else None
         self._write()
@@ -260,7 +271,7 @@ class BookSession:
         path = os.path.join(self.folder, STATE_FILE)
         with open(path + ".tmp", "w", encoding="utf-8") as f:
             json.dump({"diagrams": self.state, "boards": self.boards, "pages": self.pages,
-                       "numbers": self.numbers, "turns": self.turns}, f, indent=1)
+                       "numbers": self.numbers, "turns": self.turns, "kind": self.kind}, f, indent=1)
         os.replace(path + ".tmp", path)
 
     # ---- learning and saving
@@ -718,9 +729,13 @@ def _progress(lines: List[str]) -> None:
     p.event.pump()
 
 
-def run_moves(name: str) -> None:
+def run_moves(name: str, kind: Optional[str] = None) -> None:
     """Reads the moves printed on the pages not read yet and appends them, as
-    games with their variations, to the PGN named as the book (see book_text)."""
+    games with their variations, to the PGN named as the book (see book_text).
+    `kind`: what the book is about (KINDS), kept with it: in a book of openings
+    a section from 1. e4 again goes into the game of the opening being read
+    (the game the page before stopped in), when it is the same opening
+    (_joins); a game from a diagram (an ending) is always a game of its own."""
     import book_text
     import pgngamelist
     if not book_text.available():
@@ -734,7 +749,9 @@ def run_moves(name: str) -> None:
     if not session.files():
         _message("No pages yet: put the scans in the book folder")
         return
-    games = moves = doubtful = pages = continued = 0
+    if kind:
+        session.set_kind(kind)
+    games = moves = doubtful = pages = continued = sections = 0
     stopped = False
 
     def tick():
@@ -805,17 +822,33 @@ def run_moves(name: str) -> None:
             game_index, node = refs[index]
             book_text.extend(node, root, f"continues on {where}")
             written.append(game_index)
+        continued += len(set(written))
+        # a book of openings: a section of the opening being read (the game the
+        # page before stopped in, or the last one begun here) goes into its game
+        openings = session.kind == "openings"
+        current = saved.get(refs[0][0]) if openings and refs else None
+        index_of = {id(g): i for i, g in saved.items()}
+        fresh: List[chess.pgn.Game] = []
+        for game in result.games:
+            if current is not None and _joins(current, game):
+                _merge_game(current, game, f"from {where}")
+                sections += 1
+                if id(current) in index_of:
+                    written.append(index_of[id(current)])
+                continue
+            fresh.append(game)
+            if openings and game.board().fen() == chess.STARTING_FEN:
+                current = game
         for game_index in sorted(set(written)):
             game = saved[game_index]
             if bp.number and "Pages" in game.headers:      # begun on a page without a number: unknown
                 game.headers["Pages"] = _pages_tag(game.headers["Pages"], bp.number)
             pgngamelist.replace_game(_GameText(game), game_index, session.name)
-        continued += len(set(written))
-        for k, game in enumerate(result.games):
-            if len(result.games) > 1:
+        for k, game in enumerate(fresh):
+            if len(fresh) > 1:
                 game.headers["Round"] = str(k + 1)
             written.append(pgngamelist.append_game(_GameText(game), session.name))
-        games += len(result.games)
+        games += len(fresh)
         moves += result.moves
         doubtful += result.doubtful
         pages += 1
@@ -823,6 +856,7 @@ def run_moves(name: str) -> None:
         session.page_read(bp.key, written, result.last, [diagrams[k][1] for k in result.left])
     done = (f"{pages} page(s) read: {games} game(s)"
             + (f", {continued} going on from the page before" if continued else "")
+            + (f", {sections} section(s) added to the game of their opening" if sections else "")
             + f", {moves} move(s), {doubtful} to check (marked in the comments). "
             f"Open them with Load game, file '{session.name}'.")
     gaps = sorted({n for numbers in missing.values() for n in numbers})
@@ -951,6 +985,44 @@ def _page_before(session: BookSession, key: Optional[str]):
     return saved, refs, [node.board() for _, node in refs], links
 
 
+def _joins(opening: chess.pgn.Game, game: chess.pgn.Game) -> bool:
+    """A section from 1. e4 again (`game`) is of the opening of `opening` when
+    its main line passes where that opening begins (opening_names.anchor: the
+    Ruy Lopez at 3. Bb5, whatever comes after), or stays within moves the
+    opening's game has already (the same moves read again)."""
+    import opening_names
+    if game.board().fen() != chess.STARTING_FEN:
+        return False
+    start = opening_names.anchor(opening)
+    if start is None:
+        return False
+    line = [opening_names.key(n.board()) for n in game.mainline()]
+    if start in line:
+        return True
+    there = set()
+    stack: List[chess.pgn.GameNode] = [opening]
+    while stack:
+        node = stack.pop()
+        there.add(opening_names.key(node.board()))
+        stack.extend(node.variations)
+    return all(k in there for k in line)
+
+
+def _merge_game(into: chess.pgn.GameNode, other: chess.pgn.GameNode, note: Optional[str] = None) -> None:
+    """The moves of `other` added to `into`, as variations where they are new;
+    `note` goes on the first new move of each line ("from page 60")."""
+    for v in other.variations:
+        if into.has_variation(v.move):
+            child = into.variation(v.move)
+            if v.comment and v.comment not in child.comment:
+                child.comment = "; ".join(c for c in (child.comment, v.comment) if c)
+            _merge_game(child, v, note)
+        else:
+            child = into.add_variation(v.move, comment="; ".join(c for c in (note, v.comment) if c),
+                                       nags=v.nags)
+            _merge_game(child, v)
+
+
 def _position(node: chess.pgn.GameNode) -> Tuple[str, bool]:
     b = node.board()
     return b.board_fen(), b.turn
@@ -1004,14 +1076,44 @@ def buildBookImportMenu(width, height) -> pygame_menu.Menu:
         "Read the pages first: the diagrams you confirmed help to read the moves right. "
         "The pages go in the order of the numbers printed on them, whatever the names "
         "of the photos: a game that goes on over the page is added to the game of the "
-        "page before, and a missing page is pointed out.")
+        "page before, and a missing page is pointed out. "
+        "Say what the book is about: in a book of openings the sections of one opening, "
+        "each from the first move again, go into one game; an ending, or a game of a "
+        "collection, stays a game of its own.")
     books = existing_books()
-    name_w = menu.add.text_input("Book: ", default=books[0] if books else "", maxchar=60)
+    values = [v for _, v in KINDS]
+
+    def shown_kind(name: str) -> int:
+        """The kind the book was given, else "Games"."""
+        kind = book_kind(name)
+        return values.index(kind) if kind in values else values.index("games")
+
+    kind_w = None
+
+    def name_changed(value: str) -> None:
+        if kind_w is not None:
+            kind_w.set_value(shown_kind(value))
+
+    name_w = menu.add.text_input("Book: ", default=books[0] if books else "", maxchar=60, onchange=name_changed)
     if books:
         menu.add.label("Books started: " + ", ".join(books), font_size=16)
+    # in a book of openings the sections of one opening make one game
+    kind_w = menu.add.selector("The book is about: ", KINDS, default=shown_kind(books[0] if books else ""))
     time_w = menu.add.selector("Engine time per position: ",
                                [("2 s", 2.0), ("5 s", 5.0), ("10 s", 10.0), ("30 s", 30.0)], default=1)
     menu.add.button("Open the book's folder", lambda: _open_folder(name_w.get_value()))
     menu.add.button("Read the pages", lambda: run(name_w.get_value(), time_w.get_value()[0][1]))
-    menu.add.button("Read the moves", lambda: run_moves(name_w.get_value()))
+    menu.add.button("Read the moves", lambda: run_moves(name_w.get_value(), kind_w.get_value()[0][1]))
     return menu
+
+
+def book_kind(name: str) -> Optional[str]:
+    """What a book is about, as kept with it; None if not said or no such book."""
+    path = os.path.join(BOOKS_FOLDER, clean_name(name), STATE_FILE)
+    if not clean_name(name) or not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f).get("kind")
+    except (OSError, ValueError):
+        return None

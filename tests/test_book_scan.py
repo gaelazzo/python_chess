@@ -196,6 +196,54 @@ def test_a_page_photographed_sideways_is_turned_once(tmp_path, monkeypatch):
     assert len(asked) == 1
 
 
+def _game(pgn):
+    import io
+    import chess.pgn
+    return chess.pgn.read_game(io.StringIO(pgn))
+
+
+def test_where_an_opening_begins():
+    import opening_names as on
+    spanish = _game("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 d6 5. c3 Bd7")
+    assert on.family(on.name(spanish.end().board())) == "Ruy Lopez"
+    begins = spanish.next().next().next().next().next()          # 3. Bb5
+    assert on.anchor(spanish) == on.key(begins.board())
+    sicilian = _game("1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6")
+    assert on.anchor(sicilian) == on.key(sicilian.next().next().board())     # 1... c5
+    assert on.anchor(_game('[FEN "8/8/8/8/8/8/k7/K7 w - - 0 1"]\n\n1. Kb1 *')) is None
+
+
+def test_the_sections_of_one_opening_make_one_game():
+    import book_import as bi
+    spanish = _game("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O")
+    # another section of the Ruy Lopez, from 1. e4 again
+    deferred = _game("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 d6 { (31) } 5. c3")
+    assert bi._joins(spanish, deferred)
+    # the Italian leaves before 3. Bb5: another opening
+    assert not bi._joins(spanish, _game("1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5"))
+    # moves the game has already, read again
+    assert bi._joins(spanish, _game("1. e4 e5"))
+    # an ending is a game of its own
+    assert not bi._joins(spanish, _game('[FEN "8/8/8/8/8/8/k7/K7 w - - 0 1"]\n\n1. Kb1 *'))
+    bi._merge_game(spanish, deferred, "from page 58")
+    ba4 = list(spanish.mainline())[6]
+    assert [n.san() for n in spanish.mainline()] == ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6", "O-O"]
+    assert [v.san() for v in ba4.variations] == ["Nf6", "d6"]
+    d6 = ba4.variations[1]
+    assert d6.comment == "from page 58; (31)"
+    assert [n.san() for n in d6.mainline()] == ["c3"] and not d6.next().comment
+
+
+def test_what_a_book_is_about_is_kept_with_it(tmp_path, monkeypatch):
+    import book_import as bi
+    monkeypatch.setattr(bi, "BOOKS_FOLDER", str(tmp_path))
+    assert bi.book_kind("Aperture") is None
+    s = bi.BookSession("Aperture")
+    s.set_kind("openings")
+    assert bi.BookSession("Aperture").kind == "openings"
+    assert bi.book_kind("Aperture") == "openings"
+
+
 def test_the_shapes_of_the_figurines_are_kept_with_the_book(tmp_path, monkeypatch):
     import book_import as bi
     import book_text as bt
