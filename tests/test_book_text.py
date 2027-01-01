@@ -719,3 +719,12 @@ def test_a_figurine_the_rules_tell_is_learned():
     text = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 " + f"{F}f6"
     res = bt.moves_from_text(text, glyphs={text.index(F): QUEEN}, known=[(QUEEN, "Q")] * 3)
     assert res.figurines == []
+
+
+def test_a_number_right_after_a_move_number_is_a_move_read_badly():
+    # "13. 04 Cg4" (the move of the 13th read "04"): not a 4th move g4
+    tree = bt.parse("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. 04 g4")
+    assert [x.printed for x in tree.nodes() if x.parent is not None] == ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"]
+    # a number after a move is a number
+    tree = bt.parse("1. e4 e5 2 Nf3 Nc6 3 Bb5")
+    assert tree.read == 5

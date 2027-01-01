@@ -567,6 +567,10 @@ versionamento [semantico](https://semver.org/lang/it/).
   monospaziato allineato a sinistra, invece di frasi centrate.
 
 ### Correzioni
+- **Le posizioni da un libro: un numero subito dopo il numero di una mossa**
+  (`book_text.py`) è la mossa letta male, non un numero: «13. 04 Cg4» (la
+  mossa del Bianco letta «04») dava una 4ª mossa g4 attaccata all'inizio
+  della partita, e «2. 3 c6» (2. Cf3 Cc6) una 13ª mossa Cc6+. Ora si salta.
 - **Web, Sign in with Lichess non perde quello che si è appena scritto.** La
   pagina copia i dati nella memoria del browser un momento dopo ogni modifica;
   se si andava su lichess.org prima di quel momento, l'ultima modifica (per

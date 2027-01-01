@@ -1104,6 +1104,7 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
     # the main line the text is about stands; at first, where the page before
     # left its main line
     spine: Optional[Node] = max((r for r in tree.roots if r.main), key=lambda r: r.ply, default=None)
+    last_number: Optional[int] = None     # where the last move number read ends
     while i < len(s):
         if i in starts_piece and not in_moves and last_table is not None and not _number(s, i + 1):
             # a move alone in its column, its number lost by the reader
@@ -1118,6 +1119,11 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
             node.closed = True
             node = stack.pop()
         m = _number(s, i)
+        if m and not m.group(2) and last_number is not None and not s[last_number:i].strip():
+            # a number without its dot right after a move number ("13. 04
+            # Cg4"): the move, read badly, not a number
+            i, in_moves = m.end(), False
+            continue
         if m:
             n, black = int(m.group(1)), _black(m)
             ply = 2 * (n - 1) + black
@@ -1160,8 +1166,9 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
                     # the nearest that reads almost as far as the best
                     k = next(k for k, v in enumerate(scores) if v >= max(min(1, best), best - 1))
                     node, in_moves, i = cand[k], True, end
+                    last_number = end
                     continue
-            i = m.end()
+            i = last_number = m.end()
             in_moves = False
             continue
         if in_moves:
@@ -1185,6 +1192,7 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
                         # nothing in the text or the picture told them apart
                         doubt = " or ".join(node.board.san(o.move) for o in options[:3])
                 node = node.child(pick.move)
+                last_number = None
                 if pick.at is not None and pick.piece:
                     node.glyph = pick.at
                     # the only piece the move can be here: its shape is that piece's
