@@ -45,7 +45,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, FrozenSet, Iterator, List, Optional, Sequence, Tuple
 
 import chess
 import chess.pgn
@@ -53,6 +53,9 @@ import numpy as np
 from PIL import Image
 
 Box = Tuple[float, float, float, float]
+# What the shape of a figurine tells: the piece it looks like (or None), and
+# the pieces it is not (book_text.looks_like, unlike)
+Figurine = Tuple[Optional[str], FrozenSet[str]]
 
 PIECE_HINT = "\u2610"   # a figurine is here (read as another sign, or seen in the picture)
 NO_PIECE = "\u00ac"     # the picture says there is no figurine here: a pawn move
@@ -72,6 +75,17 @@ INK_NONE = 0.03
 # The middles of two characters with a figurine between them are about one
 # line height apart; closer than this there is none
 NEAR_FIGURINE = 0.75
+# The shape of a figurine is compared at this many squares a side; it is taken
+# for a piece when the FIGURINE_VOTES nearest shapes known give it FIGURINE_SHARE
+# of their votes (looks_like)
+GLYPH_SIZE = 12
+FIGURINE_VOTES = 7
+FIGURINE_SHARE = 0.65
+# Farther than this from every shape known of a piece (three at least) it is
+# not that piece (the nearest of the same piece is nearer nine times in ten)
+FIGURINE_UNLIKE = 0.3
+# The shapes of each piece a book keeps (the latest)
+FIGURINES_KEPT = 40
 # Words like "Position after 22 f5-f6" under a diagram
 CAPTION = re.compile(r"\b(?:dopo|after|nach|apr[eè]s|despu[eé]s de)\s+(\d{1,3})\s*(\.\s?\.\s?\.|\u2026)?", re.I)
 # A line of running text is at least this many times as wide as tall: only
@@ -111,6 +125,9 @@ class TextLine:
     main: List[Tuple[int, int]] = field(default_factory=list)
     own: Optional[float] = None       # how thick its strokes are (_thickness)
     thick: Optional[List[Optional[float]]] = None    # and of each word
+    # the figurines the reader lost or read as another sign, as the picture
+    # shows them: (place in `text` of the sign standing for it, its shape)
+    glyphs: List[Tuple[int, np.ndarray]] = field(default_factory=list)
 
 
 # The pieces of a little table of moves, and the moves in bold, are marked so
@@ -120,18 +137,48 @@ TABLE_START, TABLE_END = "\x1e", "\x1f"
 BOLD_START, BOLD_END = "\x1c", "\x1d"
 
 
-def joined(lines: Sequence[TextLine]) -> str:
-    """The text of the lines, the main line (little tables, bold) marked."""
+def joined(lines: Sequence[TextLine], shapes: Optional[List[np.ndarray]] = None) -> str:
+    """The text of the lines, the main line (little tables, bold) marked.
+    `shapes`, if given, gets the shapes of the figurines (TextLine.glyphs), each
+    marked in the text, before its sign, by a character of its own (see
+    glyph_text)."""
     out = []
     for l in lines:
+        # what goes in, where: at the same place the end of a bold piece, then
+        # the start of the next, then the mark of a figurine
+        put = [(a, 1, BOLD_START) for a, _ in l.main] + [(b, 0, BOLD_END) for _, b in l.main]
+        if shapes is not None:
+            for at, shape in l.glyphs:
+                put.append((at, 2, chr(GLYPH_MARK + len(shapes))))
+                shapes.append(shape)
         if l.table:
-            out.append(TABLE_START + l.text + TABLE_END)
-            continue
+            put = [x for x in put if x[1] == 2]
         t = l.text
-        for a, b in sorted(l.main, reverse=True):
-            t = t[:a] + BOLD_START + t[a:b] + BOLD_END + t[b:]
-        out.append(t)
+        for at, _, mark in sorted(put, reverse=True):
+            t = t[:at] + mark + t[at:]
+        out.append(TABLE_START + t + TABLE_END if l.table else t)
     return " ".join(out)
+
+
+# The marks of the figurines' shapes in the text (characters for private use)
+GLYPH_MARK = 0xE000
+_GLYPH_MARKS = "\ue000-\uf8ff"
+
+
+def glyph_text(lines: Sequence[TextLine]) -> Tuple[str, Dict[int, np.ndarray]]:
+    """The text of the lines as moves are read from it (joined, normalise),
+    and the shapes of its figurines by the place of their sign in it."""
+    shapes: List[np.ndarray] = []
+    s = normalise(joined(lines, shapes))
+    out: List[str] = []
+    at: Dict[int, np.ndarray] = {}
+    for ch in s:
+        n = ord(ch) - GLYPH_MARK
+        if 0 <= n < len(shapes):
+            at[len(out)] = shapes[n]        # the sign that follows
+        else:
+            out.append(ch)
+    return "".join(out), at
 
 
 _engine = None
@@ -184,10 +231,54 @@ def _corners(points) -> Box:
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def _mark(text: str, chars, grey: np.ndarray) -> str:
+def _glyph(grey: np.ndarray, x0: float, x1: float, y0: float, y1: float, ground: float) -> Optional[np.ndarray]:
+    """The shape of a figurine: its ink, cut to its own bounds and brought to
+    GLYPH_SIZE squares a side, and how wide it is for its height (the last
+    value). None where there is no ink."""
+    x0, x1, y0, y1 = max(0, int(x0)), int(x1), max(0, int(y0)), int(y1)
+    if x1 - x0 < 2 or y1 - y0 < 2:
+        return None
+    ink = np.abs(grey[y0:y1, x0:x1] - ground) > 60
+
+    def span(count: np.ndarray) -> Tuple[int, int]:
+        """The longest stretch of rows (columns) with ink enough, a row without
+        allowed: a speck of dirt, or the edge of the next letter, apart from
+        it is not the figurine."""
+        full = count >= max(2, 0.15 * count.max())
+        best, start, gap = (0, 0), None, 0
+        for k, on in enumerate(list(full) + [False, False]):
+            if on:
+                if start is None:
+                    start = k
+                end, gap = k + 1, 0
+            elif start is not None:
+                gap += 1
+                if gap > 1:
+                    if end - start > best[1] - best[0]:
+                        best = (start, end)
+                    start = None
+        return best
+
+    if not ink.any():
+        return None
+    r0, r1 = span(ink.sum(axis=1))
+    c0, c1 = span(ink[r0:r1].sum(axis=0))
+    if r1 - r0 < 3 or c1 - c0 < 2:
+        return None
+    cut = ink[r0:r1, c0:c1].astype(np.uint8) * 255
+    # the mean of the pixels each square takes in: a line a pixel thicker, or
+    # a pixel aside, changes little
+    small = np.asarray(Image.fromarray(cut).resize((GLYPH_SIZE, GLYPH_SIZE), Image.BOX), dtype=np.float32)
+    wide = (c1 - c0) / (r1 - r0)
+    return np.append(small.ravel() / 255.0, min(wide, 3.0) / 3.0).astype(np.float32)
+
+
+def _mark(text: str, chars, grey: np.ndarray, glyphs: Optional[List[Tuple[int, np.ndarray]]] = None) -> str:
     """The line with the figurine signs: before every move (a square, or the x
     of a capture) the gap from the previous character is looked at in the
-    picture."""
+    picture. `glyphs`, if given, gets the shapes of the figurines: seen in a
+    gap, or read as another sign ("Ee1"), with the place of their sign in the
+    line returned."""
     if not chars:
         return text
     boxes = []
@@ -204,7 +295,7 @@ def _mark(text: str, chars, grey: np.ndarray) -> str:
             continue
         if k > 0:
             nxt = solid[k + 1] if k + 1 < len(solid) else ""
-            start = (ch in "abcdefgh" and nxt in "12345678") or (ch == "x" and nxt in "abcdefgh")
+            start = (ch in "abcdefgh" and nxt in "12345678") or (ch in "x\u00d7" and nxt in "abcdefgh")
             prev = solid[k - 1]
             # after a file letter or an x it is the inside of a move; after a
             # figurine read as a sign or a letter the sign is there already;
@@ -221,7 +312,15 @@ def _mark(text: str, chars, grey: np.ndarray) -> str:
                     ink = float((np.abs(zone - ground) > 60).mean())
                 gap = (g1 - g0) / max(height, 1)
                 if gap >= GAP_FIGURINE and ink >= INK_FIGURINE:
+                    if glyphs is not None:
+                        shape = _glyph(grey, g0, g1, top, bottom, ground)
+                        if shape is not None:
+                            glyphs.append((len(out), shape))
                     out.append(PIECE_HINT)
+                elif ch == "\u00d7":
+                    # "8. ×c3": no pawn captures so (its file would come
+                    # first); a figurine only where the picture shows one
+                    pass
                 elif ink < INK_NONE or ((cb[1] + cb[3]) - (pb[1] + pb[3])) / 2 < NEAR_FIGURINE * height:
                     # no ink in the gap (the space after the number of a
                     # heading, "6.  d4"), or no room for a figurine between
@@ -229,6 +328,17 @@ def _mark(text: str, chars, grey: np.ndarray) -> str:
                     # them, may overlap and take in the edges of the letters
                     # as ink): no figurine
                     out.append(NO_PIECE)
+            elif (start and glyphs is not None and out and out[-1] != " " and prev not in _BEFORE_MOVE
+                  and prev not in "abcdefgh12345678x\u00d7" and not prev.islower()):
+                # a figurine read as a letter or a sign, right before the
+                # square ("Ee1"): its own shape
+                pb, cb = boxes[k - 1], boxes[k]
+                top, bottom = int(min(cb[2], pb[2])), int(max(cb[4], pb[4]))
+                if bottom > top and cb[3] > pb[1]:
+                    ground = float(np.median(grey[top:bottom, int(pb[1]):int(cb[3])]))
+                    shape = _glyph(grey, pb[1], pb[3], top, bottom, ground)
+                    if shape is not None:
+                        glyphs.append((len(out) - 1, shape))
         out.append(ch)
         k += 1
     return "".join(out)
@@ -389,15 +499,16 @@ def read_lines(page: Image.Image, exclude: Sequence[Box] = ()) -> List[TextLine]
         if _inside(box, exclude):
             continue
         own, thick = _thickness(grey, box, text, chars)
-        text = _mark(text, chars, grey)
+        glyphs: List[Tuple[int, np.ndarray]] = []
+        text = _mark(text, chars, grey, glyphs)
         if score < REREAD_BELOW:
             read_again = _reread(engine, rgb, box, text, score)
             if read_again != (text, score):
                 text, score = read_again
-                thick = None            # other words
+                thick, glyphs = None, []            # other words
         (lx, ly), (rx, ry) = points[0][:2], points[1][:2]
         slope = float(ry - ly) / float(rx - lx) if rx - lx > 1 else 0.0
-        lines.append(TextLine(box, text, float(score), slope, own=own, thick=thick))
+        lines.append(TextLine(box, text, float(score), slope, own=own, thick=thick, glyphs=glyphs))
     _bold(lines)
     lines = reading_order(lines, page.width)
     _tables_before_bold(lines)
@@ -630,7 +741,9 @@ def _rows(lines: List[TextLine], wide_ids: set) -> List[TextLine]:
 def normalise(text: str) -> str:
     out = []
     for ch in text:
-        if ch in "\u2654\u2655\u2656\u2657\u2658\u265a\u265b\u265c\u265d\u265e&@\u00a7\u00a9\u00ae$%" or ord(ch) > 0x2E80:
+        if 0xE000 <= ord(ch) <= 0xF8FF:
+            out.append(ch)               # the mark of a figurine's shape (glyph_text)
+        elif ch in "\u2654\u2655\u2656\u2657\u2658\u265a\u265b\u265c\u265d\u265e&@\u00a7\u00a9\u00ae$%" or ord(ch) > 0x2E80:
             out.append(PIECE_HINT)       # figurines, or figurines read as ideograms or symbols
         elif ch == "\u00d7":
             out.append("x")
@@ -643,7 +756,7 @@ def normalise(text: str) -> str:
     s = "".join(out)
     # a capture written with a colon, "T:b2" (Keres): the sign the picture put
     # after the colon goes, the colon is the x
-    s = re.sub(f"(?<=[KQRBNDTACa-h]):[{PIECE_HINT}{NO_PIECE}]?(?=[a-h][1-8])", "x", s)
+    s = re.sub(f"(?<=[KQRBNDTACa-h]):[{_GLYPH_MARKS}]?[{PIECE_HINT}{NO_PIECE}]?(?=[a-h][1-8])", "x", s)
     # the 1 of a black move read as a letter: "se l..Tf5"
     s = re.sub(r"(?<![\w.])[lI|](?=\.{2,})", "1", s)
     # the piece of a promotion in Italian: "g1=C+"
@@ -709,6 +822,10 @@ class Node:
         self.from_diagram = False         # a root: a diagram without caption the text may start from
         self.closed = False               # a line the text ended with ")"
         self.main = False                 # on the main line (in a table, in bold; the page before's)
+        # where the sign of the figurine of its move is in the text, and the
+        # piece, when the rules leave only that one (its shape is then learned)
+        self.glyph: Optional[int] = None
+        self.sure: Optional[str] = None
         # a position of the page before: the one before it in its game (a root
         # here, its moves being there already)
         self.above: Optional[Node] = None
@@ -778,6 +895,7 @@ class _Option:
     piece: Optional[str]
     hint: Optional[str]
     key: tuple = ()
+    at: Optional[int] = None        # where the sign of its figurine is in the text
 
 
 _LETTER_MOVE = re.compile(r"(?<![A-Za-z])[KQRBNDTAC]x?[a-h][1-8]")
@@ -796,9 +914,11 @@ def _uses_letters(s: str) -> Optional[str]:
     return "it" if len(_ITALIAN_MOVE.findall(s)) > len(_ENGLISH_MOVE.findall(s)) else "en"
 
 
-def _moves_here(board: chess.Board, s: str, i: int, letters: Optional[str] = None) -> List[_Option]:
+def _moves_here(board: chess.Board, s: str, i: int, letters: Optional[str] = None,
+                figurines: Optional[Dict[int, Figurine]] = None) -> List[_Option]:
     """The legal moves the text from i on can be, best first. `letters`: the
-    page writes the pieces with letters (see _uses_letters)."""
+    page writes the pieces with letters (see _uses_letters); `figurines`: the
+    piece the shape of a figurine looks like, by the place of its sign."""
     table = ITALIAN if letters == "it" else {}
     j = i
     while j < len(s) and s[j] == " ":
@@ -807,16 +927,16 @@ def _moves_here(board: chess.Board, s: str, i: int, letters: Optional[str] = Non
     while k < len(s) and k - j < 2 and (s[k] in (PIECE_HINT, NO_PIECE) or s[k] in LETTERS):
         hint = s[k]
         k += 1
-    starts = [(k, hint), (j, None)]
+    starts = [(k, hint, k - 1 if hint else None), (j, None, None)]
     if k == j and j + 1 < len(s) and s[j] not in " abcdefgh" and s[j + 1] in "abcdefghx":
-        starts.append((j + 1, PIECE_HINT))     # a figurine read as another sign
+        starts.append((j + 1, PIECE_HINT, j))     # a figurine read as another sign
     found: List[_Option] = []
-    for start, h in starts:
+    for start, h, at in starts:
         for m in board.legal_moves:
             forms, piece = _forms(board, m)
             for f in forms:
                 if s.startswith(f, start):
-                    found.append(_Option(start + len(f), m, piece, h))
+                    found.append(_Option(start + len(f), m, piece, h, at=at))
         if found:
             break
     if not found:
@@ -824,7 +944,7 @@ def _moves_here(board: chess.Board, s: str, i: int, letters: Optional[str] = Non
         # a move is expected, and only if nothing else fits
         m = _ONE_AS_LETTER.match(s, j)
         if m:
-            return _moves_here(board, s[:m.start(1)] + "1" + s[m.end(1):], i, letters)
+            return _moves_here(board, s[:m.start(1)] + "1" + s[m.end(1):], i, letters, figurines)
         return []
     longest = max(o.end for o in found)
     found = [o for o in found if o.end == longest]
@@ -836,21 +956,27 @@ def _moves_here(board: chess.Board, s: str, i: int, letters: Optional[str] = Non
         check = board.gives_check(o.move)
         # the check written (or not) must agree with the move; a "+" may be lost
         p_check = (0 if check else 2) if written else (1 if check else 0)
+        # the piece its shape looks like, and those it is not, learned from
+        # the book's figurines
+        looks, nots = (figurines.get(o.at, (None, frozenset())) if figurines and o.at is not None and not letters
+                       else (None, frozenset()))
         if o.hint and o.hint in LETTERS and not letters:
             # a page with figurines: a letter is a figurine read badly ("Df6"
             # for the knight's), it says a piece, not which
-            p_hint = 0 if o.piece else 4
+            p_hint = 4 if o.piece is None else (0 if looks in (None, o.piece) else 1)
         elif o.hint and o.hint in LETTERS:
             p_hint = 0 if o.piece == table.get(o.hint, LETTERS[o.hint]) else 9
         elif o.hint == NO_PIECE:
             p_hint = 0 if o.piece is None else 4
         elif o.hint == PIECE_HINT:
-            p_hint = 0 if o.piece else 4
+            p_hint = 4 if o.piece is None else (0 if looks in (None, o.piece) else 1)
         elif letters:
             p_hint = 0 if o.piece is None else 4    # no letter: a pawn
         else:
             p_hint = 0      # a figurine lost without trace: usually a piece
-        o.key = (p_check, p_hint, _PIECE_ORDER[o.piece])
+        # a piece its shape is not comes after, but leaves the doubt (the
+        # shape was only unlike the others)
+        o.key = (p_check, p_hint, int(o.piece in nots), _PIECE_ORDER[o.piece])
     return sorted(unique.values(), key=lambda o: o.key)
 
 
@@ -866,7 +992,8 @@ def _after_move(s: str, i: int) -> int:
     return i
 
 
-def _simulate(node: Node, s: str, i: int, limit: int = 8, letters: Optional[str] = None) -> float:
+def _simulate(node: Node, s: str, i: int, limit: int = 8, letters: Optional[str] = None,
+              figurines: Optional[Dict[int, Figurine]] = None) -> float:
     """How many moves are read in a row from node, following the numbers that
     continue it (and skipping the words in between). On a page with letters,
     a move whose piece is not the one printed (the king's "Kg2" for a bare
@@ -880,7 +1007,7 @@ def _simulate(node: Node, s: str, i: int, limit: int = 8, letters: Optional[str]
                 return count
             i = m.end()
             continue
-        options = _moves_here(b, s, i, letters)
+        options = _moves_here(b, s, i, letters, figurines)
         if options:
             b.push(options[0].move)
             count += 0.5 if letters and options[0].key[1] else 1
@@ -939,11 +1066,14 @@ class Tree:
 
 
 def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int, int]] = None,
-          open_starts: Sequence[chess.Board] = (), links: Sequence[Tuple[Optional[int], bool, bool]] = ()) -> Tree:
+          open_starts: Sequence[chess.Board] = (), links: Sequence[Tuple[Optional[int], bool, bool]] = (),
+          figurines: Optional[Dict[int, Figurine]] = None) -> Tree:
     """The tree of moves of the text. `choices`: for the places where more than
     one move fits the text (by their offset), which one to take. `open_starts`:
-    the diagrams without a caption, roots after the `starts`."""
+    the diagrams without a caption, roots after the `starts`. `figurines`: the
+    piece the shape of a figurine looks like, by the place of its sign."""
     choices = choices or {}
+    figurines = figurines or {}
     letters = _uses_letters(s)
     opened = [Node(b.copy()) for b in open_starts]
     for x in opened:
@@ -978,7 +1108,7 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
         if i in starts_piece and not in_moves and last_table is not None and not _number(s, i + 1):
             # a move alone in its column, its number lost by the reader
             # ("1. ..." over "g3"): the answer to the last move of the table
-            if _moves_here(last_table.board, s, i + 1, letters):
+            if _moves_here(last_table.board, s, i + 1, letters, figurines):
                 node, in_moves = last_table, True
                 i += 1
                 continue
@@ -992,7 +1122,7 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
             n, black = int(m.group(1)), _black(m)
             ply = 2 * (n - 1) + black
             cand = [x for x in tree.nodes() if x.ply == ply]
-            if not cand or not any(_simulate(x, s, m.end(), letters=letters) for x in cand):
+            if not cand or not any(_simulate(x, s, m.end(), letters=letters, figurines=figurines) for x in cand):
                 # the photo may have cut the first digit: 2... for 22...
                 longer = {2 * (N - 1) + black for N in range(n + 1, 200) if str(N).endswith(str(n))}
                 others = [x for x in tree.nodes() if x.ply in longer]
@@ -1024,7 +1154,7 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
                 # before left ninety)
                 cand = (cand[:6] + [x for x in cand[6:] if x.parent is not None and not x.from_diagram][:6]
                         + [x for x in cand[6:] if x.from_diagram])
-                scores = [_simulate(x, s, end, letters=letters) for x in cand]
+                scores = [_simulate(x, s, end, letters=letters, figurines=figurines) for x in cand]
                 best = max(scores)
                 if best > 0:
                     # the nearest that reads almost as far as the best
@@ -1035,7 +1165,7 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
             in_moves = False
             continue
         if in_moves:
-            options = _moves_here(node.board, s, i, letters)
+            options = _moves_here(node.board, s, i, letters, figurines)
             if options:
                 pick = options[0]
                 doubt = None
@@ -1045,12 +1175,21 @@ def parse(s: str, starts: Sequence[chess.Board] = (), choices: Optional[Dict[int
                     pick = options[chosen]
                     if (pick.hint == PIECE_HINT and pick.piece is None) or (pick.hint == NO_PIECE and pick.piece):
                         tree.against += 1
+                    looks, nots = figurines.get(pick.at, (None, frozenset())) if pick.at is not None \
+                        else (None, frozenset())
+                    if pick.piece and not letters and ((looks and pick.piece != looks) or pick.piece in nots):
+                        tree.against += 0.5         # another piece than its shape
                     if chosen:
                         tree.against += 0.02
                     elif options[0].key[:2] == options[1].key[:2]:
                         # nothing in the text or the picture told them apart
                         doubt = " or ".join(node.board.san(o.move) for o in options[:3])
                 node = node.child(pick.move)
+                if pick.at is not None and pick.piece:
+                    node.glyph = pick.at
+                    # the only piece the move can be here: its shape is that piece's
+                    if {o.piece for o in options if o.piece} == {pick.piece}:
+                        node.sure = pick.piece
                 if table[i]:
                     # the main line: first among the moves of its position
                     # (the first the book gives in bold, if it gives more: "9.
@@ -1085,11 +1224,12 @@ def _score(tree: Tree, diagrams: Sequence[chess.Board]) -> float:
 
 def reconstruct(s: str, starts: Sequence[chess.Board] = (), diagrams: Sequence[chess.Board] = (),
                 tick: Optional[Callable[[], None]] = None, seconds: float = SEARCH_SECONDS,
-                open_starts: Sequence[chess.Board] = (), links: Sequence[Tuple[Optional[int], bool, bool]] = ()) -> Tree:
+                open_starts: Sequence[chess.Board] = (), links: Sequence[Tuple[Optional[int], bool, bool]] = (),
+                figurines: Optional[Dict[int, Figurine]] = None) -> Tree:
     """The tree of the text, choosing where it is ambiguous the readings that
     get closest to the diagrams: one choice changed at a time, then two."""
     choices: Dict[int, int] = {}
-    tree = parse(s, starts, open_starts=open_starts, links=links)
+    tree = parse(s, starts, open_starts=open_starts, links=links, figurines=figurines)
     best = _score(tree, diagrams)
     deadline = time.monotonic() + seconds
     changed = True
@@ -1107,7 +1247,7 @@ def reconstruct(s: str, starts: Sequence[chess.Board] = (), diagrams: Sequence[c
                     tick()
                 trial = dict(choices)
                 trial.update(change)
-                t2 = parse(s, starts, trial, open_starts, links)
+                t2 = parse(s, starts, trial, open_starts, links, figurines)
                 sc = _score(t2, diagrams)
                 if sc > best + 1e-9 and (better is None or sc > better[0]):
                     better = (sc, trial, t2)
@@ -1133,6 +1273,39 @@ class PageMoves:
     # the diagrams of the page the text neither starts from nor reaches: their
     # moves may be on the next page (Keres: the lower half of diagram 56)
     left: List[int] = field(default_factory=list)
+    # the shapes of the figurines of the page whose piece the rules told:
+    # (shape, piece), for the book to learn
+    figurines: List[Tuple[np.ndarray, str]] = field(default_factory=list)
+
+
+def looks_like(shape: np.ndarray, known: Sequence[Tuple[np.ndarray, str]]) -> Optional[str]:
+    """The piece a figurine's shape is, from the shapes known: the FIGURINE_VOTES
+    nearest vote, the nearer the more; a piece is said when it has
+    FIGURINE_SHARE of the votes (a shape learned with the wrong piece, where the
+    reading went wrong, is outvoted). None when they do not agree."""
+    near = sorted((float(np.abs(other - shape).mean()), piece) for other, piece in known
+                  if other.shape == shape.shape)[:FIGURINE_VOTES]
+    if len(near) < 3:
+        return None
+    votes: Dict[str, float] = {}
+    for d, piece in near:
+        votes[piece] = votes.get(piece, 0.0) + 1.0 / (d + 0.05)
+    piece, best = max(votes.items(), key=lambda kv: kv[1])
+    return piece if best >= FIGURINE_SHARE * sum(votes.values()) else None
+
+
+def unlike(shape: np.ndarray, known: Sequence[Tuple[np.ndarray, str]]) -> FrozenSet[str]:
+    """The pieces a figurine's shape is not: farther than FIGURINE_UNLIKE from
+    every shape known of them, three at least (the rook of "8. Te1", when the
+    book has shown no rook yet whose piece the rules told)."""
+    nearest: Dict[str, float] = {}
+    count: Dict[str, int] = {}
+    for other, piece in known:
+        if other.shape == shape.shape:
+            d = float(np.abs(other - shape).mean())
+            nearest[piece] = min(d, nearest.get(piece, 1e9))
+            count[piece] = count.get(piece, 0) + 1
+    return frozenset(p for p, d in nearest.items() if count[p] >= 3 and d > FIGURINE_UNLIKE)
 
 
 def _graft(tree: Tree, keep: Optional[set] = None) -> List[Node]:
@@ -1195,7 +1368,9 @@ def moves_from_text(text: str, starts: Sequence[Tuple[int, chess.Board]] = (),
                     tick: Optional[Callable[[], None]] = None,
                     before: Sequence[chess.Board] = (), page_name: str = "the page",
                     open_starts: Sequence[Tuple[int, chess.Board]] = (),
-                    before_links: Sequence[Tuple[Optional[int], bool, bool]] = ()) -> PageMoves:
+                    before_links: Sequence[Tuple[Optional[int], bool, bool]] = (),
+                    glyphs: Optional[Dict[int, np.ndarray]] = None,
+                    known: Sequence[Tuple[np.ndarray, str]] = ()) -> PageMoves:
     """The games of a text. `starts`: (index of the diagram, position) the
     captions start from; `diagrams`: the positions of the page; `before`: the
     positions of the page before, best first (where its last line stopped),
@@ -1206,7 +1381,12 @@ def moves_from_text(text: str, starts: Sequence[Tuple[int, chess.Board]] = (),
     `before`, the index in `before` of the position before it in its game
     (None: not there), whether it is on the main line and whether moves follow
     it there: a variation of an opening book goes back to it ("2) 5. A:c6+" on
-    the page after 5. c3)."""
+    the page after 5. c3). `glyphs`: the shapes of the figurines the reader
+    lost, by the place of their sign in the text (glyph_text); `known`: the
+    shapes the book's figurines have, with their piece, as learned so far.
+    Where the rules leave one piece only, the shape is learned (with those
+    of the book) and tells the piece where they leave more ("8. Te1", where
+    the knight of f3 could go too)."""
     kept = [(i, b) for i, b in enumerate(before) if _key(b) != _key(chess.Board())]
     start_index = {k for k, _ in starts}
     opened = [(k, b) for k, b in open_starts if k not in start_index]
@@ -1227,8 +1407,26 @@ def moves_from_text(text: str, starts: Sequence[Tuple[int, chess.Board]] = (),
         for i, _ in kept:
             up, main, more = before_links[i]
             links.append((place.get(up) if up is not None else None, main, more))
-    tree = reconstruct(text, [b for _, b in kept] + [b for _, b in starts], boards, tick,
-                       open_starts=[b for _, b in opened], links=links)
+    roots = [b for _, b in kept] + [b for _, b in starts]
+    figurines: Dict[int, Figurine] = {}
+    learned: List[Tuple[np.ndarray, str]] = []
+    shapes = bool(glyphs) and not _uses_letters(text)
+    if shapes:
+        # the figurines whose piece the rules tell, in a first reading
+        first = parse(text, roots, open_starts=[b for _, b in opened], links=links)
+        sure = {x.glyph: x.sure for x in first.nodes() if x.sure and x.glyph in glyphs}
+        examples = list(known) + [(glyphs[at], piece) for at, piece in sorted(sure.items())]
+        for at, shape in glyphs.items():
+            piece = sure.get(at) or looks_like(shape, examples)
+            nots = frozenset() if piece else unlike(shape, examples)
+            if piece or nots:
+                figurines[at] = (piece, nots)
+    tree = reconstruct(text, roots, boards, tick,
+                       open_starts=[b for _, b in opened], links=links, figurines=figurines)
+    if shapes:
+        # the book learns from the reading chosen, the diagrams seen
+        sure = {x.glyph: x.sure for x in tree.nodes() if x.sure and x.glyph in glyphs}
+        learned = [(glyphs[at], piece) for at, piece in sorted(sure.items())]
     continuation = {id(tree.roots[1 + n]): i for n, (i, _) in enumerate(kept)}
     first_open = 1 + len(kept) + len(starts)
     # a diagram the moves of the text reach is a diagram of the game, not a
@@ -1280,7 +1478,7 @@ def moves_from_text(text: str, starts: Sequence[Tuple[int, chess.Board]] = (),
     moves = sum(1 for _ in nodes)
     doubtful = sum(1 for x in nodes if x.doubt)
     last = max(nodes, key=lambda x: x.order).board if nodes else None
-    return PageMoves(games, continued, moves, doubtful, found, len(diagrams), text, last, left)
+    return PageMoves(games, continued, moves, doubtful, found, len(diagrams), text, last, left, learned)
 
 
 def read_page_moves(page: Image.Image, diagrams: Sequence[Tuple[Box, chess.Board]],
@@ -1289,19 +1487,21 @@ def read_page_moves(page: Image.Image, diagrams: Sequence[Tuple[Box, chess.Board
                     before: Sequence[chess.Board] = (), page_name: str = "the page",
                     lines: Optional[Sequence[TextLine]] = None,
                     carried: Sequence[chess.Board] = (),
-                    before_links: Sequence[Tuple[Optional[int], bool, bool]] = ()) -> PageMoves:
+                    before_links: Sequence[Tuple[Optional[int], bool, bool]] = (),
+                    known: Sequence[Tuple[np.ndarray, str]] = ()) -> PageMoves:
     """The games of a page: its text read, its diagrams (box on the page, and
     the position read from it) to start from and to check against; `before`
     and `page_name` as in moves_from_text; `lines`: the text, when it was
     read already (read_lines); `carried`: the diagrams the page before left
     without moves (PageMoves.left), from which the text may start too;
-    `before_links` as in moves_from_text."""
+    `before_links` and `known` (the shapes of the book's figurines) as in
+    moves_from_text."""
     if lines is None:
         lines = read_lines(page, [b for b, _ in diagrams])
-    text = normalise(joined(lines))
+    text, glyphs = glyph_text(lines)
     starts = caption_starts(lines, diagrams)
     captioned = {k for k, _ in starts}
     open_starts = [(k, b) for k, (_, b) in enumerate(diagrams) if k not in captioned and b.is_valid()]
     open_starts += [(len(diagrams) + i, b) for i, b in enumerate(carried) if b.is_valid()]
     return moves_from_text(text, starts, [b for _, b in diagrams],
-                           headers, tick, before, page_name, open_starts, before_links)
+                           headers, tick, before, page_name, open_starts, before_links, glyphs, known)

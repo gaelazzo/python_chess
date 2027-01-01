@@ -23,8 +23,9 @@ Keres prints them) gives two positions, done one after the other ("upper half",
 "lower half"): each with only the pieces of its side of the line.
 
 What was done is remembered in the book folder (book_state.json, with the
-learned print in book_profile.json): reading the pages again goes on from the
-first diagram not done yet, so pages can be added a few at a time.
+learned print in book_profile.json, and the shapes of the figurines of its text
+in book_figurines.json): reading the pages again goes on from the first diagram
+not done yet, so pages can be added a few at a time.
 
 "Read the moves" reads instead the text of every page not read yet
 (book_text.py): the moves printed there become games, with their variations,
@@ -52,6 +53,7 @@ also across sessions.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -80,6 +82,7 @@ def _base_path() -> str:
 BOOKS_FOLDER = os.path.join(_base_path(), "book_scans")
 STATE_FILE = "book_state.json"
 PROFILE_FILE = "book_profile.json"
+FIGURINES_FILE = "book_figurines.json"
 
 
 def clean_name(name: str) -> str:
@@ -138,6 +141,38 @@ class BookSession:
             self.numbers = saved.get("numbers", {})
             self.turns = saved.get("turns", {})
         self.saved = 0
+        # the shapes of the book's figurines in its text, with their piece
+        # (book_text: learned where the rules tell the piece)
+        self.figurines: List[Tuple[object, str]] = []
+        path = os.path.join(self.folder, FIGURINES_FILE)
+        if os.path.exists(path):
+            import numpy as np
+            with open(path, encoding="utf-8") as f:
+                for item in json.load(f).get("shapes", []):
+                    shape = np.frombuffer(base64.b64decode(item["shape"]), dtype=np.uint8).astype(np.float32) / 255
+                    self.figurines.append((shape, item["piece"]))
+
+    def learn_figurines(self, shapes: Sequence[Tuple[object, str]]) -> None:
+        """Adds the shapes of figurines a page told; of each piece the latest
+        FIGURINES_KEPT are kept."""
+        import numpy as np
+        import book_text
+        if not shapes:
+            return
+        kept: List[Tuple[object, str]] = []
+        count: Dict[str, int] = {}
+        for shape, piece in reversed(self.figurines + list(shapes)):
+            count[piece] = count.get(piece, 0) + 1
+            if count[piece] <= book_text.FIGURINES_KEPT:
+                kept.append((shape, piece))
+        self.figurines = kept[::-1]
+        data = [{"piece": piece, "shape": base64.b64encode(
+            np.round(np.asarray(shape) * 255).astype(np.uint8).tobytes()).decode("ascii")}
+            for shape, piece in self.figurines]
+        path = os.path.join(self.folder, FIGURINES_FILE)
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({"shapes": data}, f)
+        os.replace(path + ".tmp", path)
 
     # ---- what to do
     def files(self) -> List[str]:
@@ -758,7 +793,7 @@ def run_moves(name: str) -> None:
             headers["Pages"] = _pages_tag(None, bp.number)
         try:
             result = book_text.read_page_moves(page, diagrams, headers, tick, before, where,
-                                               lines_of.get(bp.key), carried, links)
+                                               lines_of.get(bp.key), carried, links, session.figurines)
         except _Stopped as s:
             stopped = True
             if s.quit:
@@ -784,6 +819,7 @@ def run_moves(name: str) -> None:
         moves += result.moves
         doubtful += result.doubtful
         pages += 1
+        session.learn_figurines(result.figurines)
         session.page_read(bp.key, written, result.last, [diagrams[k][1] for k in result.left])
     done = (f"{pages} page(s) read: {games} game(s)"
             + (f", {continued} going on from the page before" if continued else "")

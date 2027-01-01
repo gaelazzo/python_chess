@@ -7,6 +7,7 @@ they stand on a dark square.
 import os
 
 import chess
+import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -193,6 +194,21 @@ def test_a_page_photographed_sideways_is_turned_once(tmp_path, monkeypatch):
     assert again.turns == {"page1.png|0": 90}
     assert again.pages_of("page1.png")[0].size == page.size
     assert len(asked) == 1
+
+
+def test_the_shapes_of_the_figurines_are_kept_with_the_book(tmp_path, monkeypatch):
+    import book_import as bi
+    import book_text as bt
+    monkeypatch.setattr(bt, "FIGURINES_KEPT", 2)
+    size = bt.GLYPH_SIZE * bt.GLYPH_SIZE + 1
+    shapes = [(np.full(size, k / 10, dtype=np.float32), piece) for k, piece in enumerate("NNNB")]
+    s = bi.BookSession("Test book", folder=str(tmp_path))
+    s.learn_figurines(shapes[:2])
+    s.learn_figurines(shapes[2:])
+    again = bi.BookSession("Test book", folder=str(tmp_path))
+    # of each piece the latest two, in the order learned
+    assert [p for _, p in again.figurines] == ["N", "N", "B"]
+    assert [round(float(x[0]), 2) for x, _ in again.figurines] == [0.1, 0.2, 0.3]
 
 
 def test_page_files_in_natural_order(tmp_path):

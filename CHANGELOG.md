@@ -7,6 +7,19 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Le posizioni da un libro: il programma impara le figurine del libro**
+  (`book_text.py`, `book_import.py`): dove il lettore del testo perde una
+  figurina («8. ☐e1») o la legge come un'altra lettera («Ee1»), la sua forma
+  si ritaglia dalla foto. Dove le regole lasciano un solo pezzo possibile la
+  forma si impara, e il libro la ricorda (`book_figurines.json` nella sua
+  cartella, le ultime 40 di ogni pezzo); dove i pezzi possibili sono più
+  d'uno, decidono le sette forme note più vicine, a voti. Una forma che non
+  somiglia a nessun pezzo noto fra quelli possibili è quello che manca (la
+  prima torre del libro), ma la mossa resta da controllare. Il «×» letto
+  senza la figurina davanti («9. ×c3») si guarda come la «x». Nei libri con
+  le lettere (Cf3, Nf3) le forme non si usano. Enciclopedia delle aperture,
+  pagine 58-61: 8. Te1 invece di 8. Ce1, la linea principale arriva al
+  diagramma 32 e prosegue a pagina 60; mosse da controllare da 96 a 60.
 - **Le posizioni da un libro: il grassetto e le varianti dei libri di
   aperture** (`book_text.py`, `book_import.py`): le mosse stampate in
   grassetto sono la linea principale (lo spessore dei tratti di ogni parola,

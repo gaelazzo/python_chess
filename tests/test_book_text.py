@@ -634,3 +634,88 @@ def test_a_variation_on_the_next_page_goes_back_to_the_main_line():
     res = bt.moves_from_text(bt.normalise(text), before=before)
     (index, root), = res.continued
     assert before[index].fen() == fork.variations[1].board().fen()          # after 5. 0-0
+
+
+def _shape(*cells):
+    """A figurine's shape as book_text compares them: the squares given inked."""
+    s = np.zeros(bt.GLYPH_SIZE * bt.GLYPH_SIZE + 1, dtype=np.float32)
+    for c in cells:
+        s[c] = 1.0
+    s[-1] = 1 / 3
+    return s
+
+
+KNIGHT = _shape(*range(0, 60))
+QUEEN = _shape(*range(60, 120))
+BISHOP = _shape(*range(20, 80))
+ROOK = _shape(*range(84, 144))
+
+
+def test_the_shape_of_a_figurine_is_cut_to_its_ink():
+    # a figurine lost in the gap, with a speck of dirt under the line: the
+    # shape is the figurine's only, whatever the speck
+    grey = np.full((40, 80), 255.0, dtype=np.float32)
+    grey[5:25, 20:32] = 0
+    clean = bt._glyph(grey, 15, 40, 0, 40, 255.0)
+    grey[36:38, 38:40] = 0
+    assert np.array_equal(bt._glyph(grey, 15, 40, 0, 40, 255.0), clean)
+    assert clean[:-1].min() == 1.0                  # all ink: the block fills it
+    assert bt._glyph(np.full((40, 80), 255.0, dtype=np.float32), 15, 40, 0, 40, 255.0) is None
+
+
+def test_the_shapes_of_the_figurines_are_kept_with_their_place():
+    grey = np.full((20, 120), 255.0, dtype=np.float32)
+    grey[4:16, 18:30] = 0                           # lost in the gap
+    grey[4:16, 60:70] = 0                           # read as "E"
+    glyphs = []
+    text = bt._mark("6. d4 Ee1", _chars(("6", 0, 10), (".", 10, 14), ("d", 34, 44), ("4", 44, 54),
+                                        ("E", 60, 70), ("e", 70, 80), ("1", 80, 90)), grey, glyphs)
+    assert text == f"6. {F}d4 Ee1"
+    assert [at for at, _ in glyphs] == [3, 7]
+    # through the text as the moves are read: the mark of the shape goes, its place stays
+    line = _tl(0, 0, 10, 10, text)
+    line.glyphs = glyphs
+    line.main = [(0, 6)]
+    s, at = bt.glyph_text([_tl(0, 0, 10, 10, "Dopo\u2026"), line])
+    assert s[sorted(at)[0]] == F and s[sorted(at)[1]] == "E"
+    assert s == f"Dopo... {bt.BOLD_START}6. {F}d4{bt.BOLD_END} Ee1"
+
+
+def test_a_shape_is_the_piece_most_of_the_nearest_are():
+    known = [(KNIGHT, "N")] * 3 + [(QUEEN, "Q")] * 3 + [(QUEEN, "N")]      # one learned wrong
+    assert bt.looks_like(QUEEN, known) == "Q"
+    assert bt.looks_like(KNIGHT, known) == "N"
+    assert bt.looks_like(KNIGHT, known[:2]) is None                          # too few to tell
+    assert bt.unlike(ROOK, known) == frozenset({"N", "Q"})
+    assert bt.unlike(KNIGHT, known) == frozenset({"Q"})
+
+
+def test_the_shape_of_a_figurine_tells_the_piece():
+    # after 1. e4 e5 "2. ☐f3" can be the knight or the queen
+    text = f"1. e4 e5 2. {F}f3"
+    at = {text.index(F): QUEEN}
+    known = [(KNIGHT, "N")] * 3 + [(QUEEN, "Q")] * 3
+    game, = bt.moves_from_text(text).games
+    assert game.end().san() == "Nf3" and "could be" in game.end().comment       # nothing tells them apart
+    game, = bt.moves_from_text(text, glyphs=at, known=known).games
+    assert game.end().san() == "Qf3" and not game.end().comment
+    # a shape like none of the pieces known: the one not known yet, still to check
+    at = {text.index(F): ROOK}
+    known = [(KNIGHT, "N")] * 3 + [(BISHOP, "B")] * 3
+    game, = bt.moves_from_text(text, glyphs=at, known=known).games
+    assert game.end().san() == "Qf3" and "could be" in game.end().comment
+
+
+def test_a_figurine_the_rules_tell_is_learned():
+    # "2... ☐c6" can be the knight only: its shape is learned, and then tells
+    # "3. ☐f3" (knight or queen) where nothing else does
+    text = f"1. e4 e5 2. d4 {F}c6 3. {F}f3"
+    at = {text.index(F): KNIGHT, text.rindex(F): KNIGHT}
+    res = bt.moves_from_text(text, glyphs=at, known=[(KNIGHT, "N")] * 2 + [(QUEEN, "Q")] * 3)
+    game, = res.games
+    assert game.end().san() == "Nf3" and not game.end().comment
+    assert [p for _, p in res.figurines] == ["N"]
+    # a book with letters: its letters are no figurines
+    text = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 " + f"{F}f6"
+    res = bt.moves_from_text(text, glyphs={text.index(F): QUEEN}, known=[(QUEEN, "Q")] * 3)
+    assert res.figurines == []
