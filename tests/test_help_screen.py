@@ -106,3 +106,31 @@ def test_the_engine_panel_stops_above_the_hint_line():
     finally:
         BS.cpu_hint = 0
     assert engine.rect.height == BS.CPU_HEIGHT           # the other modes: the whole strip
+
+
+def test_a_note_after_the_key_stays_with_the_text():
+    assert H.split_tooltip("Next position (N) -- after a correct answer") == \
+        ("Next position, after a correct answer", "N", False)
+
+
+def test_the_help_of_an_exercise_has_its_buttons_then_the_keys_without_one():
+    import exercise_guide as G
+    actions = [_action("Solution", "Show solution (H)", icon="hint"),
+               _action("CopyFEN", "Copy FEN to clipboard (Shift+F)", icon="copyfen"),
+               _action("Menu", "Quit to menu (Q)", icon="home")]
+    groups = H.exercise_groups(actions, G.COMMANDS["solve"])
+    assert [g for g, _ in groups] == ["Buttons above the board", "Keys", "Help"]
+    assert [r.key for r in groups[0][1]] == ["H", "Shift+F", "Q"]
+    keys = [r.key for r in groups[1][1]]
+    assert "H" not in keys and "Q" not in keys and "Shift+F" not in keys   # already with a button
+    assert "Shift+P" in keys and "N" in keys
+    assert groups[1][1][0].text[0].isupper()
+
+
+def test_every_exercise_shows_the_new_help():
+    root = Path(__file__).resolve().parent.parent / "modes"
+    for name, commands in [("replay", "solve"), ("openings", "opening"),
+                           ("endgames", "ending"), ("brainmaster", "question")]:
+        text = (root / f"{name}.py").read_text(encoding="utf-8")
+        assert f'exercise_groups(toolbar.actions, G.COMMANDS["{commands}"])' in text, name
+        assert "help_view.show(app.screen)" in text and "draw_help_overlay" not in text, name

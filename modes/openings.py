@@ -45,6 +45,7 @@ from LearningBase import LearningBase, LearnPosition, learningBases
 from save_load import save_menu, load_menu
 from modes.common import show_message, setAlfa
 import exercise_guide as G
+import help_screen
 
 
 # Heuristic: in opening repertoire PGNs, the side being trained follows
@@ -206,21 +207,11 @@ def playOpeningLine(filename, humanColor):
     BS.show_cpu = UCIEngines.is_analysing()
     BS.engine.clear(app.screen)
     
-    help_text = [
-            "Instructions:",
-            "- left to take back a move",
-            "- right to play next move",
-            "- Q to quit",
-            "- H Hint (show the correct move)",
-            "- Shift+F Copy FEN to clipboard",
-            "- Shift+P Copy PGN to clipboard",
-            "- E Engine ON/OFF",
-            "- B show/hide book",
-            "- M show/hide moves"
-        ]
-    show_help = False
-    def do_show_help():
-        glc.draw_help_overlay(help_text, height=400)
+    # The help (right button held down): the buttons and the keys of the exercise.
+    help_view = help_screen.HelpOverlay(
+        "Study openings: commands and keys",
+        lambda: help_screen.exercise_groups(toolbar.actions, G.COMMANDS["opening"]),
+        help_screen.HelpOverlay.HELD)
 
     if gamelist.isEmpty():
         glc.show_notice(*G.no_file("Repertoire", filename, "openings"))
@@ -248,9 +239,9 @@ def playOpeningLine(filename, humanColor):
                       enabled=lambda: not humanCanPlay, icon="nextitem"),
         ToolbarAction("CopyFEN", "Copy FEN to clipboard (Shift+F)",       _post_key(p.K_f, p.KMOD_SHIFT), icon="copyfen"),
         ToolbarAction("CopyPGN", "Copy PGN to clipboard (Shift+P)",       _post_key(p.K_p, p.KMOD_SHIFT), icon="copypgn"),
-        ToolbarAction("Openings", "Toggle opening book (B)",              _post_key(p.K_b), icon="openings"),
-        ToolbarAction("PGN",   "Toggle PGN move list (M)",                _post_key(p.K_m), icon="pgn"),
-        ToolbarAction("Engine", "Engine on/off (E)",                      _post_key(p.K_e), icon="engine"),
+        ToolbarAction("Openings", "Show / hide the opening book moves (B)",              _post_key(p.K_b), icon="openings"),
+        ToolbarAction("PGN",   "Show / hide the next moves of the game (M)",                _post_key(p.K_m), icon="pgn"),
+        ToolbarAction("Engine", "Engine analysis on / off (E)",                      _post_key(p.K_e), icon="engine"),
         ToolbarAction("Flip",  "Flip board (F)",                          _post_key(p.K_f), icon="flip"),
         ToolbarAction("Menu",  "Quit to menu (Q)",                        _post_key(p.K_q), icon="home"),
     ], y=0, height=BS.TOOLBAR_HEIGHT)
@@ -389,6 +380,12 @@ def playOpeningLine(filename, humanColor):
             for e in p.event.get():
                 app.manager.process_events(e)
                 glc.stop_speech_on_input(e)
+                if help_view.shown and e.type != p.QUIT:
+                    # letting the right button go (or Esc, a click) takes you back
+                    if help_view.closes(e):
+                        help_view.hide(app.screen)
+                        update = True
+                    continue
                 if toolbar.process_event(e):
                     update = True
                     continue
@@ -400,12 +397,7 @@ def playOpeningLine(filename, humanColor):
                     mustSkip = True
                     break
                 elif  e.type == p.MOUSEBUTTONDOWN and e.button == 3:
-                        # Show help when the right button is pressed
-                        show_help = True
-                        # play_position = 1
-                elif e.type == p.MOUSEBUTTONUP and e.button == 3:
-                        # Hide help when the right button is released
-                        show_help = False
+                    help_view.show(app.screen)   # shown while the right button is held
                 elif e.type == p.MOUSEBUTTONDOWN and not gameOver and humanCanPlay and not toolbar.pointer_in_toolbar(e.pos):
 
                     row, col = BS.getRowColFromLocation(p.mouse.get_pos())
@@ -515,14 +507,14 @@ def playOpeningLine(filename, humanColor):
                
             toolbar.update(time_delta)
 
+            if help_view.shown:
+                help_view.draw(app.screen)
+                continue
+
             if not update:
                 # Idle frame: redraw the toolbar (for the tooltips) and flip.
                 toolbar.draw(app.screen)
                 p.display.update()
-                continue
-
-            if show_help:
-                do_show_help()
                 continue
 
             if moveMade and not mustSkip:

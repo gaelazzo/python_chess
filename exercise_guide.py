@@ -176,7 +176,7 @@ def no_engine() -> Tuple[str, List[str]]:
 # sees what can be done without holding the right button for the help. Each
 # list follows the keys the mode really handles.
 _COPY = [("Shift+F", "copy the position (FEN)"), ("Shift+P", "copy the game (PGN)")]
-_SPEED = [("< / Shift+<", "slower / faster moves")]
+_SPEED = [("< / >", "slower / faster moves (> is Shift+<)")]
 _PANELS = [("E", "engine on / off"), ("B", "opening book on / off"), ("M", "game moves on / off")]
 _MENU = [("Q", "back to the menu")]
 

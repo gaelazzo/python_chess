@@ -7,6 +7,15 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Negli esercizi, col tasto destro la stessa schermata d'aiuto dell'analisi**
+  (Solve positions, Study openings, Endgame training, BrainMaster lessons): i
+  bottoni sopra la scacchiera con icona, tasto e che cosa fanno (in grigio
+  quelli che adesso non valgono, con il momento in cui valgono, per esempio
+  «after a correct answer»), poi i tasti senza bottone; si chiude lasciando il
+  tasto destro. Prima era un riquadro giallo scuro con una lista di tasti. I
+  tasti della velocità delle mosse sono scritti «< / >» invece di
+  «< / Shift+<», e i bottoni hanno gli stessi nomi dell'analisi («Show / hide
+  the opening book moves» invece di «Toggle opening book»).
 - **Nell'analisi, l'aiuto su tutta la finestra e una riga che spiega le icone**
   (`help_screen.py`): H, l'icona ❓ o il tasto destro tenuto premuto aprono
   l'elenco di tutti i comandi a gruppi (muoversi nella partita, partita e file,

@@ -20,10 +20,6 @@ from app_context import app
 import BoardScreen as BS
 import UCIEngines
 
-# Colours for the right-click help overlay (were ORANGE / BLACK in chessMain).
-_HELP_BG = (100, 100, 0)
-_HELP_FG = (0, 0, 0)
-
 
 # --- unsaved-PGN guard -----------------------------------------------------
 # The analysis screen registers a getter for the PGN it is editing plus a
@@ -174,42 +170,6 @@ def stop_speech_on_input(event) -> None:
             voce.stop()
         except Exception:
             pass
-
-
-def draw_help_overlay(help_text, height: int = 400) -> None:
-    """Draw the right-click help panel over the board and flip the display.
-
-    The panel is kept INSIDE the board area (its height is capped to the board
-    and the line spacing is shrunk to fit) so that the normal board redraw fully
-    clears it when the panel is dismissed -- otherwise a tall panel would spill
-    into the CPU strip below the board, which the board redraw doesn't repaint.
-    The `height` argument is kept for backwards-compatibility but ignored.
-    """
-    top = BS.BOARD_Y + 10        # the board starts under the icon toolbar
-    pad = 10
-    n = max(1, len(help_text))
-    # Space available between the top of the panel and the bottom of the board.
-    max_box = BS.BOARD_Y + BS.BOARD_HEIGHT - top
-    line_step = min(30, max(14, (max_box - 2 * pad) // n))
-    # Only as many lines as actually fit inside the box: the box height is
-    # capped to the board, so without this the tail of a long help text would be
-    # blitted past the coloured rectangle, on top of the board.
-    max_lines = max(1, (max_box - 2 * pad) // line_step)
-    shown = list(help_text[:max_lines])
-    box_h = min(len(shown) * line_step + 2 * pad, max_box)
-    p.draw.rect(app.screen, _HELP_BG, (50, top, 600, box_h))
-    p.draw.rect(app.screen, _HELP_FG, (50, top, 600, box_h), 2)
-    font = app.myfont
-    if line_step < 20:
-        # Shrink the glyphs too, else tightly-packed lines overlap each other.
-        try:
-            font = p.font.SysFont('Comic Sans MS', max(11, line_step - 3))
-        except Exception:
-            font = app.myfont
-    for i, line in enumerate(shown):
-        text = font.render(line, True, _HELP_FG)
-        app.screen.blit(text, (60, top + pad + i * line_step))
-    p.display.flip()
 
 
 def _wrap_text(text: str, font: p.font.Font, max_width: int) -> list:

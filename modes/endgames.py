@@ -42,6 +42,7 @@ import syzygy_helper as sh
 from LearningBase import LearningBase, learningBases
 from modes.common import show_message, setAlfa
 import exercise_guide as G
+import help_screen
 
 
 def get_base_path():
@@ -449,8 +450,8 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
         ToolbarAction("Hint",  "Show correct move (H)",        _post_key(p.K_h), icon="hint"),
         ToolbarAction("Next",  "Next endgame (N)",             _post_key(p.K_n), icon="nextitem"),
         ToolbarAction("CopyFEN", "Copy FEN (Shift+F)",         _post_key(p.K_f, p.KMOD_SHIFT), icon="copyfen"),
-        ToolbarAction("PGN",   "Toggle move list (M)",         _post_key(p.K_m), icon="pgn"),
-        ToolbarAction("Engine", "Engine on/off (E)",           _post_key(p.K_e), icon="engine"),
+        ToolbarAction("PGN",   "Show / hide the next moves of the game (M)",         _post_key(p.K_m), icon="pgn"),
+        ToolbarAction("Engine", "Engine analysis on / off (E)",           _post_key(p.K_e), icon="engine"),
         ToolbarAction("Flip",  "Flip board (F)",               _post_key(p.K_f), icon="flip"),
         ToolbarAction("Menu",  "Back to menu (Q)",             _post_key(p.K_q), icon="home"),
     ], y=0, height=BS.TOOLBAR_HEIGHT)
@@ -461,20 +462,14 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
     moveMade = False
     animate = False
     gameOver = False
-    show_help_panel = False
+    # The help (right button held down): the buttons and the keys of the exercise.
+    help_view = help_screen.HelpOverlay(
+        "Endgame training: commands and keys",
+        lambda: help_screen.exercise_groups(toolbar.actions, G.COMMANDS["ending"]),
+        help_screen.HelpOverlay.HELD)
     must_skip = False
     quit_flag = False
 
-    help_text = [
-        "Instructions:",
-        "- click to move",
-        "- H correct move (hint)",
-        "- N next endgame",
-        "- Q back to menu",
-        "- F flip board",
-        "- M toggle move list",
-        "- E engine on/off",
-    ]
 
     while not must_skip and not quit_flag:
         time_delta = app.clock.tick(60) / 1000.0
@@ -513,6 +508,12 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
         for e in p.event.get():
             app.manager.process_events(e)
             glc.stop_speech_on_input(e)
+            if help_view.shown and e.type != p.QUIT:
+                # letting the right button go (or Esc, a click) takes you back
+                if help_view.closes(e):
+                    help_view.hide(app.screen)
+                    update = True
+                continue
             if toolbar.process_event(e):
                 update = True
                 continue
@@ -520,9 +521,7 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
             if e.type == p.QUIT:
                 quit_flag = True
             elif e.type == p.MOUSEBUTTONDOWN and e.button == 3:
-                show_help_panel = True
-            elif e.type == p.MOUSEBUTTONUP and e.button == 3:
-                show_help_panel = False
+                help_view.show(app.screen)   # shown while the right button is held
             elif (e.type == p.MOUSEBUTTONDOWN and humanCanPlay
                   and not toolbar.pointer_in_toolbar(e.pos)):
                 row, col = BS.getRowColFromLocation(p.mouse.get_pos())
@@ -584,13 +583,13 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
 
         toolbar.update(time_delta)
 
+        if help_view.shown:
+            help_view.draw(app.screen)
+            continue
+
         if not update:
             toolbar.draw(app.screen)
             p.display.update()
-            continue
-
-        if show_help_panel:
-            glc.draw_help_overlay(help_text, height=300)
             continue
 
         if moveMade:

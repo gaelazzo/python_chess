@@ -29,6 +29,7 @@ from LearningBase import LearningBase, LearnPosition, learningBases
 from save_load import save_menu, load_menu
 from modes.common import show_message, setAlfa
 import exercise_guide as G
+import help_screen
 
 
 # "Solve positions": wrapper that launches the review on the selected base.
@@ -87,18 +88,11 @@ def solvePositionsFromBase(learningBase:LearningBase):
         glc.show_notice(*G.no_positions(learningBase.filename, learningBase.positions.values(),
                                         positionParameters.get("eco")))
 
-    help_text = [
-            "Instructions:",
-            "- Q to quit",
-            "- Shift+F copy the FEN position to the clipboard",
-            "- Shift+P copy the game to the clipboard",
-            "- + show more moves",
-            "- H show the solution" ,
-            "- E Engine ON/OFF",
-            "- B show/hide book", 
-            "- M show/hide moves"
-        ]
-    show_help = False
+    # The help (right button held down): the buttons and the keys of the exercise.
+    help_view = help_screen.HelpOverlay(
+        "Solve positions: commands and keys",
+        lambda: help_screen.exercise_groups(toolbar.actions, G.COMMANDS["solve"]),
+        help_screen.HelpOverlay.HELD)
     BS.engine.clear(app.screen)
 
     # Toolbar (phase 2): same pattern as play_game -- each button posts
@@ -122,14 +116,11 @@ def solvePositionsFromBase(learningBase:LearningBase):
                       enabled=lambda: not humanCanPlay, icon="nextitem"),
         ToolbarAction("CopyFEN", "Copy FEN to clipboard (Shift+F)",       _post_key(p.K_f, p.KMOD_SHIFT), icon="copyfen"),
         ToolbarAction("CopyPGN", "Copy PGN to clipboard (Shift+P)",       _post_key(p.K_p, p.KMOD_SHIFT), icon="copypgn"),
-        ToolbarAction("Openings", "Toggle opening book (B)",              _post_key(p.K_b), icon="openings"),
-        ToolbarAction("PGN",   "Toggle PGN move list (M)",                _post_key(p.K_m), icon="pgn"),
-        ToolbarAction("Engine", "Engine on/off (E)",                      _post_key(p.K_e), icon="engine"),
+        ToolbarAction("Openings", "Show / hide the opening book moves (B)",              _post_key(p.K_b), icon="openings"),
+        ToolbarAction("PGN",   "Show / hide the next moves of the game (M)",                _post_key(p.K_m), icon="pgn"),
+        ToolbarAction("Engine", "Engine analysis on / off (E)",                      _post_key(p.K_e), icon="engine"),
         ToolbarAction("Menu",  "Quit to menu (Q)",                        _post_key(p.K_q), icon="home"),
     ], y=0, height=BS.TOOLBAR_HEIGHT)
-
-    def do_show_help():
-        glc.draw_help_overlay(help_text, height=300)
 
 
     while (len(ll) > 0 or len(errorsMade) > 0) and running:
@@ -311,6 +302,12 @@ def solvePositionsFromBase(learningBase:LearningBase):
             for e in p.event.get():
                 app.manager.process_events(e)
                 glc.stop_speech_on_input(e)
+                if help_view.shown and e.type != p.QUIT:
+                    # letting the right button go (or Esc, a click) takes you back
+                    if help_view.closes(e):
+                        help_view.hide(app.screen)
+                        update = True
+                    continue
                 if toolbar.process_event(e):
                     update = True
                     continue
@@ -318,12 +315,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
                 if e.type == p.QUIT:
                     running = False
                 elif  e.type == p.MOUSEBUTTONDOWN and e.button == 3:
-                        # Show help when the right button is pressed
-                        show_help = True
-                        # play_position = 1
-                elif e.type == p.MOUSEBUTTONUP and e.button == 3:
-                        # Hide help when the right button is released
-                        show_help = False
+                    help_view.show(app.screen)   # shown while the right button is held
                 elif e.type == p.MOUSEBUTTONDOWN and e.button == 1 and not humanCanPlay and not toolbar.pointer_in_toolbar(e.pos):
                     # Only the left click skips to the next exercise. Without
                     # `button==1` the mouse wheel (button 4/5 in pygame)
@@ -389,8 +381,8 @@ def solvePositionsFromBase(learningBase:LearningBase):
             
             toolbar.update(time_delta)
 
-            if show_help:
-                do_show_help()
+            if help_view.shown:
+                help_view.draw(app.screen)
                 continue
 
             if not update:

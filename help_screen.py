@@ -29,15 +29,20 @@ _HINT_FG = p.Color(205, 212, 225)
 HINT_HEIGHT = 22
 IDLE_HINT = "Point at an icon to see what it does  ·  H or ?: all the commands and keys"
 
-_TOOLTIP = re.compile(r"^(.*?)\s*\(([^()]*)\)\s*(--\s*analysis only)?\s*$")
+_TOOLTIP = re.compile(r"^(.*?)\s*\(([^()]*)\)\s*(?:--\s*(.*?))?\s*$")
 
 
 def split_tooltip(tooltip: str) -> Tuple[str, str, bool]:
-    """"Open / load game (O) -- analysis only" -> ("Open / load game", "O", True)."""
+    """"Open / load game (O) -- analysis only" -> ("Open / load game", "O", True);
+    another note after "--" stays with the text: "Next position (N) -- after a
+    correct answer" -> ("Next position, after a correct answer", "N", False)."""
     m = _TOOLTIP.match(tooltip or "")
     if not m:
         return (tooltip or "").strip(), "", False
-    return m.group(1).strip(), m.group(2).strip(), bool(m.group(3))
+    text, key, note = m.group(1).strip(), m.group(2).strip(), (m.group(3) or "").strip()
+    if note == "analysis only":
+        return text, key, True
+    return (f"{text}, {note}" if note else text), key, False
 
 
 @dataclass
@@ -77,6 +82,18 @@ def build_groups(actions: Iterable[ToolbarAction],
         if rows:
             groups.append((title, rows))
     return groups
+
+
+def exercise_groups(actions: Iterable[ToolbarAction], commands) -> List[Tuple[str, List[Row]]]:
+    """The help of an exercise: the buttons above the board, then the keys
+    that have no button (`commands`: (key, text) pairs, as in the Commands box)."""
+    actions = [a for a in actions if a is not None]
+    spec = [("Buttons above the board", [a.label for a in actions])]
+    with_button = {split_tooltip(a.tooltip)[1] for a in actions}
+    spec.append(("Keys", [(key, text[:1].upper() + text[1:]) for key, text in commands
+                          if key not in with_button]))
+    spec.append(("Help", [("Right button", "Hold it down: this help")]))
+    return build_groups(actions, spec)
 
 
 def _fit(font, text: str, width: int) -> str:
@@ -159,10 +176,12 @@ class HelpOverlay:
     put back when it closes (the engine strip, the panels, everything)."""
 
     FOOTER = "H, Esc or a click: back to the board"
+    HELD = "Let the right button go: back to the board"
 
-    def __init__(self, title: str, groups_fn: Callable[[], list]):
+    def __init__(self, title: str, groups_fn: Callable[[], list], footer: str = FOOTER):
         self.title = title
         self._groups_fn = groups_fn
+        self.footer = footer
         self._under = None
 
     @property
@@ -183,7 +202,7 @@ class HelpOverlay:
         self.hide(surface) if self.shown else self.show(surface)
 
     def draw(self, surface) -> None:
-        draw_help(surface, self.title, self._groups_fn(), self.FOOTER)
+        draw_help(surface, self.title, self._groups_fn(), self.footer)
         p.display.flip()
 
     @staticmethod
