@@ -144,7 +144,7 @@ prova("file: upload the PGNs and create a base", async p => {
   for (const f of ["miepartite.pgn", "repertorio.pgn", "donna.pgn"]) verifica(testo.includes(f), f + " not listed")
   await p.scrivi("#f-nome", "prova")
   await p.clicSu("#f-crea")
-  await aspettaMessaggio(p, /^Base prova created: fill it with Update or Unroll$/)
+  await aspettaMessaggio(p, /^Base prova created: fill it with Update a base or Positions from a PGN file$/)
   verifica((await p.testo("#f-basi")).includes("first 16 moves, mistakes over 0.8 pawns, 0.5 s a move"),
            "the new base: " + await p.testo("#f-basi"))
   // a player who is not in the file: the names that are

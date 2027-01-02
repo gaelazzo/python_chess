@@ -1908,7 +1908,7 @@ function aggiornaFile() {
     el("td", {},
        el("button", {class: "piccolo", disabled: !b.da_ripassare, onclick: () => allenati(b.nome)}, "Practise"), " ",
        el("button", {class: "piccolo", disabled: !b.imparate, title: "The learned positions come back to practise",
-                     onclick: () => { avviso(chiamaSubito("archivio", "ripristina_imparate", b.nome).messaggio, "giusto"); aggiornaFile() }}, "Reset learned"), " ",
+                     onclick: () => { avviso(chiamaSubito("archivio", "ripristina_imparate", b.nome).messaggio, "giusto"); aggiornaFile() }}, "Review again"), " ",
        el("button", {class: "piccolo", title: "Its files, for the data folder of the desktop program", onclick: () => scaricaBase(b.nome)}, "Download"), " ",
        el("button", {class: "piccolo", onclick: () => { if (confirm(`Delete the base ${b.nome} and all its positions?`)) { chiamaSubito("archivio", "togli_base", b.nome); aggiornaFile() } }}, "Delete")))))
   const fb = $("f-basi")
@@ -1976,7 +1976,7 @@ $("f-importa").onclick = () => caricaIn("data", ".json,.csv", nomi => {
 $("f-crea").onclick = () => {
   const r = chiamaSubito("archivio", "crea_base", $("f-nome").value, Number($("f-mosse").value),
                          Math.round(Number($("f-blunder").value) * 100), Number($("f-ponder").value), $("f-libro").checked)
-  if (r.ok) { avviso(r.messaggio + ": fill it with Update or Unroll", "giusto"); $("f-nome").value = ""; aggiornaFile() }
+  if (r.ok) { avviso(r.messaggio + ": fill it with Update a base or Positions from a PGN file", "giusto"); $("f-nome").value = ""; aggiornaFile() }
   else { avviso(""); finestra("New base", r.messaggio) }
 }
 $("t-aggiorna").onclick = async () => {
@@ -1986,9 +1986,9 @@ $("t-aggiorna").onclick = async () => {
 }
 $("u-via").onclick = async () => {
   avviso("")
-  const r = await lavoro("Unrolling…", async () => chiama("archivio", "srotola", $("u-pgn").value, $("u-base").value,
+  const r = await lavoro("Adding the positions…", async () => chiama("archivio", "srotola", $("u-pgn").value, $("u-base").value,
                                                           $("u-colore").value === "1", $("u-lezione").checked))
-  if (r) { finestra("Unroll a PGN", r.messaggio); aggiornaFile() }
+  if (r) { finestra("Positions from a PGN file", r.messaggio); aggiornaFile() }
 }
 $("d-via").onclick = async () => {
   avviso("")
@@ -2015,7 +2015,7 @@ const GRUPPI = [
     ["maxErrorsToConsider", "Positions in play at once", "numero", "How many positions a session goes round"],
     ["correctsToSolve", "Right answers in a row to end the session", "numero", ""],
     ["correctsToLearn", "Right answers in a row to learn a position for good", "numero",
-     "A learned position is not asked again; Reset learned in Files & bases brings it back"],
+     "A learned position is not asked again; Review again in Files & bases brings it back"],
   ]],
   ["BrainMaster", "For who runs the site's BrainMaster: with its admin token you create courses from a base.", [
     ["admin_token", "Admin token", "segreto", "Only to create courses"],
