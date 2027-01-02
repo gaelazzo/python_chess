@@ -128,7 +128,7 @@ from learningbase_admin import (
 )
 from menu_helpers import (
     make_updater, make_selector_updater, make_bool_selector_updater,
-    make_file_selector, setPlayColor, addChooseCourse, addChooseBaseFile,
+    make_file_selector, setPlayColor, addChooseCourse, addChooseBaseFile, addChooseOpening,
     addChoosePGNFile, addChoosePGNFromFolder, add_menu_intro, typing_in,
     add_heading, add_choice, value_slider,
 )
@@ -174,13 +174,6 @@ def humanPlay():
     playParameters["blackCPU"] = False
     playGame()
 
-
-def setPositionEco(current_text, **kwargs):
-    global positionParameters
-    if current_text == "":
-        positionParameters["eco"] = None
-    else:
-        positionParameters["eco"] = current_text.upper()
 
 def setPlayer(current_text, **kwargs):
     global positionParameters
@@ -271,15 +264,18 @@ def mainMenu(width,height, test: bool = False) -> None:
         "must answer it right a few times to clear it. Unlike Study openings, "
         "this session ENDS by itself once every position in the base has been "
         "shown and every miss cleared (or press Q).")
-    solvePositionsMenu.add.text_input('Only one opening (ECO code, optional): ', default=positionParameters["eco"] or "",
-                                      onchange=setPositionEco)
     # NB: no color selector in Solve positions. A base already has its own
     # implicit side-to-move (e.g. a tactical base from analyzePgn has positions
     # with the turn of the analyzed player; an opening repertoire base has
     # positions with the color it was built for). Filtering further
-    # here would only exclude useful positions. The ECO filter stays to drill a
-    # specific subset.
-    addChooseBaseFile(solvePositionsMenu)
+    # here would only exclude useful positions. The opening filter stays to
+    # drill a specific subset: it comes after the base, whose openings it lists.
+    refresh_opening = None
+    refresh_base = addChooseBaseFile(solvePositionsMenu, callback=lambda _name: refresh_opening())
+    refresh_opening = addChooseOpening(solvePositionsMenu)
+    # Other menus (Improve, Study advisor) choose base and opening too: the
+    # buttons say again what is chosen each time the menu opens.
+    solvePositionsMenu.set_onbeforeopen(lambda *_: (refresh_base(), refresh_opening()))
 
     solvePositionsMenu.add.selector('Start: ', [("At the position", 1), ("Replay the moves before it", 0)],
                                     default=(0 if state.play_position else 1), onchange=make_selector_updater("play_position"))

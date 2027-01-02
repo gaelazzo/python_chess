@@ -22,6 +22,7 @@ NAMES_FILE = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspa
 
 Key = Tuple[str, bool]
 _names: Optional[Dict[Key, str]] = None
+_eco_names: Optional[Dict[str, Optional[str]]] = None
 
 
 def key(board: chess.Board) -> Key:
@@ -52,6 +53,31 @@ def _load() -> Dict[Key, str]:
 def name(board: chess.Board) -> Optional[str]:
     """The name of a position, None if it has none."""
     return _load().get(key(board))
+
+
+def eco_name(code: str) -> Optional[str]:
+    """The opening an ECO code stands for: the family with the most lines of
+    that code ("B07" -> "Pirc Defense"), when it has at least 40% of them and
+    no other as many; None otherwise (A00: Van Geet, Polish, Grob...) or for
+    an unknown code."""
+    global _eco_names
+    if _eco_names is None:
+        counts: Dict[str, Dict[str, int]] = {}
+        with open(NAMES_FILE, encoding="utf-8") as f:
+            next(f)                             # eco, name, pgn
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) == 3:
+                    families = counts.setdefault(parts[0], {})
+                    families[family(parts[1])] = families.get(family(parts[1]), 0) + 1
+        names: Dict[str, Optional[str]] = {}
+        for eco, families in counts.items():
+            ranked = sorted(families.values(), reverse=True)
+            best = max(families, key=families.get)
+            clear = len(ranked) == 1 or ranked[0] > ranked[1]
+            names[eco] = best if clear and ranked[0] >= 0.4 * sum(ranked) else None
+        _eco_names = names
+    return _eco_names.get((code or "").upper())
 
 
 def family(opening: str) -> str:

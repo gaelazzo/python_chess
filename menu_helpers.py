@@ -446,15 +446,100 @@ def make_base_selector(key, labels, callback=None):
     return choose
 
 
-def addChooseBaseFile(menu, label="Learning base: "):
+def addChooseBaseFile(menu, label="Learning base: ", callback=None):
     '''
     Adds a button to the menu that allows the user to choose a base file.
     The button opens a small pygame_menu listing only base_*.json files from
     DATA_FOLDER (no more lessons_* or unrelated files) and updates
-    positionParameters["base"] with the selected one.
+    positionParameters["base"] with the selected one; `callback(name)` after.
+    Returns a function that writes again the chosen base on the button.
     '''
     labels = []
-    add_choice(menu, label, positionParameters.get("base"), make_base_selector("base", labels), labels)
+    add_choice(menu, label, positionParameters.get("base"), make_base_selector("base", labels, callback), labels)
+    return lambda: [lbl.set_title(positionParameters.get("base")) for lbl in labels]
+
+
+# ------------------------------------------------------------------ openings of a base
+def opening_title(eco) -> str:
+    """What the opening filter shows on its button: "all" or "B12 Caro-Kann Defense"."""
+    if not eco:
+        return "all"
+    import opening_names
+    name = opening_names.eco_name(eco)
+    return f"{eco} {name}" if name else eco
+
+
+def opening_choices(base) -> list:
+    """The choices of the opening filter for a learning base: (text, eco) pairs,
+    "all" first, then each ECO code of its positions still to train, with how
+    many they are (the learned ones are left out, as in the session)."""
+    counts = {}
+    for pos in (base.positions.values() if base is not None else ()):
+        if not pos.skip:
+            eco = (pos.eco or "").upper()
+            counts[eco] = counts.get(eco, 0) + 1
+    total = sum(counts.values())
+    choices = [(f"All openings ({total} position{'s' if total != 1 else ''})", None)]
+    for eco in sorted(c for c in counts if c):
+        choices.append((f"{opening_title(eco)} ({counts[eco]})", eco))
+    return choices
+
+
+def addChooseOpening(menu, label="Opening: "):
+    """The opening filter of Solve positions: a button showing the chosen ECO
+    code (or all); clicked, it lists the openings of the chosen base with how
+    many positions each has. Returns a function that writes again the choice
+    on the button, and forgets a code the base (just changed) does not have."""
+    from LearningBase import learningBases
+
+    def refresh(*_):
+        eco = positionParameters.get("eco")
+        base = learningBases.get(positionParameters.get("base"))
+        if eco and base is not None and eco not in [e for _, e in opening_choices(base)]:
+            positionParameters["eco"] = eco = None
+            state.save_user_prefs()
+        button.set_title(label + opening_title(eco))
+
+    def choose():
+        base = learningBases.get(positionParameters.get("base"))
+        picker = pygame_menu.Menu("Choose the opening", app.W, app.H, theme=small_font_theme)
+        if base is None:
+            picker.add.label("Choose the learning base first.")
+        else:
+            def pick(eco):
+                positionParameters["eco"] = eco
+                state.save_user_prefs()
+                refresh()
+                picker.disable()
+            for text, eco in opening_choices(base):
+                picker.add.button(text, pick, eco)
+        picker.add.button("Cancel", picker.disable)
+        _run_picker(picker)
+
+    button = menu.add.button(label + opening_title(positionParameters.get("eco")), choose)
+    return refresh
+
+
+def _run_picker(menu) -> None:
+    """Shows a small choice menu until a choice, Cancel or Esc."""
+    surface = app.screen
+    clock = p.time.Clock()
+    menu.enable()
+    while menu.is_enabled():
+        events = p.event.get()
+        for ev in events:
+            if ev.type == p.QUIT:
+                p.quit()
+                sys.exit()
+            if ev.type == p.KEYDOWN and ev.key == p.K_ESCAPE:
+                menu.disable()
+        menu.update(events)
+        if not menu.is_enabled():
+            break
+        surface.fill((0, 0, 0))
+        menu.draw(surface)
+        p.display.flip()
+        clock.tick(app.FPS or 60)
 
 
 def make_pgn_folder_selector(key, folder, labels, window_title="Choose PGN file", callback=None):

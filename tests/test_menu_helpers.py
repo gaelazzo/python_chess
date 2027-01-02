@@ -142,3 +142,55 @@ def test_menu_entries_are_words_not_names_of_the_code():
     for t in titles:
         assert not re.search(r"[a-z][A-Z]|_", t.replace("BrainMaster", "")), t   # movesToAnalyze, base_url
         assert not t[0].islower(), t                          # "player:"
+
+
+def _base(*positions):
+    from types import SimpleNamespace
+    return SimpleNamespace(positions={i: SimpleNamespace(eco=eco, skip=skip)
+                                      for i, (eco, skip) in enumerate(positions)})
+
+
+def test_an_eco_code_has_the_name_of_its_opening():
+    import opening_names
+    assert opening_names.eco_name("B07") == "Pirc Defense"
+    assert opening_names.eco_name("b12") == "Caro-Kann Defense"
+    assert opening_names.eco_name("A00") is None       # Van Geet, Polish, Grob...: no one name
+    assert opening_names.eco_name("Z99") is None and opening_names.eco_name(None) is None
+    assert mh.opening_title(None) == "all"
+    assert mh.opening_title("B12") == "B12 Caro-Kann Defense" and mh.opening_title("A00") == "A00"
+
+
+def test_the_opening_filter_lists_the_openings_of_the_base_with_their_positions():
+    base = _base(("B12", False), ("B12", False), ("A00", False), ("B12", True), (None, False))
+    assert mh.opening_choices(base) == [
+        ("All openings (4 positions)", None),        # the learned one is left out, as in the session
+        ("A00 (1)", "A00"),
+        ("B12 Caro-Kann Defense (2)", "B12"),        # a position without a code is only in "all"
+    ]
+    assert mh.opening_choices(_base(("C42", False)))[0] == ("All openings (1 position)", None)
+
+
+def test_changing_base_forgets_an_opening_it_does_not_have(monkeypatch):
+    import pygame_menu
+    from LearningBase import learningBases
+    _menus()
+    monkeypatch.setattr(state, "save_user_prefs", lambda: None)
+    monkeypatch.setitem(learningBases, "__caro", _base(("B12", False)))
+    monkeypatch.setitem(learningBases, "__petrov", _base(("C42", False)))
+    monkeypatch.setitem(mh.positionParameters, "base", "__caro")
+    monkeypatch.setitem(mh.positionParameters, "eco", "B12")
+    menu = pygame_menu.Menu("Solve", 400, 300)
+    refresh = mh.addChooseOpening(menu)
+    button = menu.get_widgets()[0]
+    assert button.get_title() == "Opening: B12 Caro-Kann Defense"
+    mh.positionParameters["base"] = "__petrov"
+    refresh()
+    assert mh.positionParameters["eco"] is None and button.get_title() == "Opening: all"
+
+
+def test_in_solve_positions_the_base_comes_before_its_openings():
+    from pathlib import Path
+    text = (Path(__file__).resolve().parent.parent / "chessMain.py").read_text(encoding="utf-8")
+    start = text.index("title='Solve positions'")
+    assert text.index("addChooseBaseFile(solvePositionsMenu", start) < text.index("addChooseOpening(solvePositionsMenu", start)
+    assert "ECO code" not in text[start:text.index("solvePositionsMenu.add.button('Play'", start)]
