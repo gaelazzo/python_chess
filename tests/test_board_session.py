@@ -526,3 +526,77 @@ def test_undo_leaves_no_selection_behind():
     s.do("undo")
     assert s.selected is None and s.move_targets() == []
     assert s.gs.moveLog == []
+
+
+# ---------------------------- repertoire gaps ---------------------------- #
+def _repertoire_with_gaps():
+    """1.e4 e5 2.Nf3 (main line) and 1.e4 c5 (variation), with two made-up gaps:
+    after 1.e4 (d5 and e6 unanswered) and after 2.Nf3 (Nf6 unanswered)."""
+    import repertoire_gaps as RG
+    s = BoardSession(AnalysisPolicy())
+    for u in ("e2e4", "e7e5", "g1f3"):
+        s.gs.makeChessMove(chess.Move.from_uci(u))
+    s.gs.gotoFirstMove(); s.gs.makeChessMove(chess.Move.from_uci("e2e4"))
+    s.gs.makeChessMove(chess.Move.from_uci("c7c5"))
+    s.gs.gotoFirstMove(); s.refresh()
+    root = s.gs.pgn
+    after_e4 = root.variations[0]
+    after_nf3 = after_e4.variations[0].variations[0]
+
+    def reply(san, share, count):
+        return RG.Reply(uci="", san=san, games_count=count, results={}, status=RG.GAP, masters_share=share)
+    gaps = [RG.GapNode(fen="", path_san=["e4"], node=after_e4,
+                       report=RG.NodeReport(fen="", replies=[reply("d5", 0.12, 40), reply("e6", 0.2, 9)])),
+            RG.GapNode(fen="", path_san=["e4", "e5", "Nf3"], node=after_nf3,
+                       report=RG.NodeReport(fen="", replies=[reply("Nf6", 0.3, 7)]))]
+    order, n = {}, 0
+
+    def visit(node):
+        nonlocal n
+        order[id(node)] = n; n += 1
+        for child in node.variations:
+            visit(child)
+    visit(root)
+    return s, gaps, order, after_e4, after_nf3
+
+
+def test_the_gaps_are_visited_in_order_and_start_again():
+    s, gaps, order, after_e4, after_nf3 = _repertoire_with_gaps()
+    seen = []
+    assert s.gaps_searched is False and s.next_gap() is None
+    assert s.scan_gaps(lambda game: (seen.append(game), (gaps, order, True))[1]) == 2
+    assert seen == [s.gs.pgn]                                   # the port gets the live tree
+    assert s.next_gap() == "GAP 1/2 @ e4: d5  masters 12% (40x) +1 more   -   X next, Esc close"
+    assert s.gs.node is after_e4 and s.selected is None
+    assert s.next_gap() == "GAP 2/2 @ e4 e5 Nf3: Nf6  masters 30% (7x)   -   X next, Esc close"
+    assert s.gs.node is after_nf3
+    assert s.next_gap().startswith("GAP 1/2")                  # after the last, the first again
+    assert s.gs.node is after_e4
+
+
+def test_the_next_gap_is_the_one_after_the_current_position():
+    s, gaps, order, after_e4, after_nf3 = _repertoire_with_gaps()
+    s.scan_gaps(lambda game: (gaps, order, True))
+    s.gs.goToNode(after_e4.variations[0])                      # on 1...e5, past the first gap
+    assert s.next_gap().startswith("GAP 2/2")
+
+
+def test_no_gaps_does_not_break_the_next_press():
+    s = BoardSession(AnalysisPolicy())
+    assert s.scan_gaps(lambda game: ([], {}, False)) == 0
+    assert s.gaps_searched is True and s.gaps_masters_ok is False
+    assert s.next_gap() is None                                 # used to fail on gaps[0]
+    assert s.next_gap() is None
+
+
+def test_another_game_forgets_the_gaps(tmp_path, monkeypatch):
+    s, gaps, order, *_ = _repertoire_with_gaps()
+    s.scan_gaps(lambda game: (gaps, order, True))
+    s.new_game()
+    assert s.gaps_searched is False and s.next_gap() is None
+    pgngamelist = _pgn_folder(tmp_path, monkeypatch)
+    _play(s, "d2d4")
+    s.save("gaps_test")
+    s.scan_gaps(lambda game: (gaps, order, True))
+    assert s.load(pgngamelist.PgnGameList("gaps_test"), 0) is True
+    assert s.gaps_searched is False

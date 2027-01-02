@@ -607,10 +607,9 @@ def playAGame():
         _base_ctx_label + ": commands and keys",
         lambda: help_screen.build_groups(
             top_toolbar.actions + top_edit_toolbar.actions + nav_toolbar.actions, help_spec))
-    # Repertoire gap navigation (X): cached scan of the open tree + a preorder
-    # index so X can jump to the gap after the current position. Recomputed on
-    # Shift+X (after you edit lines). See repertoire_gaps.find_gaps_in_game.
-    _gap_state = {"gaps": None, "order": {}}
+    # Repertoire gap navigation (X): the session keeps the last search of the
+    # open tree and goes to the gap after the current position; Shift+X searches
+    # again (after you edit lines). See BoardSession.scan_gaps / next_gap.
     # Live-board watch (W): mirror a game shown elsewhere on screen. `session` is a
     # board_watch.WatchSession once running; `accum` throttles screen captures so
     # we grab a few times a second rather than every frame.
@@ -675,7 +674,6 @@ def playAGame():
                             if _wm is None:
                                 raise ValueError(f"resync move {_mv} not convertible")
                             gs.makeMove(_wm)
-                        _gap_state["gaps"] = None
                         moveMade = True
                         animate = False
                         update = True
@@ -888,7 +886,6 @@ def playAGame():
                         # the right arrow (Next / variation picker), exploring the variations.
                         # Against the computer, loading is disabled.
                         load_menu(gs, read=session.load)    # the session sets the board up
-                        _gap_state["gaps"] = None   # new tree -> stale gap scan
                         # Clear the screen: pygame_menu draws full-screen, and
                         # on close the text (the "Load Game" title) remains under
                         # the panels if we don't refresh the background before the redraw.
@@ -988,37 +985,27 @@ def playAGame():
                             show_message(gs, "Set a reference DB (your games) in Setup first")
                             app.delay(2)
                             continue
-                        if _gap_state["gaps"] is None or (e.mod & p.KMOD_SHIFT):
+                        if not session.gaps_searched or (e.mod & p.KMOD_SHIFT):
                             import repertoire_gaps as _RG
-                            ucol = _RG.detect_user_color(gs.pgn)
-                            if ucol is None:
-                                ucol = True   # no variations to infer from -> assume White
+
+                            def _find_gaps(game):
+                                ucol = _RG.detect_user_color(game)
+                                if ucol is None:
+                                    ucol = True   # no variations to infer from -> assume White
+                                return _RG.find_gaps_in_game(game, _ref, user_color=ucol,
+                                                             on_visit=lambda _f: p.event.pump())
                             show_message(gs, "Scanning for repertoire gaps...")
-                            gaps, order, mok = _RG.find_gaps_in_game(
-                                gs.pgn, _ref, user_color=ucol,
-                                on_visit=lambda _f: p.event.pump())
-                            _gap_state["gaps"] = gaps
-                            _gap_state["order"] = order
-                            if not gaps:
-                                show_message(gs, "No strong gaps found in this repertoire." if mok
-                                             else "Masters lookup unavailable (set Lichess token in Setup).")
-                                app.delay(3)
-                                continue
-                        gaps = _gap_state["gaps"]
-                        order = _gap_state["order"]
-                        cur = order.get(id(gs.node), -1)
-                        nxt = next((g for g in gaps if order.get(id(g.node), -1) > cur), gaps[0])
-                        gs.goToNode(nxt.node)
-                        top = nxt.report.gaps[0]
-                        share = f"{int((top.masters_share or 0) * 100)}%"
-                        path = " ".join(nxt.path_san) or "start"
-                        extra = f" +{len(nxt.report.gaps) - 1} more" if len(nxt.report.gaps) > 1 else ""
+                            session.scan_gaps(_find_gaps)
+                        label = session.next_gap()     # the session moves the board onto the gap
+                        if label is None:
+                            show_message(gs, "No strong gaps found in this repertoire." if session.gaps_masters_ok
+                                         else "Masters lookup unavailable (set Lichess token in Setup).")
+                            app.delay(3)
+                            continue
                         # Persistent banner in the top strip (does NOT cover the board and
                         # does NOT auto-vanish): read it while you add the line, press X for
                         # the next gap, Esc to close.
-                        BS.set_context_label(
-                            f"GAP {gaps.index(nxt) + 1}/{len(gaps)} @ {path}: {top.san}  "
-                            f"masters {share} ({top.games_count}x){extra}   -   X next, Esc close")
+                        BS.set_context_label(label)
                         _jumped()
                         continue
 
@@ -1226,7 +1213,6 @@ def playAGame():
                         if _reuse:
                             gs.setFen(_seed.fen())
                             session.mark_saved()   # the position read is the starting point
-                        _gap_state["gaps"] = None
                         _framesdir = None
                         if WATCH_DEBUG:          # fresh screenshots/ folder, one crop per move
                             _framesdir = "screenshots"
@@ -1308,7 +1294,6 @@ def playAGame():
 
                     if e.key == p.K_r:
                         gs = session.new_game()    # fresh game, nothing unsaved
-                        _gap_state["gaps"] = None  # new tree -> stale gap scan
                         moveMade = False
                         animate = False
                             

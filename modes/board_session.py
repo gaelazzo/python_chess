@@ -250,6 +250,7 @@ class BoardSession:
         self.running = True
         self.policy.on_start(self)
         self.mark_saved()
+        self.forget_gaps()
 
     def refresh(self):
         self.validMoves = self.gs.stdValidMoves()
@@ -267,6 +268,7 @@ class BoardSession:
         self.refresh()
         self.reset_selection()
         self.mark_saved()                  # an empty new game has nothing to save
+        self.forget_gaps()
         return self.gs
 
     # ---- the game on disk ----
@@ -300,7 +302,48 @@ class BoardSession:
         self.reset_selection()
         self.policy.reorient(self)
         self.mark_saved()
+        self.forget_gaps()
         return True
+
+    # ---- repertoire gaps ----
+    def forget_gaps(self):
+        """Drop the last gap search (another game is on the board)."""
+        self._gaps = None                  # None = not searched yet
+        self._gap_order = {}
+        self.gaps_masters_ok = True
+
+    @property
+    def gaps_searched(self) -> bool:
+        return self._gaps is not None
+
+    def scan_gaps(self, find) -> int:
+        """Look for the repertoire gaps of the game on the board. `find` is the
+        port that does the search: given the game tree it returns (gaps, order,
+        masters_ok) as repertoire_gaps.find_gaps_in_game. Returns how many."""
+        gaps, order, masters_ok = find(self.gs.pgn)
+        self._gaps, self._gap_order = list(gaps), order
+        self.gaps_masters_ok = masters_ok
+        return len(self._gaps)
+
+    def next_gap(self) -> Optional[str]:
+        """Go to the first gap after the current position (back to the first at
+        the end) and return the line that describes it; None when the search
+        found none or was not done."""
+        if not self._gaps:
+            return None
+        order = self._gap_order
+        here = order.get(id(self.gs.node), -1)
+        gap = next((g for g in self._gaps if order.get(id(g.node), -1) > here), self._gaps[0])
+        self.gs.goToNode(gap.node)
+        self._jumped()
+        self.policy.reorient(self)
+        top = gap.report.gaps[0]
+        share = f"{int((top.masters_share or 0) * 100)}%"
+        path = " ".join(gap.path_san) or "start"
+        more = len(gap.report.gaps) - 1
+        extra = f" +{more} more" if more else ""
+        return (f"GAP {self._gaps.index(gap) + 1}/{len(self._gaps)} @ {path}: {top.san}  "
+                f"masters {share} ({top.games_count}x){extra}   -   X next, Esc close")
 
     def reset_selection(self):
         self.selected = None
