@@ -585,6 +585,40 @@
           <button id="lichess-esci" hidden>Sign out of Lichess</button>
         </div>
       </div>
+      <div class="pannello" id="bm-account">
+        <h2>BrainMaster</h2>
+        <p class="nota">BrainMaster follows you through its lessons, so it wants to know who you are: Register once,
+          free; BrainMaster sends you a mail with a link to confirm your email; then Log in. The password is not kept:
+          this browser keeps only its key.</p>
+        <p id="bm-stato" class="nota"></p>
+        <div id="bm-entra">
+          <div class="campi">
+            <label>Email <input id="bm-email" type="email" autocomplete="username" spellcheck="false"></label>
+            <label>Password <input id="bm-password" type="password" autocomplete="current-password"></label>
+          </div>
+          <div class="riga">
+            <button id="bm-login" class="primario">Log in</button>
+            <button id="bm-apri-iscrizione">Register (free)</button>
+          </div>
+        </div>
+        <div id="bm-iscrizione" hidden>
+          <h3>Register on BrainMaster</h3>
+          <div class="campi">
+            <label>Email <input id="bm-i-email" type="email" autocomplete="email" spellcheck="false"></label>
+            <label>First name <input id="bm-i-nome" autocomplete="given-name"></label>
+            <label>Last name <input id="bm-i-cognome" autocomplete="family-name"></label>
+            <label>Date of birth <input id="bm-i-nascita" type="date" autocomplete="bday"></label>
+            <label>Place of birth <input id="bm-i-luogo"></label>
+            <label>Password <input id="bm-i-password" type="password" autocomplete="new-password"></label>
+            <label>Password again <input id="bm-i-ripetuta" type="password" autocomplete="new-password"></label>
+          </div>
+          <div class="riga">
+            <button id="bm-iscriviti" class="primario">Register</button>
+            <button id="bm-annulla">Cancel</button>
+          </div>
+        </div>
+        <div class="riga" id="bm-uscita" hidden><button id="bm-esci">Log out</button></div>
+      </div>
       <div class="pannello">
         <h2>Setup</h2>
         <p class="nota">Each change is saved at once, in this browser.</p>

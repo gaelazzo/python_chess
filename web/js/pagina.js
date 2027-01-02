@@ -1436,7 +1436,7 @@ async function aggiornaCorsi() {
   if (!r.ok) { $("l-servizio").textContent = r.messaggio; return }
   opzioni($("l-corso"), r.corsi, preferenze()["l-corso"])
   $("l-servizio").textContent = `BrainMaster: ${r.corsi.length} course${r.corsi.length === 1 ? "" : "s"} · ` +
-    "your progress is kept on BrainMaster for this browser"
+    (r.entrato ? `logged in as ${r.studente}` : "Log in first: Setup, BrainMaster (Register once, free)")
 }
 APRI.lezioni = () => { aggiornaCorsi().catch(e => $("l-servizio").textContent = e.message) }
 ricordaCampi("l-corso", "l-intro", "l-mosse")
@@ -2071,6 +2071,51 @@ APRI.impostazioni = () => {
   $("acc-chesscom").value = v.chesscom_user || ""
   $("acc-lichess").value = v.lichess_user || ""
   statoLichess(v.lichess_token)
+  statoBrainMaster()
+}
+
+// The BrainMaster account (web/py/lezioni.py: account, iscriviti, entra, esci_account;
+// BrainMaster task 25478). Without a BrainMaster on the site the panel is hidden.
+function statoBrainMaster(a = chiamaSubito("lezioni", "account")) {
+  $("bm-account").hidden = !a.indirizzo
+  $("bm-stato").textContent = a.testo
+  $("bm-entra").hidden = a.entrato || !$("bm-iscrizione").hidden
+  $("bm-uscita").hidden = !a.entrato
+  if (!a.entrato && !$("bm-email").value) $("bm-email").value = a.email
+}
+$("bm-apri-iscrizione").onclick = () => {
+  $("bm-iscrizione").hidden = false
+  $("bm-i-email").value = $("bm-email").value
+  statoBrainMaster()
+}
+$("bm-annulla").onclick = () => { $("bm-iscrizione").hidden = true; statoBrainMaster() }
+$("bm-login").onclick = async () => {
+  const r = await lavoro("Logging in to BrainMaster…",
+                         () => chiama("lezioni", "entra", $("bm-email").value, $("bm-password").value))
+  if (!r) return
+  $("bm-password").value = ""
+  if (r.ok) avviso(r.messaggio)
+  else finestra("Not logged in", r.messaggio)
+  statoBrainMaster()
+}
+$("bm-iscriviti").onclick = async () => {
+  const v = id => $(id).value
+  const r = await lavoro("Registering on BrainMaster…", () => chiama("lezioni", "iscriviti",
+    v("bm-i-email"), v("bm-i-nome"), v("bm-i-cognome"), v("bm-i-nascita"), v("bm-i-luogo"),
+    v("bm-i-password"), v("bm-i-ripetuta")))
+  if (!r) return
+  $("bm-i-password").value = $("bm-i-ripetuta").value = ""
+  if (!r.ok) { finestra("Not registered", r.messaggio); return }
+  $("bm-email").value = v("bm-i-email").trim()
+  for (const id of ["bm-i-email", "bm-i-nome", "bm-i-cognome", "bm-i-nascita", "bm-i-luogo"]) $(id).value = ""
+  $("bm-iscrizione").hidden = true
+  finestra("Registered", r.messaggio)
+  statoBrainMaster()
+}
+$("bm-esci").onclick = () => {
+  if (!confirm("Log out of BrainMaster? This browser forgets its key: Log in again to go on with the lessons.")) return
+  statoBrainMaster(chiamaSubito("lezioni", "esci_account").account)
+  avviso("Logged out of BrainMaster")
 }
 // one field, saved as soon as it changes; a number out of its limits is refused
 function salvaCampo(input) {

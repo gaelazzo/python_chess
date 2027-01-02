@@ -6,8 +6,11 @@ The calls to the BrainMaster service are those of the desktop's BrainMaster.py
 headers), made with the browser's fetch; the service must allow the page
 (cors_origins in its data/config.json).
 
-A lesson as on the desktop: the first time the page registers with the service
-(id_student and api_key into config.json); a new lesson is unlocked when the
+The student registers on the service (free, once: email, names, date and place
+of birth, password; BrainMaster task 25478), opens the link of the mail, then
+logs in: the key of this browser (id_student and api_key) goes into config.json,
+with the email, never the password. The checks and the messages are those of the
+desktop's BrainMaster.py. A lesson as on the desktop: a new lesson is unlocked when the
 service suggests it; the service proposes a set of questions (a position after
 a list of moves, and the right move). Each question is asked until solved: right
 at the first try, or right 3 times after a mistake (a mistake shows the right
@@ -37,11 +40,12 @@ import rete
 from tavola import Tavola
 
 NESSUN_SERVIZIO = "BrainMaster is not available on this site yet"
+NON_ENTRATO = "Log in to BrainMaster first: Setup, BrainMaster (Register once, free, then Log in)"
 ERRORI_PER_RISOLVERE = 3     # right answers needed after a mistake (errorsMade = 3 on the desktop)
 
 # The site's BrainMaster (web/sito.json, set by the page at start): the only
 # one the page uses, the user does not choose it (Nino, 28/12/2026).
-# config.base_url keeps the address this browser is registered with.
+# config.base_url keeps the address this browser is logged in with.
 PREDEFINITO = {"url": ""}
 
 # The service's descriptions of its actions (Submitter.get_action_description), in plain words
@@ -83,14 +87,12 @@ def indirizzo():
 
 def predefinito(url):
     """The page tells the site's BrainMaster address (web/sito.json). A new
-    address forgets the registration with the old service: the new one gives
-    its own at the first lesson."""
+    address forgets the login on the old service: the student logs in again."""
     PREDEFINITO["url"] = (url or "").strip()
     nuovo = indirizzo()
     if nuovo and (config.base_url or "").strip() != nuovo:
         config.base_url = nuovo
-        config.id_student = ""
-        config.api_key = ""
+        BM.forget_login()
         archivio.config_mod.save_config()
         archivio.salva()
     return {"ok": True, "indirizzo": nuovo}
@@ -128,21 +130,55 @@ def _errore(stato, risposta, che_cosa):
     return Servizio(f"BrainMaster could not {che_cosa} ({stato}{': ' + testo if testo else ''})")
 
 
-async def registrati():
-    """BrainMaster.ensure_registered: the first time, an id and a key from the
-    service into config.json. True when the page has them."""
+def account():
+    """The student's account, for Setup: logged in, with which email."""
     if not indirizzo():
-        return False
-    if config.id_student and config.api_key:
-        return True
-    stato, r = await _chiama("register", {})
-    if stato != 200 or not isinstance(r, dict) or not r.get("id_student"):
-        raise _errore(stato, r, "register this browser")
-    config.id_student = r["id_student"]
-    config.api_key = r["api_key"]
+        return {"indirizzo": "", "entrato": False, "email": "", "testo": NESSUN_SERVIZIO}
+    entrato = BM.logged_in()
+    testo = (f"Logged in as {config.student_email or config.id_student}" if entrato
+             else "Not logged in: Register (free, once), then Log in to use the BrainMaster lessons")
+    return {"indirizzo": indirizzo(), "entrato": entrato, "email": config.student_email or "", "testo": testo}
+
+
+async def iscriviti(email, nome, cognome, nascita, luogo, password, ripetuta):
+    """BrainMaster.register: the registration, checked first as on the desktop."""
+    if not indirizzo():
+        return {"ok": False, "messaggio": NESSUN_SERVIZIO}
+    try:
+        corpo = BM.registration_body(email, nome, cognome, nascita, luogo, password, ripetuta)
+    except ValueError as e:
+        return {"ok": False, "messaggio": str(e)}
+    try:
+        stato_, r = await _chiama("register", corpo)
+    except Servizio as e:
+        return {"ok": False, "messaggio": str(e)}
+    ok, messaggio = BM.registration_answer(stato_, r, email)
+    return {"ok": ok, "messaggio": messaggio}
+
+
+async def entra(email, password):
+    """BrainMaster.login: the key of this browser into config.json."""
+    if not indirizzo():
+        return {"ok": False, "messaggio": NESSUN_SERVIZIO}
+    if not (email or "").strip() or not password:
+        return {"ok": False, "messaggio": "Write the email and the password"}
+    try:
+        stato_, r = await _chiama("login", {"email": email.strip(), "password": password})
+    except Servizio as e:
+        return {"ok": False, "messaggio": str(e)}
+    ok, messaggio = BM.login_answer(stato_, r, email)
+    if ok:
+        config_mod.save_config()
+        archivio.salva()
+    return {"ok": ok, "messaggio": messaggio, "account": account()}
+
+
+def esci_account():
+    """BrainMaster.logout: this browser forgets the key."""
+    BM.forget_login()
     config_mod.save_config()
     archivio.salva()
-    return True
+    return {"ok": True, "account": account()}
 
 
 async def corsi():
@@ -155,7 +191,7 @@ async def corsi():
         return {"ok": False, "messaggio": str(e)}
     if stato != 200 or not isinstance(r, list):
         return {"ok": False, "messaggio": str(_errore(stato, r, "list the courses"))}
-    return {"ok": True, "corsi": r, "studente": config.id_student or ""}
+    return {"ok": True, "corsi": r, "studente": config.student_email or "", "entrato": BM.logged_in()}
 
 
 async def _sblocca_nuova_lezione(corso):
@@ -216,7 +252,7 @@ def stato():
 
 
 async def inizia(corso, num_mosse=0, introduzione="skip"):
-    """playBrainMaster: register, unlock a new lesson if suggested, ask the
+    """playBrainMaster: logged in, unlock a new lesson if suggested, ask the
     service for a set of questions and show the first one."""
     corso = (corso or "").strip()
     if not indirizzo():
@@ -225,8 +261,9 @@ async def inizia(corso, num_mosse=0, introduzione="skip"):
         return {"ok": False, "messaggio": "Choose a course"}
     if S["da_inviare"]:
         return {"ok": False, "messaggio": "The answers of the last lesson are not saved yet: send them first"}
+    if not BM.logged_in():
+        return {"ok": False, "messaggio": NON_ENTRATO}
     try:
-        await registrati()
         nuova = await _sblocca_nuova_lezione(corso)
         stato_, r = await _chiama("suggest_action", {"id_course": corso, "id_student": config.id_student},
                                   BM._student_headers())
@@ -519,6 +556,10 @@ AZIONI = {
     "corsi": corsi,
     "predefinito": predefinito,
     "servizio": servizio,
+    "account": account,
+    "iscriviti": iscriviti,
+    "entra": entra,
+    "esci_account": esci_account,
     "inizia": inizia,
     "passo_introduzione": passo_introduzione,
     "bersagli": lambda da: S["tavola"].bersagli(da) if S["tavola"] is not None and S["fase"] == "risolvi" else [],

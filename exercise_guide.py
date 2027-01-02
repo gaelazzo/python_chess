@@ -167,6 +167,13 @@ def no_brainmaster(address_set: bool) -> Tuple[str, List[str]]:
              "and that the BrainMaster service is running; then try again."])
 
 
+def not_logged_in() -> Tuple[str, List[str]]:
+    return ("Log in to BrainMaster first",
+            ["The lessons follow you, so BrainMaster wants to know who you are.",
+             "In Setup, in the main menu: Register (free, once), open the link of the mail",
+             "BrainMaster sends you, then Log in."])
+
+
 def no_engine() -> Tuple[str, List[str]]:
     return ("No engine configured",
             ["This exercise needs a chess engine (e.g. Stockfish).",

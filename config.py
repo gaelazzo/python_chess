@@ -43,7 +43,8 @@ CONFIG_FILE = os.path.join(BASE_PATH, "config.json")
 DEFAULT_CONFIG = {
     "base_url": "",
     "id_student": "",
-    "api_key": "",        # BrainMaster device key, auto-filled on first use (ensure_registered)
+    "api_key": "",        # BrainMaster key of this device, from Log in (BrainMaster.login)
+    "student_email": "",  # the email of the student logged in on BrainMaster (never the password)
     "admin_token": "",    # BrainMaster authoring token, maintainer-only (empty for normal users)
     "lichess_token": "",  # Lichess API token for the opening explorer (set via Setup menu)
     # Opening-plan analysis (Lichess masters explorer). All set from the Setup menu.

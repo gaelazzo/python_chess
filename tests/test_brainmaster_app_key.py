@@ -1,6 +1,6 @@
 """The BrainMaster key of the desktop (BrainMaster.desktop_key, from the file
 that comes with the installed program): every call of BrainMaster.py sends it
-as X-App-Key -- register and list_courses included, as a server with
+as X-App-Key -- register, login and list_courses included, as a server with
 require_auth on wants -- and with no key nothing is added."""
 import json
 from datetime import datetime
@@ -21,7 +21,8 @@ class Risposta:
 
 
 ANSWERS = {
-    "register": {"id_student": "usr_9", "api_key": "dispositivo"},
+    "register": {"registered": True, "mail_sent": True},
+    "login": {"id_student": "usr_9", "api_key": "dispositivo"},
     "create_course": {}, "create_lesson": {}, "add_question_OpenAnswer": {},
     "unlock_lesson": {"message": "Ok"},
     "suggest_action": {"action": 0, "description": "No test available at the moment.", "questions": []},
@@ -47,12 +48,14 @@ def servizio(monkeypatch):
     monkeypatch.setattr(config, "base_url", "http://bm.test/api/")
     monkeypatch.setattr(config, "id_student", "")
     monkeypatch.setattr(config, "api_key", "")
+    monkeypatch.setattr(config, "student_email", "")
     monkeypatch.setattr(config, "admin_token", "autore")
     return chiamate
 
 
 def _every_call():
-    assert BrainMaster.ensure_registered()
+    assert BrainMaster.register("a@b.it", "A", "B", "2001-04-05", "Novara", "password lunga", "password lunga")[0]
+    assert BrainMaster.login("a@b.it", "password lunga")[0]
     BrainMaster.create_course("c")
     BrainMaster.create_lesson("cL", "c", "L", "L")
     BrainMaster.add_question("c", "c-1", "cL", "1", "L", "L", "e2e4", "no", "e7e5")
@@ -63,7 +66,7 @@ def _every_call():
     BrainMaster.unlock_new_lesson("c")
 
 
-EVERY_PATH = ["register", "create_course", "create_lesson", "add_question_OpenAnswer", "unlock_lesson",
+EVERY_PATH = ["register", "login", "create_course", "create_lesson", "add_question_OpenAnswer", "unlock_lesson",
               "suggest_action", "give_answers", "list_courses", "suggest_new_lesson"]
 
 
@@ -84,7 +87,7 @@ def test_without_the_key_nothing_is_added(servizio, monkeypatch):
     assert [p for p, _ in servizio] == EVERY_PATH
     assert not any("X-App-Key" in h for _, h in servizio)
     sent = dict(servizio)
-    assert sent["register"] == {} and sent["list_courses"] == {}      # as before
+    assert sent["register"] == {} and sent["login"] == {} and sent["list_courses"] == {}      # as before
     assert sent["create_course"] == {"X-Admin-Token": "autore"}
 
 

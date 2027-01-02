@@ -1160,7 +1160,8 @@ prova("brainmaster: a lesson against a fake service", async p => {
     const via = u.pathname.replace("/api/", "")
     visto.chiamate.push(via)
     if (via === "list_courses") return {body: ["c", "d"]}
-    if (via === "register") return {body: {id_student: "usr_finto", api_key: "chiave-finta"}}
+    if (via === "register") { visto.iscrizione = JSON.parse(req.postData); return {body: {registered: true, mail_sent: true}} }
+    if (via === "login") { visto.accesso = JSON.parse(req.postData); return {body: {id_student: "usr_finto", api_key: "chiave-finta"}} }
     if (via === "suggest_new_lesson") return {body: {result: false}}
     if (via === "suggest_action") {
       visto.studente = testata(req, "x-student-id")
@@ -1185,6 +1186,29 @@ prova("brainmaster: a lesson against a fake service", async p => {
     await modo(p, "lezioni")
     await p.aspetta(`/^BrainMaster: 2 courses/.test(document.querySelector("#l-servizio").innerText)`, 10000)
     verifica(await p.valuta(`document.querySelector("#l-benvenuto").hidden`), "first-visit panel with the site's BrainMaster")
+    verifica(/Log in first: Setup, BrainMaster/.test(await p.testo("#l-servizio")), "courses: " + await p.testo("#l-servizio"))
+    // Register and Log in, in Setup (BrainMaster task 25478)
+    await modo(p, "impostazioni")
+    verifica(!(await p.valuta(`document.querySelector("#bm-account").hidden`)), "no BrainMaster panel in Setup")
+    verifica((await p.testo("#bm-stato")).startsWith("Not logged in"), "state: " + await p.testo("#bm-stato"))
+    await p.clicSu("#bm-apri-iscrizione")
+    for (const [sel, v] of [["#bm-i-email", "mario@example.org"], ["#bm-i-nome", "Mario"], ["#bm-i-cognome", "Rossi"],
+                            ["#bm-i-nascita", "2001-04-05"], ["#bm-i-luogo", "Novara"], ["#bm-i-password", "password lunga"],
+                            ["#bm-i-ripetuta", "password lunga"]]) await p.scrivi(sel, v)
+    await p.clicSu("#bm-iscriviti")
+    await p.aspetta(`document.querySelector("#finestra").open`, 10000)
+    verifica(/sent a mail to mario@example\.org/.test(await p.testo("#fi-corpo")), "registered: " + await p.testo("#fi-corpo"))
+    await p.valuta(`document.querySelector("#finestra").close()`)
+    verifica(visto.iscrizione?.birth_date === "2001-04-05" && visto.iscrizione?.password === "password lunga",
+             "registration sent: " + JSON.stringify(visto.iscrizione))
+    verifica((await p.valuta(`document.querySelector("#bm-email").value`)) === "mario@example.org", "the email of the login")
+    await p.scrivi("#bm-password", "password lunga")
+    await p.clicSu("#bm-login")
+    await p.aspetta(`document.querySelector("#bm-stato").innerText === "Logged in as mario@example.org"`, 10000)
+    verifica(await p.valuta(`document.querySelector("#bm-entra").hidden && !document.querySelector("#bm-uscita").hidden`),
+             "the entries after the login")
+    await modo(p, "lezioni")
+    await p.aspetta(`/logged in as mario@example.org/.test(document.querySelector("#l-servizio").innerText)`, 10000)
     await p.scegli("#l-corso", "c")
     await p.scegli("#l-mosse", "0")
     await p.clicSu("#l-via")
@@ -1214,7 +1238,8 @@ prova("brainmaster: a lesson against a fake service", async p => {
     verifica(r.id_course === "c" && r.id_student === "usr_finto" && r.action === 1 && r.answers?.length === 1 &&
              r.answers[0].id_question === "111" && r.answers[0].result === 0, "answers sent: " + JSON.stringify(r))
     verifica(await p.valuta(`document.querySelector("#l-invia").hidden`), "the answers look not sent")
-    verifica(visto.chiamate.filter(c => c === "register").length === 1, "calls: " + visto.chiamate)
+    verifica(visto.chiamate.filter(c => c === "register").length === 1 &&
+             visto.chiamate.filter(c => c === "login").length === 1, "calls: " + visto.chiamate)
   } finally {
     await p.intercetta(null)
   }
@@ -1223,11 +1248,15 @@ prova("brainmaster: a lesson against a fake service", async p => {
 })
 
 // The real service, only with HIRES_BRAINMASTER_URL (a BrainMaster started for
-// the tests, with this page in cors_origins and its own database) and
-// HIRES_BRAINMASTER_ADMIN (its admin token, to create the course).
+// the tests, with this page in cors_origins and its own database),
+// HIRES_BRAINMASTER_ADMIN (its admin token, to create the course) and
+// HIRES_BRAINMASTER_EMAIL / HIRES_BRAINMASTER_PASSWORD (a student of that
+// service with the email already confirmed: the lessons want the login).
 const BM_URL = process.env.HIRES_BRAINMASTER_URL || ""
 const BM_ADMIN = process.env.HIRES_BRAINMASTER_ADMIN || ""
-if (BM_URL && BM_ADMIN) prova("brainmaster: create a course and take a lesson on the real service", async p => {
+const BM_EMAIL = process.env.HIRES_BRAINMASTER_EMAIL || ""
+const BM_PASSWORD = process.env.HIRES_BRAINMASTER_PASSWORD || ""
+if (BM_URL && BM_ADMIN && BM_EMAIL && BM_PASSWORD) prova("brainmaster: create a course and take a lesson on the real service", async p => {
   // a base with a lesson: the White moves of 1.e4 e5 2.Nf3 Nc6 3.Bc4
   await modo(p, "file")
   await p.carica("#carica-pgn", path.join(DATI, "lezione.pgn"))
@@ -1255,7 +1284,15 @@ if (BM_URL && BM_ADMIN) prova("brainmaster: create a course and take a lesson on
   verifica(/^Base webprova added to BrainMaster: (1 lessons and 3 questions|0 lessons and 0 questions, 4 already there)$/.test(creato),
            "course: " + creato)
   await p.aspetta(`[...document.querySelectorAll("#l-corso option")].some(o => o.value === "webprova")`, 10000)
-  // the lesson: the first question wrong once, then every question right
+  // the login of the student, then the lesson: the first question wrong once, then every question right
+  await modo(p, "impostazioni")
+  await p.scrivi("#bm-email", BM_EMAIL)
+  await p.scrivi("#bm-password", BM_PASSWORD)
+  await p.clicSu("#bm-login")
+  await p.aspetta(`/^Logged in as /.test(document.querySelector("#bm-stato").innerText)`, 20000)
+  await modo(p, "lezioni")
+  await p.aspetta(`/logged in as /.test(document.querySelector("#l-servizio").innerText) &&
+                   [...document.querySelectorAll("#l-corso option")].some(o => o.value === "webprova")`, 20000)
   await p.scegli("#l-corso", "webprova")
   await p.scegli("#l-mosse", "0")
   await p.clicSu("#l-via")

@@ -7,6 +7,17 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **BrainMaster: iscrizione e accesso dello studente** (task 25478 di
+  BrainMaster), nel desktop e nella pagina web, in Setup. *Register (free)*
+  chiede email, nome, cognome, data e luogo di nascita e una password (almeno
+  8 caratteri, scritta due volte), controlla i campi prima di mandarli e dice
+  di aprire il link della mail di conferma; *Log in* con email e password
+  riceve la chiave di questo computer o browser, che si tiene con l'email,
+  mai la password; *Log out* la dimentica. Le lezioni senza accesso dicono
+  che cosa fare. Prende il posto dell'iscrizione anonima automatica alla
+  prima lezione, che BrainMaster non accetta più; il campo «BrainMaster
+  student» di Setup non c'è più. La logica è una sola (`BrainMaster.py`), le
+  voci del desktop sono in `brainmaster_account.py`.
 - **Positions from a book: le pagine direttamente dallo scanner** (solo nel
   desktop su Windows; `scanner.py`). Il bottone *Scan pages*, accanto a *Open
   the book's folder*, apre le finestre di Windows per scegliere lo scanner

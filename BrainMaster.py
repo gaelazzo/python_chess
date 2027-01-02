@@ -29,7 +29,7 @@ DATA_FOLDER = os.path.join(BASE_PATH, "data")
 
 # --- Authentication -------------------------------------------------------
 # When the server runs with require_auth on, the student endpoints need the
-# X-Student-Id / X-Api-Key headers (credentials obtained once from /register),
+# X-Student-Id / X-Api-Key headers (the key of this device, from Log in),
 # and the authoring endpoints need X-Admin-Token (only the maintainer has it).
 # When the server runs open (private/LAN) these headers are simply ignored.
 
@@ -90,35 +90,146 @@ def _app_headers(headers: Optional[Dict[str, str]] = None) -> Dict[str, str]:
     return out
 
 
-def ensure_registered() -> bool:
-    """Register this installation with the BrainMaster service the first time it
-    is actually needed.
+# --- The student's account (BrainMaster task 25478) --------------------------
+# A student registers once with email, names, date and place of birth and a
+# password; BrainMaster mails a link, and the account works after the link is
+# opened. Then Log in gives the key of this device (id_student + api_key, kept in
+# config.json with the email); the password is never kept. The web page uses the
+# same checks and messages (web/py/lezioni.py), with the browser's fetch.
 
-    LAZY: call it only when the user enters a BrainMaster feature -- never at
-    startup (most users never touch BrainMaster, and registering everyone would
-    flood the server). No-op when there is no `base_url` configured or when we
-    already hold credentials (id_student + api_key). On success it stores the
-    generated `id_student` + `api_key` in config.json. Returns True iff usable
-    credentials exist.
-    """
-    base_url = getattr(config, "base_url", "")
-    if not base_url:
-        return False
-    if getattr(config, "id_student", "") and getattr(config, "api_key", ""):
-        return True
+MIN_PASSWORD = 8
+
+
+def logged_in() -> bool:
+    """True when this device holds the key of a student (Log in done)."""
+    return bool(getattr(config, "id_student", "") and getattr(config, "api_key", ""))
+
+
+def registration_body(email: str, first_name: str, last_name: str, birth_date: str, birth_place: str,
+                      password: str, repeated: str) -> Dict[str, str]:
+    """The body of the registration, checked here first: the same rules as
+    BrainMaster, so that a mistake is told at once. ValueError says what is wrong."""
+    fields = {"email": (email or "").strip(), "first_name": (first_name or "").strip(),
+              "last_name": (last_name or "").strip(), "birth_date": (birth_date or "").strip(),
+              "birth_place": (birth_place or "").strip()}
+    names = {"email": "the email", "first_name": "the first name", "last_name": "the last name",
+             "birth_date": "the date of birth", "birth_place": "the place of birth"}
+    for key, value in fields.items():
+        if not value:
+            raise ValueError(f"Write {names[key]}")
+    if "@" not in fields["email"] or "." not in fields["email"].split("@")[-1]:
+        raise ValueError("The email is not an email address")
     try:
-        response = requests.post(f"{base_url}register", json={}, headers=_app_headers(), timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            config.id_student = data["id_student"]
-            config.api_key = data["api_key"]
-            save_config()
-            print(f"Registered with BrainMaster as {config.id_student}")
-            return True
-        print('Registration error:', response.status_code, response.text)
-    except Exception as e:
-        print('Registration request failed:', str(e))
-    return False
+        born = datetime.strptime(fields["birth_date"], "%Y-%m-%d")
+    except ValueError:
+        raise ValueError("Write the date of birth as year-month-day, for example 2001-04-05")
+    if born > datetime.now() or born.year < 1900:
+        raise ValueError("The date of birth is not right")
+    if len(password or "") < MIN_PASSWORD:
+        raise ValueError(f"The password needs at least {MIN_PASSWORD} characters")
+    if password != repeated:
+        raise ValueError("The two passwords are not the same")
+    return dict(fields, password=password)
+
+
+def _error_text(body: Any) -> str:
+    return body.get("error", "") if isinstance(body, dict) else ""
+
+
+def registration_answer(status: int, body: Any, email: str) -> Tuple[bool, str]:
+    """What the registration answer means for the student: (done, message)."""
+    if status == 200:
+        if isinstance(body, dict) and body.get("mail_sent") is False:
+            return True, (f"Registered as {email.strip()}. This BrainMaster sends no mail yet: whoever runs it "
+                          "finds the link to confirm in its log. Then Log in.")
+        return True, (f"Registered. BrainMaster sent a mail to {email.strip()}: open its link to confirm "
+                      "(it works for 48 hours), then Log in.")
+    if status == 409:
+        return False, "This email is already registered: Log in"
+    if status == 429:
+        return False, "Too many registrations from here: try again later"
+    return False, f"BrainMaster did not register you: {_error_text(body) or status}"
+
+
+def login_answer(status: int, body: Any, email: str) -> Tuple[bool, str]:
+    """What the login answer means: (done, message). On success the key of this
+    device, the student and the email go into the configuration (not saved here)."""
+    if status == 200 and isinstance(body, dict) and body.get("id_student") and body.get("api_key"):
+        config.id_student = body["id_student"]
+        config.api_key = body["api_key"]
+        config.student_email = email.strip().lower()
+        return True, f"Logged in as {config.student_email}"
+    if status == 401:
+        return False, "Wrong email or password"
+    if status == 403:
+        text = _error_text(body)
+        if "confirm" in text:
+            return False, "The email is not confirmed yet: open the link of the mail BrainMaster sent"
+        return False, "This account is disabled: ask whoever runs BrainMaster"
+    if status == 429:
+        return False, "Too many tries: wait a minute and try again"
+    return False, f"BrainMaster did not let you in: {_error_text(body) or status}"
+
+
+def forget_login() -> None:
+    """Log out: the key of this device is forgotten (not saved here)."""
+    config.id_student = ""
+    config.api_key = ""
+    config.student_email = ""
+
+
+def _no_service() -> Optional[str]:
+    if not getattr(config, "base_url", ""):
+        return "The BrainMaster address is not set (Setup)"
+    return None
+
+
+def register(email: str, first_name: str, last_name: str, birth_date: str, birth_place: str,
+             password: str, repeated: str) -> Tuple[bool, str]:
+    """Register on BrainMaster (free). (done, message for the student)."""
+    try:
+        body = registration_body(email, first_name, last_name, birth_date, birth_place, password, repeated)
+    except ValueError as e:
+        return False, str(e)
+    missing = _no_service()
+    if missing:
+        return False, missing
+    try:
+        response = requests.post(f"{config.base_url}register", json=body, headers=_app_headers(), timeout=20)
+    except Exception:
+        return False, "BrainMaster does not answer: check the address in Setup and try again"
+    try:
+        answer = response.json()
+    except ValueError:
+        answer = None
+    return registration_answer(response.status_code, answer, email)
+
+
+def login(email: str, password: str) -> Tuple[bool, str]:
+    """Log in with email and password: the key of this device goes into config.json."""
+    if not (email or "").strip() or not password:
+        return False, "Write the email and the password"
+    missing = _no_service()
+    if missing:
+        return False, missing
+    try:
+        response = requests.post(f"{config.base_url}login", json={"email": email.strip(), "password": password},
+                                 headers=_app_headers(), timeout=20)
+    except Exception:
+        return False, "BrainMaster does not answer: check the address in Setup and try again"
+    try:
+        answer = response.json()
+    except ValueError:
+        answer = None
+    done, message = login_answer(response.status_code, answer, email)
+    if done:
+        save_config()
+    return done, message
+
+
+def logout() -> None:
+    forget_login()
+    save_config()
 
 
 def create_course(id_course:str):

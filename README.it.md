@@ -83,7 +83,7 @@ più comuni, passo per passo.*
 1. **Setup → Engine**: seleziona il motore UCI (es. `stockfish.exe`)
    dalla cartella `engines/`. Senza motore, analisi e gioco contro il computer non funzionano.
 2. *(Facoltativo)* **Opening book**: seleziona un libro di aperture `.bin` da `books/`.
-3. *(Facoltativo, per le lezioni)* compila **BrainMaster address**: il **BrainMaster student** lo assegna BrainMaster la prima volta che apri BrainMaster lessons.
+3. *(Facoltativo, per le lezioni)* compila **BrainMaster address**, poi **Register (free)** una volta sola: email, nome e cognome, data e luogo di nascita e una password. BrainMaster ti manda per mail un link per confermare l'email (vale 48 ore); poi **Log in**. Il computer tiene solo la sua chiave e la tua email, mai la password; **Log out** le dimentica. La pagina web ha lo stesso, in Setup.
 
 ### Ricetta principale — *Migliora dalle tue partite* (wizard)
 *La via più rapida per allenarsi sui propri errori a partire dalle tue partite online:

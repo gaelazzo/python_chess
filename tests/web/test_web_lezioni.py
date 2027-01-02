@@ -24,13 +24,18 @@ D2 = {"id_question": "222", "id_test": "c-1", "id_lesson": "cL1", "id_type": 1, 
 
 @pytest.fixture
 def servizio(internet, monkeypatch, cartelle):
-    for k in ("base_url", "id_student", "api_key", "admin_token"):
+    for k in ("base_url", "id_student", "api_key", "admin_token", "student_email"):
         monkeypatch.setattr(config, k, "")
     monkeypatch.setitem(lezioni.PREDEFINITO, "url", "")
     lezioni.predefinito(BM.rstrip("/"))       # the site's address without the final slash: still right
+    # logged in, as a student who did Register and Log in (BrainMaster task 25478)
+    monkeypatch.setattr(config, "id_student", "usr_1")
+    monkeypatch.setattr(config, "api_key", "chiave")
+    monkeypatch.setattr(config, "student_email", "mario@example.org")
     lezioni.S.update(tavola=None, fase="fine", da_inviare=False, ll=[], risultati={}, risposte=set())
     internet.update({
-        BM + "register": (200, {"id_student": "usr_1", "api_key": "chiave"}),
+        BM + "register": (200, {"registered": True, "mail_sent": True}),
+        BM + "login": (200, {"id_student": "usr_1", "api_key": "chiave"}),
         BM + "suggest_new_lesson": (200, {"result": False}),
         BM + "suggest_action": (200, {"action": 1, "description": "Tests available still never asked",
                                       "questions": [D1, D2]}),
@@ -48,19 +53,27 @@ def corpo(percorso, k=-1):
     return json.loads(chiamate(percorso)[k][1]["body"])
 
 
-def test_courses_and_registration_at_the_first_lesson(servizio, cartelle):
-    assert esegui(lezioni.corsi()) == {"ok": True, "corsi": ["c", "d"], "studente": ""}
-    assert not chiamate("register")             # only when a lesson starts
+def test_courses_and_a_lesson_after_the_login(servizio, cartelle):
+    lezioni.esci_account()
+    assert esegui(lezioni.corsi()) == {"ok": True, "corsi": ["c", "d"], "studente": "", "entrato": False}
+    # no anonymous registration any more (BrainMaster task 25478): a lesson wants the login
+    assert esegui(lezioni.inizia("c")) == {"ok": False, "messaggio": lezioni.NON_ENTRATO}
+    assert not chiamate("register") and not chiamate("suggest_action")
+    r = esegui(lezioni.entra(" Mario@Example.org ", "password lunga"))
+    assert r["ok"] and r["messaggio"] == "Logged in as mario@example.org" and r["account"]["entrato"]
+    assert corpo("login") == {"email": "Mario@Example.org", "password": "password lunga"}
+    assert esegui(lezioni.corsi())["studente"] == "mario@example.org"
     r = esegui(lezioni.inizia("c"))
     assert r["ok"] and config.id_student == "usr_1" and config.api_key == "chiave"
     salvato = json.loads((cartelle / "data" / "config.json").read_text(encoding="utf-8"))
     assert salvato["id_student"] == "usr_1" and salvato["api_key"] == "chiave"
+    assert salvato["student_email"] == "mario@example.org" and "password lunga" not in json.dumps(salvato)
     _, kw = chiamate("suggest_action")[0]
     assert kw["headers"]["X-Student-Id"] == "usr_1" and kw["headers"]["X-Api-Key"] == "chiave"
     assert corpo("suggest_action") == {"id_course": "c", "id_student": "usr_1"}
-    # registered once
+    # logged in once: the key stays for the next lessons
     esegui(lezioni.inizia("c"))
-    assert len(chiamate("register")) == 1
+    assert len(chiamate("login")) == 1
 
 
 def test_a_lesson_as_the_desktop(servizio):
@@ -139,10 +152,10 @@ def test_nothing_to_practice_and_service_not_reachable(servizio, monkeypatch):
     servizio[BM + "suggest_action"] = (401, {"error": "invalid api key"})
     assert esegui(lezioni.inizia("c"))["messaggio"] == "BrainMaster refused to suggest a test: invalid api key"
     servizio.clear()
-    monkeypatch.setattr(config, "id_student", "")
     r = esegui(lezioni.inizia("c"))
     assert not r["ok"] and r["messaggio"].startswith("BrainMaster cannot be reached at http://bm.test/api/")
-    assert config.id_student == ""
+    monkeypatch.setattr(config, "id_student", "")
+    assert esegui(lezioni.inizia("c"))["messaggio"] == lezioni.NON_ENTRATO       # no login: nothing is called
     monkeypatch.setitem(lezioni.PREDEFINITO, "url", "")
     assert esegui(lezioni.inizia("c"))["messaggio"] == lezioni.NESSUN_SERVIZIO == "BrainMaster is not available on this site yet"
     assert esegui(lezioni.corsi())["messaggio"] == lezioni.NESSUN_SERVIZIO
@@ -242,3 +255,40 @@ def test_a_new_site_address_forgets_the_old_registration(servizio, monkeypatch):
     assert config.id_student == "usr_1"
     lezioni.predefinito("http://altro.test/api")
     assert config.id_student == "" and config.api_key == "" and config.base_url == "http://altro.test/api/"
+
+
+def test_the_account_register_log_in_and_log_out(servizio, cartelle):
+    lezioni.esci_account()
+    assert lezioni.account()["testo"].startswith("Not logged in")
+    r = esegui(lezioni.iscriviti("mario@example.org", "Mario", "Rossi", "2001-04-05", "Novara",
+                                 "password lunga", "password lunga"))
+    assert r["ok"] and "sent a mail to mario@example.org" in r["messaggio"]
+    assert corpo("register") == {"email": "mario@example.org", "first_name": "Mario", "last_name": "Rossi",
+                                 "birth_date": "2001-04-05", "birth_place": "Novara", "password": "password lunga"}
+    assert not lezioni.account()["entrato"]                  # registered, not logged in
+    # the checks of the desktop, before anything is sent
+    n = len(chiamate("register"))
+    r = esegui(lezioni.iscriviti("mario@example.org", "Mario", "Rossi", "2001-04-05", "Novara", "corta", "corta"))
+    assert r == {"ok": False, "messaggio": "The password needs at least 8 characters"}
+    assert len(chiamate("register")) == n
+    servizio[BM + "login"] = (403, {"error": "email not confirmed: open the link of the mail"})
+    r = esegui(lezioni.entra("mario@example.org", "password lunga"))
+    assert not r["ok"] and r["messaggio"].startswith("The email is not confirmed yet")
+    servizio[BM + "login"] = (200, {"id_student": "usr_1", "api_key": "chiave"})
+    assert esegui(lezioni.entra("mario@example.org", "password lunga"))["ok"]
+    assert lezioni.account() == {"indirizzo": BM, "entrato": True, "email": "mario@example.org",
+                                 "testo": "Logged in as mario@example.org"}
+    r = lezioni.esci_account()
+    assert r["ok"] and not r["account"]["entrato"] and config.api_key == ""
+    salvato = json.loads((cartelle / "data" / "config.json").read_text(encoding="utf-8"))
+    assert salvato["id_student"] == "" and salvato["api_key"] == ""
+
+
+def test_every_call_of_the_page_to_the_lessons_exists():
+    """pagina.js calls the lessons by name (chiama / chiamaSubito): each name is in lezioni.AZIONI."""
+    import re
+    pagina = os.path.join(os.path.dirname(__file__), "..", "..", "web", "js", "pagina.js")
+    with open(pagina, encoding="utf-8") as f:
+        nomi = set(re.findall(r'chiama(?:Subito)?\("lezioni",\s*"([^"]+)"', f.read()))
+    assert {"account", "iscriviti", "entra", "esci_account"} <= nomi
+    assert sorted(nomi - set(lezioni.AZIONI)) == []

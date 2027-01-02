@@ -452,11 +452,13 @@ def playBrainMaster(learningBaseName:str):
     # instead of starting it.
     UCIEngines.stop_analysis()
 
-    # Lazy registration with the BrainMaster service: only now that the user is
-    # actually entering BrainMaster (never at startup). The open list_courses
-    # works without it, but the student endpoints below need credentials.
-    if not BrainMaster.ensure_registered():
-        glc.show_notice(*G.no_brainmaster(bool(config.base_url)))
+    # The student endpoints below need the key of this device: Log in (Setup),
+    # after registering on BrainMaster and confirming the email.
+    if not config.base_url:
+        glc.show_notice(*G.no_brainmaster(False))
+        return
+    if not BrainMaster.logged_in():
+        glc.show_notice(*G.not_logged_in())
         return
 
     #eventually unlocks new lessons
