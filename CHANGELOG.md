@@ -7,6 +7,11 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Negli esercizi, i tasti accanto alla scacchiera**: nella colonna di destra
+  un riquadro **Commands** elenca i tasti dell'esercizio con quello che fanno
+  (H la soluzione, N la prossima, + altre mosse, E B M i pannelli, le copie,
+  la velocità, Q il menu), senza dover tenere premuto il tasto destro per
+  l'aiuto. Ogni elenco segue i tasti che l'esercizio gestisce davvero.
 - **Negli esercizi, che cosa fare e a che punto sei** (`exercise_guide.py`,
   `panels/task_panel.py`): in Solve positions, Study openings, Endgames e
   BrainMaster lessons una striscia sotto la scacchiera dice, nella prima riga,
@@ -578,6 +583,15 @@ versionamento [semantico](https://semver.org/lang/it/).
   monospaziato allineato a sinistra, invece di frasi centrate.
 
 ### Correzioni
+- **Solve positions, i dati della posizione.** Giocatori, apertura, data e
+  l'errore fatto uscivano appiccicati a coppie («White:gaelazzo: Black:...»);
+  ora una riga ciascuno, e l'errore si legge come mossa («Your mistake: Nf3»
+  invece di «mistake was g1f3»). In BrainMaster «Lesson» e «Test» invece di
+  id_lesson e id_test.
+- **Il + delle altre mosse** (Solve positions, BrainMaster) funzionava solo
+  col tastierino numerico: ora anche col tasto «+» e con Maiuscolo+«=».
+- **Il pannello delle mosse non mostra i dati che la partita non ha**
+  («White: ?», «Date: ????.??.??», «Result: *»).
 - **Menu, la «q» scritta in un campo non chiude più il programma.** Nei menu il
   tasto «q» chiudeva il programma anche mentre si scriveva un nome (il
   giocatore, il libro, l'utente Chess.com o Lichess); ora chiude solo quando

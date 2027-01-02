@@ -52,6 +52,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
     '''
 
     BS.set_context_label(f"Training: {learningBase.filename or '?'}")
+    BS.set_commands(G.COMMANDS["solve"])
 
     # Clean state for the E toggle: if a previous mode (e.g. endgames) had left
     # analysis active, the first E here would fall into the "stop" branch
@@ -156,11 +157,14 @@ def solvePositionsFromBase(learningBase:LearningBase):
         header = []
         for label, value in (("White", pos.white), ("Black", pos.black), ("ECO", pos.eco)):
             if value and value != "?":
-                header.append(f"{label}:{value}")
+                header += [label, value]
         if pos.gamedate is not None:
-            header.append(f"Date:{pos.gamedate.strftime('%d-%m-%Y')}")
+            header += ["Date", pos.gamedate.strftime('%d-%m-%Y')]
         if pos.ok != pos.move:
-            header.append("mistake was " + pos.move)
+            try:
+                header += ["Your mistake", chess.Board(pos.fen).san(chess.Move.from_uci(pos.move))]
+            except (ValueError, AssertionError):
+                header += ["Your mistake", pos.move]
 
 
 
@@ -368,7 +372,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
                     if e.key == p.K_m:
                         glc.toggle_pgn(gs)
 
-                    if e.key == p.K_KP_PLUS and not humanCanPlay:
+                    if G.is_plus(e.key, bool(e.mod & p.KMOD_SHIFT), p) and not humanCanPlay:
                         engineMove += 2
 
                     if e.key == p.K_n and not humanCanPlay:
@@ -482,6 +486,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
 
     toolbar.kill()
     BS.set_task(None)
+    BS.set_commands(None)
     BS.set_context_label(None)
     p.event.clear()
     app.main_menu.enable()

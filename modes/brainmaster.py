@@ -93,6 +93,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
     result: Dict[str, AnswerData] = {}
 
     BS.set_context_label(f"BrainMaster: {state.id_course or '?'}")
+    BS.set_commands(G.COMMANDS["question"])
 
     # Like the other training modes (play_game/openings/endgames): hide the book
     # and PGN-moves panels on entry -- in a quiz they would give the answer away.
@@ -182,10 +183,10 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
         # The move-log panel renders the header as key/value pairs (one per line);
         # pass it that way so id_lesson / id_test / mistake don't end up squashed
         # on a single clipped line.
-        header = ["id_lesson", pos.id_lesson, "id_test", pos.id_test]
+        header = ["Lesson", pos.id_lesson, "Test", pos.id_test]
         
         if pos.ok != pos.move:
-            header += ["mistake was", pos.move]
+            header += ["Your mistake", pos.move]
 
         moves = pos.moves.split()
         gs = GameState()
@@ -322,7 +323,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
                     if e.key == p.K_e:  # Engine on /off
                         glc.toggle_engine(gs)
 
-                    if e.key == p.K_KP_PLUS and not humanCanPlay:
+                    if G.is_plus(e.key, bool(e.mod & p.KMOD_SHIFT), p) and not humanCanPlay:
                         engineMove += 2
                     
                     if e.key == p.K_b:
@@ -444,6 +445,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
 
     toolbar.kill()
     BS.set_task(None)
+    BS.set_commands(None)
     BS.set_context_label(None)
     p.event.clear()
     UCIEngines.stop_analysis()

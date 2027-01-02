@@ -46,3 +46,47 @@ def _fit(text: str, font, width: int) -> str:
     while text and font.size(text + "…")[0] > width:
         text = text[:-1]
     return text + "…"
+
+
+class CommandsPanel(Panel):
+    """The keys of the exercise beside the board: a title, then each key (in
+    yellow) with what it does, the text wrapped under it when long."""
+
+    def __init__(self, rect_fn, font, title="Commands"):
+        super().__init__(rect_fn, title)
+        self._font = font
+
+    def render(self, screen, commands) -> None:
+        rect = self.clear(screen)
+        if not commands or not self.visible:
+            return
+        font = self._font
+        prev_clip = screen.get_clip()
+        screen.set_clip(rect)
+        try:
+            x, y = rect.x + 6, rect.y + 6
+            title = font.render(self.title, True, p.Color("cyan"))
+            screen.blit(title, (x, y))
+            y += title.get_height() + 6
+            key_w = max(font.size(k)[0] for k, _ in commands) + 10
+            text_w = rect.width - 12 - key_w
+            for key, text in commands:
+                screen.blit(font.render(key, True, p.Color(255, 220, 110)), (x, y))
+                for line in _wrap(text, font, text_w):
+                    screen.blit(font.render(line, True, p.Color("white")), (x + key_w, y))
+                    y += font.get_height()
+                y += 3
+        finally:
+            screen.set_clip(prev_clip)
+
+
+def _wrap(text: str, font, width: int) -> list:
+    lines, line = [], ""
+    for word in text.split():
+        trial = (line + " " + word).strip()
+        if line and font.size(trial)[0] > width:
+            lines.append(line)
+            line = word
+        else:
+            line = trial
+    return lines + ([line] if line else [])

@@ -60,3 +60,40 @@ def test_every_line_fits_under_the_board():
     strip = BS.task.rect
     assert strip.top == BS.BOARD_Y + BS.BOARD_HEIGHT and strip.width == BS.BOARD_WIDTH
     assert surface.get_at((strip.x + 1, strip.y + 1))[:3] != (0, 0, 0)
+
+
+def test_each_exercise_lists_its_keys():
+    for mode in ("solve", "opening", "ending", "question"):
+        keys = [k for k, _ in G.COMMANDS[mode]]
+        assert keys[0] == "H" and keys[-1] == "Q"
+    assert "F" in [k for k, _ in G.COMMANDS["opening"]]           # flip: openings and endings only
+    assert "F" not in [k for k, _ in G.COMMANDS["solve"]]
+
+
+def test_the_plus_of_more_moves_is_any_plus_key():
+    assert G.is_plus(p.K_KP_PLUS, False, p)          # numeric keypad
+    assert G.is_plus(p.K_PLUS, False, p)             # the "+" key of the Italian keyboard
+    assert G.is_plus(p.K_EQUALS, True, p)            # Shift+"=" on the English one
+    assert not G.is_plus(p.K_EQUALS, False, p)
+
+
+def test_the_commands_fit_beside_the_board():
+    p.init()
+    import BoardScreen as BS
+    BS.init()
+    surface = p.Surface((BS.SCREEN_WIDTH, BS.SCREEN_HEIGHT))
+    from panels.task_panel import _wrap
+    panel = BS.commands
+    font = panel._font
+    for mode, commands in G.COMMANDS.items():
+        key_w = max(font.size(k)[0] for k, _ in commands) + 10
+        lines = sum(len(_wrap(t, font, panel.rect.width - 12 - key_w)) for _, t in commands)
+        height = 6 + font.get_height() + 6 + lines * font.get_height() + 3 * len(commands)
+        assert height <= panel.rect.height, mode
+        panel.render(surface, commands)
+
+
+def test_the_move_log_leaves_out_what_the_pgn_does_not_know():
+    from panels.movelog_panel import shown_header
+    header = ["Date", "????.??.??", "White", "?", "Black", "Carlsen", "Result", "*", "Event", "2025.??.??"]
+    assert shown_header(header) == [("Black", "Carlsen"), ("Event", "2025.??.??")]

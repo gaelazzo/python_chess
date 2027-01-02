@@ -11,6 +11,6 @@ from .base import Panel, TextLinesPanel
 from .book_panel import BookPanel
 from .engine_panel import EnginePanel
 from .movelog_panel import MoveLogPanel
-from .task_panel import TaskPanel
+from .task_panel import TaskPanel, CommandsPanel
 
-__all__ = ["Panel", "TextLinesPanel", "BookPanel", "EnginePanel", "MoveLogPanel", "TaskPanel"]
+__all__ = ["Panel", "TextLinesPanel", "BookPanel", "EnginePanel", "MoveLogPanel", "TaskPanel", "CommandsPanel"]

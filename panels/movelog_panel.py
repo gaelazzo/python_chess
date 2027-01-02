@@ -47,10 +47,7 @@ class MoveLogPanel(TextLinesPanel):
             if BS.context_label:
                 textY += BS.add_txt_line(BS.context_label, textY, font, screen, rect, padding, lineSpacing, color="cyan")
 
-            header = gs.getHeader()
-            for i in range(0, len(header), 2):
-                key = header[i]
-                value = header[i + 1] if i + 1 < len(header) else ""
+            for key, value in shown_header(gs.getHeader()):
                 textY += BS.add_txt_line(f"{key}: {value}", textY, font, screen, rect, padding, lineSpacing)
 
             # Scroll to the tail: drop the earliest rows so the latest moves stay
@@ -94,3 +91,16 @@ class MoveLogPanel(TextLinesPanel):
                     textY += BS.add_txt_line(ln, textY, font, screen, rect, padding, lineSpacing)
         finally:
             screen.set_clip(prev_clip)
+
+
+def shown_header(header) -> list:
+    """The game data worth a line: (key, value) pairs from the flat header
+    list, without those the PGN leaves unknown ("White: ?", "Date: ????.??.??",
+    "Result: *"), which only fill the panel."""
+    pairs = []
+    for i in range(0, len(header), 2):
+        key = header[i]
+        value = str(header[i + 1]) if i + 1 < len(header) else ""
+        if value.strip() and value.strip() != "*" and set(value.strip()) - set("?."):
+            pairs.append((key, value))
+    return pairs

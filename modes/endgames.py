@@ -389,6 +389,7 @@ def playEndgames() -> None:
             running = False
 
     BS.set_task(None)
+    BS.set_commands(None)
     BS.set_context_label(None)
     p.event.clear()
     UCIEngines.stop_analysis()
@@ -423,6 +424,7 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
     if not title.strip("- "):
         title = site or f"#{idx}"
     BS.set_context_label(f"Endgame: {filename} -- {title} ({idx}/{total}, playing {color_label})")
+    BS.set_commands(G.COMMANDS["ending"])
 
     BS.show_pgn = False
     BS.show_book = False

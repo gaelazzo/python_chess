@@ -232,6 +232,7 @@ def playOpeningLine(filename, humanColor):
 
     color_label = {"w": "White", "b": "Black"}.get(humanColor, "?")
     BS.set_context_label(f"Opening: {filename} ({color_label})")
+    BS.set_commands(G.COMMANDS["opening"])
 
     # Toolbar (phase 2): same pattern as the other modes.
     def _post_key(key, mod=0):
@@ -559,6 +560,7 @@ def playOpeningLine(filename, humanColor):
 
     toolbar.kill()
     BS.set_task(None)
+    BS.set_commands(None)
     BS.set_context_label(None)
     p.event.clear()
     UCIEngines.stop_analysis()

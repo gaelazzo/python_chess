@@ -98,6 +98,18 @@ pgn = None
 movelog = None
 dbstats = None
 task = None
+commands = None
+
+# The keys of the exercise (exercise_guide.COMMANDS), in the box under the book
+# in the right column; None outside the exercises.
+command_list = None
+
+
+def set_commands(keys) -> None:
+    """Set the keys shown beside the board (None: the analysis' own panel)."""
+    global command_list
+    command_list = keys
+
 
 # What the exercise asks now and where the player is (exercise_guide.Guide),
 # drawn in the strip under the board; None outside the exercises.
@@ -155,8 +167,8 @@ def init():
 
     # Build the shared side-panel singletons now that the fonts exist. Local
     # import keeps the BoardScreen<->panels dependency one-way (no import cycle).
-    global book, engine, pgn, movelog, dbstats, task
-    from panels import BookPanel, EnginePanel, TextLinesPanel, MoveLogPanel, TaskPanel
+    global book, engine, pgn, movelog, dbstats, task, commands
+    from panels import BookPanel, EnginePanel, TextLinesPanel, MoveLogPanel, TaskPanel, CommandsPanel
     # A slightly bigger font for the book + PGN boxes (readability), kept separate
     # from BOOKFONT so the dense CPU/engine strip stays at its compact size.
     panel_font = p.font.SysFont("Arial", 16, False, False)
@@ -176,6 +188,8 @@ def init():
     task = TaskPanel(lambda: p.Rect(NAV_X, NAV_Y, NAV_WIDTH, NAV_HEIGHT),
                      task_font=p.font.SysFont("Arial", 16, True, False),
                      progress_font=p.font.SysFont("Arial", 15, False, False))
+    commands = CommandsPanel(lambda: p.Rect(DBSTATS_X, DBSTATS_Y, DBSTATS_WIDTH, DBSTATS_HEIGHT),
+                             font=p.font.SysFont("Arial", 15, False, False))
 
     height = SCREEN_HEIGHT
     width = SCREEN_WIDTH
@@ -507,6 +521,8 @@ def drawGameState(screen, gs, toHighlightCirclesColor, toHighlightSquareColor, s
     # analysis has its navigation toolbar there).
     if task_guide is not None:
         task.render(screen, task_guide)
+    if command_list is not None:
+        commands.render(screen, command_list)
     # NB: no present here -- every caller flips after drawing (one-shot calls do
     # BS.update() right after; the loops flip once per iteration; play_game repaints
     # book/pgn/dbstats from its view-model first). Presenting here would show those

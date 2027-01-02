@@ -91,3 +91,31 @@ def question(color: str, outcome: Optional[str], cleared: bool, seen: int, total
     if outcome == WRONG:
         return Guide(f"Not the right move: it was {answer}. Play it to go on.", progress, WRONG)
     return Guide(f"Your move with {side(color)}: find the best move.", progress)
+
+
+# ------------------------------------------------------------------ commands
+# The keys of each exercise, shown in a box beside the board so the player
+# sees what can be done without holding the right button for the help. Each
+# list follows the keys the mode really handles.
+_COPY = [("Shift+F", "copy the position (FEN)"), ("Shift+P", "copy the game (PGN)")]
+_SPEED = [("< / Shift+<", "slower / faster moves")]
+_PANELS = [("E", "engine on / off"), ("B", "opening book on / off"), ("M", "game moves on / off")]
+_MENU = [("Q", "back to the menu")]
+
+COMMANDS = {
+    "solve": [("H", "show the solution"), ("N", "next position, after a right move"),
+              ("+", "more moves, after a right move")] + _PANELS + _COPY + _SPEED + _MENU,
+    "opening": [("H", "show the repertoire move"), ("Z or Left", "take back a move"),
+                ("F", "flip the board")] + _PANELS + _COPY + _SPEED + _MENU,
+    "ending": [("H", "show the right move"), ("N", "next ending"), ("F", "flip the board"),
+               ("E", "engine on / off"), ("M", "game moves on / off"), _COPY[0]] + _MENU,
+    "question": [("H", "show the solution, after a wrong move"), ("N", "skip to the next question"),
+                 ("+", "more moves, after a right move")] + _PANELS + _COPY + _SPEED + _MENU,
+}
+
+
+def is_plus(key: int, shift: bool, keys) -> bool:
+    """The "+" of more moves: on the numeric keypad, on the "+" key of the
+    Italian keyboard, or Shift+"=" on the English one (`keys`: pygame's
+    module, or anything with K_KP_PLUS, K_PLUS and K_EQUALS)."""
+    return key in (keys.K_KP_PLUS, keys.K_PLUS) or (key == keys.K_EQUALS and shift)
