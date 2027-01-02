@@ -17,7 +17,7 @@ import types
 DESKTOP = {
     "pygame", "pygame_menu", "pygame_gui", "pyperclip", "pyttsx3", "PIL", "numpy",
     "requests", "app_context", "BoardScreen", "toolbar", "menu_helpers",
-    "game_loop_common", "save_load", "notation", "voce",
+    "game_loop_common", "save_load", "notation", "voce", "help_screen",
     "safe_font", "board_vision", "board_watch", "move_speech", "win32com",
 }
 
