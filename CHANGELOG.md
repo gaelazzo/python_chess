@@ -577,6 +577,10 @@ versionamento [semantico](https://semver.org/lang/it/).
   rispecchia se stesso. Richiede `numpy` + `Pillow`.
 
 ### Modifiche
+- **Endgame training: l'elenco dei finali sotto i comandi.** Nella colonna di
+  destra, vuota sotto i tasti, l'elenco dei finali del file con com'è andato
+  ognuno nella sessione: quello in corso in giallo, quelli finiti in verde con
+  i loro errori, quelli saltati con N in grigio, gli altri in bianco.
 - **Solve positions: le aperture per famiglia.** L'elenco del filtro Opening
   mostra le famiglie nell'ordine dei codici ECO col numero di posizioni
   («Caro-Kann Defense · B10-B18 (86)»; pochi codici per nome, «Modern Defense

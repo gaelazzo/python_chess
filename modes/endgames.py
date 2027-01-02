@@ -370,6 +370,8 @@ def playEndgames() -> None:
     # Session: draw without replacement; when it runs out, start over.
     pool: List[chess.pgn.Game] = list(games)
     random.shuffle(pool)
+    titles = [_ending_title(g, i + 1) for i, g in enumerate(games)]
+    results = {}                  # index in the file -> {"ended": bool, "mistakes": int}
 
     running = True
     while running:
@@ -377,10 +379,16 @@ def playEndgames() -> None:
             pool = list(games)
             random.shuffle(pool)
         game = pool.pop()
-        action = _playOneEndgame(game, filename, len(games) - len(pool), len(games))
+        now = next(i for i, g in enumerate(games) if g is game)
+        BS.set_side_list(f"Endings of {filename}", session_rows(titles, results, now))
+        outcome = {}
+        action = _playOneEndgame(game, filename, len(games) - len(pool), len(games), outcome)
         if action == "quit":
             running = False
+        else:                     # played to the end, or skipped with N
+            results[now] = {"ended": outcome.get("ended", False), "mistakes": outcome.get("mistakes", 0)}
 
+    BS.set_side_list(None)
     BS.set_task(None)
     BS.set_commands(None)
     BS.set_context_label(None)
@@ -389,8 +397,39 @@ def playEndgames() -> None:
     app.main_menu.enable()
 
 
-def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -> str:
-    """Practice a single position. Returns 'next' or 'quit'."""
+def _ending_title(game: chess.pgn.Game, number: int) -> str:
+    """The name of an ending of the file: "White - Black" of its headers, else
+    its Site, else "#number"."""
+    title = game.headers.get("White", "") + " - " + game.headers.get("Black", "")
+    if not title.strip("- "):
+        title = game.headers.get("Site", "") or f"#{number}"
+    return title
+
+
+def session_rows(titles: List[str], results: dict, now: int) -> list:
+    """The list under the keys: each ending of the file, in order, with how it
+    went in this session ((text, state) rows for BS.set_side_list)."""
+    rows = []
+    for i, title in enumerate(titles):
+        done = results.get(i)
+        if i == now:
+            rows.append((f"{title}: now", "now"))
+        elif done is None:
+            rows.append((title, "todo"))
+        else:
+            n = done.get("mistakes", 0)
+            mistakes = "no mistakes" if n == 0 else f"{n} mistake{'s' if n != 1 else ''}"
+            rows.append((f"{title}: done, {mistakes}" if done.get("ended") else f"{title}: skipped",
+                         "done" if done.get("ended") else "skipped"))
+    return rows
+
+
+def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int,
+                    outcome: Optional[dict] = None) -> str:
+    """Practice a single position. Returns 'next' or 'quit'. `outcome`, when
+    given, gets how it went: "ended" (the ending was played to its end) and
+    "mistakes" (the moves missed)."""
+    outcome = {} if outcome is None else outcome
     # Game state: initial position = PGN root (FEN header if present).
     gs = GameState()
     gs.setPgn(game)
@@ -412,10 +451,7 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
     human_color = "w" if human_color_chess else "b"
     color_label = "White" if human_color_chess else "Black"
 
-    title = game.headers.get("White", "") + " - " + game.headers.get("Black", "")
-    site = game.headers.get("Site", "")
-    if not title.strip("- "):
-        title = site or f"#{idx}"
+    title = _ending_title(game, idx)
     BS.set_context_label(f"Endgame: {filename} -- {title} ({idx}/{total}, playing {color_label})")
     BS.set_commands(G.COMMANDS["ending"])
 
@@ -482,6 +518,7 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
         if board.is_game_over(claim_draw=True):
             res = board.result(claim_draw=True)
             text = _result_message(res, human_color_chess)
+            outcome["ended"] = True
             app.main_background()
             BS.drawEndGameText(app.screen, gs, text)
             BS.update()
@@ -543,6 +580,7 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
                     _log_user_move_to_base(lb, game, board, validMove.move.uci(), ok)
                     wrong = not ok
                     mistakes += 0 if ok else 1
+                    outcome["mistakes"] = mistakes
                     BS.set_task(G.ending(human_color, wdl0, wrong, idx, total, mistakes))
                     if ok:
                         gs.makeMove(validMove)

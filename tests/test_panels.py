@@ -125,3 +125,23 @@ def test_the_engine_strip_off_without_an_engine_says_where_to_choose_one(monkeyp
     assert "Setup" in panel.off_message()
     monkeypatch.setattr(UCIEngines, "engine", object())
     assert panel.off_message() == "Engine off: E turns it on"
+
+
+def test_the_list_of_the_session_is_drawn_under_the_keys(screen, monkeypatch):
+    from panels import CommandsPanel
+    panel = CommandsPanel(lambda: p.Rect(700, 40, 250, 700), font=BS.BOOKFONT)
+    keys = [("S", "show the right move"), ("Q", "back to the menu")]
+    monkeypatch.setattr(BS, "side_list", None)
+    screen.fill((0, 0, 0))
+    panel.render(screen, keys)
+    below = p.Rect(700, 140, 250, 100)
+    assert not any(screen.get_at((x, y))[:3] != (0, 0, 0) for x in range(below.left, below.right, 3)
+                   for y in range(below.top, below.bottom, 3))
+    BS.set_side_list("Endings of esempi", [("King + Rook vs King: now", "now")])
+    try:
+        panel.render(screen, keys)
+        assert any(screen.get_at((x, y))[:3] != (0, 0, 0) for x in range(below.left, below.right, 3)
+                   for y in range(below.top, below.bottom, 3))
+    finally:
+        BS.set_side_list(None)
+    assert BS.side_list is None

@@ -115,6 +115,18 @@ OFF_TEXTS = {"book": ("B", "Opening book moves: B shows them"),
              "engine": ("E", "Engine off: E turns it on")}
 
 
+# Under the keys of an exercise, the list of what the session goes through
+# (Endgame training: the endings of the file and how each went): a title and
+# (text, state) rows, state "now", "done", "skipped" or "todo". None: nothing.
+side_list = None
+
+
+def set_side_list(title: Optional[str], rows=None) -> None:
+    """Set the list under the keys of the exercise (None: no list)."""
+    global side_list
+    side_list = (title, list(rows or [])) if title else None
+
+
 def commands_rect() -> p.Rect:
     """The box of the exercise's keys: under the opening book, or in its place
     at the top of the column when the exercise has no book (Endgame training)."""
