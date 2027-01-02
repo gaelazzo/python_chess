@@ -567,6 +567,13 @@ versionamento [semantico](https://semver.org/lang/it/).
   monospaziato allineato a sinistra, invece di frasi centrate.
 
 ### Correzioni
+- **Menu, la «q» scritta in un campo non chiude più il programma.** Nei menu il
+  tasto «q» chiudeva il programma anche mentre si scriveva un nome (il
+  giocatore, il libro, l'utente Chess.com o Lichess); ora chiude solo quando
+  non si sta scrivendo in un campo.
+- **Setup non mostra più il token di Lichess.** Il campo parte vuoto e dice
+  «(saved)» se un token c'è; mentre si scrive si vedono gli asterischi, quello
+  scritto sostituisce il token salvato, il campo lasciato vuoto lo tiene.
 - **Le posizioni da un libro: un numero subito dopo il numero di una mossa**
   (`book_text.py`) è la mossa letta male, non un numero: «13. 04 Cg4» (la
   mossa del Bianco letta «04») dava una 4ª mossa g4 attaccata all'inizio

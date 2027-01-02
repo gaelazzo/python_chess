@@ -45,6 +45,14 @@ def add_menu_intro(menu: pygame_menu.Menu, text: str) -> None:
     menu.add.vertical_margin(8)
 
 
+def typing_in(menu: pygame_menu.Menu) -> bool:
+    """Whether the keys go into a text field of the menu open now: a text
+    field selected in pygame_menu takes every key typed, so "q" there is a
+    letter of the name, not the key that quits the program."""
+    current = menu.get_current()
+    return isinstance(current.get_selected_widget(), pygame_menu.widgets.TextInput)
+
+
 def make_updater(key, cast_type, target_dict=None, validator=None, target_module=None):
     def updater(value):
         try:

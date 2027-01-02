@@ -129,7 +129,7 @@ from learningbase_admin import (
 from menu_helpers import (
     make_updater, make_selector_updater, make_bool_selector_updater,
     make_file_selector, setPlayColor, addChooseCourse, addChooseBaseFile,
-    addChoosePGNFile, addChoosePGNFromFolder, add_menu_intro,
+    addChoosePGNFile, addChoosePGNFromFolder, add_menu_intro, typing_in,
 )
 from save_load import save_menu, load_menu
 from modes.play_game import playGame
@@ -487,8 +487,13 @@ def mainMenu(width,height, test: bool = False) -> None:
                                             onchange=combine_onchange(make_updater("base_url",str,config), save_config))
     configureGame.add.text_input('student id:', default=config.id_student or "",
                                         onchange=combine_onchange(make_updater("id_student",str,config), save_config))
-    configureGame.add.text_input('Lichess token:', default=config.lichess_token or "",
-                                        onchange=combine_onchange(make_updater("lichess_token",str,config), save_config))
+    # the token is never shown: the field starts empty (shown as asterisks while
+    # typing) and says whether one is saved; what is typed replaces it, and an
+    # empty field keeps the one saved
+    _save_token = combine_onchange(make_updater("lichess_token", str, config), save_config)
+    configureGame.add.text_input('Lichess token (saved):' if config.lichess_token else 'Lichess token:',
+                                 default="", password=True,
+                                 onchange=lambda value: _save_token(value) if value else None)
 
     def choose_engine(engine):
         config.engine = engine.name
@@ -666,8 +671,8 @@ def mainMenu(width,height, test: bool = False) -> None:
         for event in events:
             if event.type == p.QUIT:
                 app.main_running = False          # window close
-            elif event.type == p.KEYDOWN and event.key == p.K_q:
-                app.main_running = False          # 'q' quits the program
+            elif event.type == p.KEYDOWN and event.key == p.K_q and not typing_in(app.main_menu):
+                app.main_running = False          # 'q' quits the program (not a "q" typed in a field)
             elif event.type == p.KEYDOWN and event.key == p.K_ESCAPE:
                 # Esc = back one menu level (the top-right close button is fiddly).
                 # pygame_menu binds "back" to Backspace and leaves Esc as a no-op

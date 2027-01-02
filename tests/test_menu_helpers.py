@@ -63,3 +63,40 @@ def test_get_current_color_index():
     assert mh.getCurrentColorIndex() == 1
     state.positionParameters["color"] = None
     assert mh.getCurrentColorIndex() == 2
+
+
+def _menus():
+    import pygame as p
+    import pygame_menu
+    p.init()
+    p.display.set_mode((400, 300))
+    root = pygame_menu.Menu("Root", 400, 300)
+    sub = pygame_menu.Menu("Sub", 400, 300)
+    sub.add.text_input("Player: ")
+    back = sub.add.button("Back", pygame_menu.events.BACK)
+    root.add.button("Go", sub)
+    root.add.button("Quit")
+    return root, sub, back
+
+
+def test_a_q_typed_in_a_field_is_a_letter():
+    root, sub, back = _menus()
+    assert not mh.typing_in(root)            # on a button: "q" quits the program
+    root.get_selected_widget().apply()       # opens the submenu, on its text field
+    assert root.get_current() is sub
+    assert mh.typing_in(root)                # "q" is a letter of the name
+    sub.select_widget(back)
+    assert not mh.typing_in(root)
+
+
+def test_the_lichess_token_is_not_shown():
+    import ast
+    from pathlib import Path
+    tree = ast.parse((Path(__file__).resolve().parent.parent / "chessMain.py").read_text(encoding="utf-8"))
+    calls = [c for c in ast.walk(tree) if isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "text_input"
+             and "Lichess token" in ast.unparse(c.args[0])]
+    assert calls
+    for c in calls:
+        kw = {k.arg: k.value for k in c.keywords}
+        assert getattr(kw.get("password"), "value", None) is True     # asterisks while typing
+        assert getattr(kw.get("default"), "value", None) == ""        # the token saved is not put in the field
