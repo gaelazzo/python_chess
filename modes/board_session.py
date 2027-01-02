@@ -23,6 +23,7 @@ from typing import Optional, List, Tuple
 import chess
 
 from GameState import GameState, Move
+import pgngamelist
 
 
 @dataclass
@@ -248,6 +249,7 @@ class BoardSession:
         self.guard_transpositions = False   # analysis sets this -> block growing duplicate positions
         self.running = True
         self.policy.on_start(self)
+        self.mark_saved()
 
     def refresh(self):
         self.validMoves = self.gs.stdValidMoves()
@@ -264,7 +266,41 @@ class BoardSession:
         self.gs = GameState()
         self.refresh()
         self.reset_selection()
+        self.mark_saved()                  # an empty new game has nothing to save
         return self.gs
+
+    # ---- the game on disk ----
+    def mark_saved(self):
+        """The game as it is now counts as saved (after a save, a load, a new game)."""
+        self._saved_pgn = self.gs.to_PgnString()
+
+    def has_unsaved(self) -> bool:
+        """True if the game changed since it was last saved, loaded or started."""
+        return self.gs.to_PgnString() != self._saved_pgn
+
+    def save(self, filename: str, folder: Optional[str] = None,
+             gameid: Optional[int] = None) -> int:
+        """Write the game into the PGN file `filename` (in `folder`, default pgn/):
+        over game number `gameid`, or at the end when it is None. Returns the
+        number the game has in the file; from now on there is nothing unsaved."""
+        if gameid is None:
+            gameid = pgngamelist.append_game(self.gs, filename, folder=folder)
+        else:
+            gameid = pgngamelist.replace_game(self.gs, gameid, filename, folder=folder)
+        self.mark_saved()
+        return gameid
+
+    def load(self, games, index: int) -> bool:
+        """Put game number `index` of the opened PGN file `games` (a PgnGameList)
+        on the board, at its first move, with nothing unsaved. False if there is
+        no such game."""
+        if not games.load_game(self.gs, index):
+            return False
+        self.refresh()
+        self.reset_selection()
+        self.policy.reorient(self)
+        self.mark_saved()
+        return True
 
     def reset_selection(self):
         self.selected = None

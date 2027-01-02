@@ -451,11 +451,11 @@ def playAGame():
     # far: undo (Left) / truncate (Del) / delete-variation (Backspace).
     session = BoardSession(AnalysisPolicy(), gs=gs, white_cpu=whiteCPU, black_cpu=blackCPU)
     session.guard_transpositions = (not whiteCPU) and (not blackCPU)   # block duplicate analysis (analysis only)
-    # Guard accidental app-close while editing a PGN: register the current game
-    # as an editable PGN (analysis only). begin/save/new reset the clean baseline;
+    # Guard accidental app-close while editing a PGN (analysis only): the session
+    # knows whether its game changed since it was saved, loaded or started;
     # end_pgn_edit() on exit stops the guard. See game_loop_common.quit_app().
     if not whiteCPU and not blackCPU:
-        glc.begin_pgn_edit(lambda: gs.to_PgnString())
+        glc.begin_pgn_edit(session)
 
     # View layer: the SHARED side-panel singletons (BoardScreen owns one instance
     # per box -- same render/clear interface as every other mode). play_game keeps
@@ -873,8 +873,7 @@ def playAGame():
                         
                    
                     if e.key== p.K_s: # save the game
-                        if save_menu(gs):
-                            glc.mark_pgn_saved()   # saved -> current game is the new clean baseline
+                        save_menu(gs, write=session.save)   # the session writes it
                         app.main_background()  # see the note on K_l
 
                     if e.key == p.K_e:  # Engine on /off
@@ -886,8 +885,7 @@ def playAGame():
                         # the game starts from the first move and you scroll forward with
                         # the right arrow (Next / variation picker), exploring the variations.
                         # Against the computer, loading is disabled.
-                        if load_menu(gs):
-                            glc.mark_pgn_saved()    # loaded game is the new clean baseline
+                        load_menu(gs, read=session.load)    # the session sets the board up
                         _gap_state["gaps"] = None   # new tree -> stale gap scan
                         # Clear the screen: pygame_menu draws full-screen, and
                         # on close the text (the "Load Game" title) remains under
@@ -1256,7 +1254,7 @@ def playAGame():
                         gs = session.new_game()
                         if _reuse:
                             gs.setFen(_seed.fen())
-                        glc.mark_pgn_saved()
+                            session.mark_saved()   # the position read is the starting point
                         _gap_state["gaps"] = None
                         _framesdir = None
                         if WATCH_DEBUG:          # fresh screenshots/ folder, one crop per move
@@ -1351,8 +1349,7 @@ def playAGame():
                         continue
 
                     if e.key == p.K_r:
-                        gs = session.new_game()    # fresh game, controller stays in sync
-                        glc.mark_pgn_saved()       # empty new game is the clean baseline
+                        gs = session.new_game()    # fresh game, nothing unsaved
                         _gap_state["gaps"] = None  # new tree -> stale gap scan
                         validMoves = session.validMoves
                         sqSelected = ()

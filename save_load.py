@@ -84,10 +84,19 @@ def clear_loaded_game_headers(event: str = "", site: str = "") -> None:
     playParameters["site"] = site
 
 
-def save_game(gs:GameState):
+def _write(gs: GameState, filename: str, folder, gameid) -> int:
+    """Write `gs` over game number `gameid` of the file, or at its end when None."""
+    if gameid is None:
+        return pgngamelist.append_game(gs, filename, folder=folder)
+    return pgngamelist.replace_game(gs, gameid, filename, folder=folder)
+
+
+def save_game(gs:GameState, write=None):
     '''
     Saves the current game state to a file.
     The file name is taken from the positionParameters["filename"] variable.
+    `write(filename, folder, gameid)` writes the game and returns its number in
+    the file (the board session passes its own, which also marks the game saved).
     '''
     # Empty string as well as None: "filename" starts out as "" (state.py) and
     # a missing name used to end up saving into a file literally called ".pgn".
@@ -112,21 +121,20 @@ def save_game(gs:GameState):
     # Reading and re-exporting the whole file (the old PgnGameList.save_game)
     # froze the app for minutes on a personal archive of tens of thousands of
     # games.
-    gameid = positionParameters["gameid"]
-    if gameid is None:
-        gameid = pgngamelist.append_game(gs, filename, folder=folder)
-    else:
-        gameid = pgngamelist.replace_game(gs, gameid, filename, folder=folder)
-    positionParameters["gameid"] = gameid
+    if write is None:
+        write = lambda f, d, g: _write(gs, f, d, g)
+    positionParameters["gameid"] = write(filename, folder, positionParameters["gameid"])
 
     app.main_background()
     BS.drawEndGameText(app.screen, None, "Game saved")
     BS.update()
     app.delay(2)
 
-def load_game(gs:GameState) -> bool:
+def load_game(gs:GameState, read=None) -> bool:
     '''
     Loads a game from a selected PGN file allowing the user to choose which game to load.
+    `read(games, index)` puts the chosen game on the board (the board session
+    passes its own, which also sets the board up for it).
 
     Returns True if a game was actually loaded, False when the user cancelled (or
     no PGN file was chosen).
@@ -273,7 +281,9 @@ def load_game(gs:GameState) -> bool:
     if picked is None:
         return False                       # Cancel: leave the current game alone
 
-    if not gameList.load_game(gs, picked):
+    if read is None:
+        read = lambda games, index: games.load_game(gs, index)
+    if not read(gameList, picked):
         return False                       # index gone stale (file changed under us)
 
     positionParameters["gameid"] = picked
@@ -287,9 +297,9 @@ def load_game(gs:GameState) -> bool:
     app.delay(2)
     return True
 
-def load_menu(GS:GameState) -> bool:
-    """Returns True if a game was actually loaded (False on Cancel), so the
-    caller can reset its unsaved-edits baseline only when something changed."""
+def load_menu(GS:GameState, read=None) -> bool:
+    """Returns True if a game was actually loaded (False on Cancel). `read`: see
+    load_game."""
     menu_running = True
     loaded = False
     surface = app.screen
@@ -297,7 +307,7 @@ def load_menu(GS:GameState) -> bool:
         nonlocal menu_running, loaded
         menu_running = False
         # Cancelling the game picker must not count as a load either.
-        loaded = load_game(GS)
+        loaded = load_game(GS, read)
 
     def cancel_load():
         nonlocal menu_running
@@ -321,9 +331,9 @@ def load_menu(GS:GameState) -> bool:
     return loaded
 
 
-def save_menu(GS:GameState) -> bool:
-    """Returns True if the game was actually saved (False on Cancel), so the
-    caller can mark the PGN clean only when a save really happened."""
+def save_menu(GS:GameState, write=None) -> bool:
+    """Returns True if the game was actually saved (False on Cancel). `write`:
+    see save_game."""
     menu_running = True
     saved = False
     surface = app.screen
@@ -353,7 +363,7 @@ def save_menu(GS:GameState) -> bool:
         # the loaded index means nothing in the destination file.
         if prev_pgn != current_pgn or not was_loaded or save_as_new[0]:
             positionParameters["gameid"] = None
-        save_game(GS)
+        save_game(GS, write)
         saved = True
         menu_running = False
 

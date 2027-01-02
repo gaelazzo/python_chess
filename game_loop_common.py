@@ -22,49 +22,32 @@ import UCIEngines
 
 
 # --- unsaved-PGN guard -----------------------------------------------------
-# The analysis screen registers a getter for the PGN it is editing plus a
-# baseline (the clean text, taken at load / save / new). A QUIT then confirms
-# when the two differ, so an accidental window-close while editing a repertoire
-# does not silently discard the work. Other loops never register a getter, so
-# quit stays immediate for them.
-_pgn_getter = None          # callable -> current PGN string, or None when not editing
-_pgn_baseline = None        # PGN string at the last load / save / new
+# The analysis screen registers the board session whose game it is editing; the
+# session knows whether the game changed since it was saved, loaded or started.
+# A QUIT then confirms when it did, so an accidental window-close while editing
+# a repertoire does not silently discard the work. Other loops never register a
+# session, so quit stays immediate for them.
+_editing = None             # the board session being edited, or None
 
 
-def begin_pgn_edit(getter) -> None:
-    """Start guarding an editable PGN. `getter()` returns its current text; the
-    clean baseline is captured now (call again, or mark_pgn_saved(), to reset it)."""
-    global _pgn_getter, _pgn_baseline
-    _pgn_getter = getter
-    try:
-        _pgn_baseline = getter()
-    except Exception:
-        _pgn_baseline = None
-
-
-def mark_pgn_saved() -> None:
-    """Reset the baseline to the current text (after a successful save / load / new)."""
-    global _pgn_baseline
-    if _pgn_getter is not None:
-        try:
-            _pgn_baseline = _pgn_getter()
-        except Exception:
-            pass
+def begin_pgn_edit(session) -> None:
+    """Start guarding the game of `session` (anything with has_unsaved())."""
+    global _editing
+    _editing = session
 
 
 def end_pgn_edit() -> None:
     """Stop guarding (when leaving the analysis screen)."""
-    global _pgn_getter, _pgn_baseline
-    _pgn_getter = None
-    _pgn_baseline = None
+    global _editing
+    _editing = None
 
 
 def has_unsaved_pgn() -> bool:
-    """True if an editable PGN is registered and differs from its baseline."""
-    if _pgn_getter is None:
+    """True if a game is being edited and changed since it was last saved."""
+    if _editing is None:
         return False
     try:
-        return _pgn_getter() != _pgn_baseline
+        return _editing.has_unsaved()
     except Exception:
         return False
 

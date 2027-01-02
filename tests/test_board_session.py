@@ -435,3 +435,73 @@ def test_the_exercises_do_not_edit_symbols_or_comments():
     assert s.annotate(lambda current: 1) is False
     assert s.comment(lambda text: "x") is False
     assert s.gs.node.nags == set() and s.gs.getMoveComment() == ""
+
+
+# ---------------------------- the game on disk ---------------------------- #
+def _pgn_folder(tmp_path, monkeypatch):
+    import pgngamelist
+    monkeypatch.setattr(pgngamelist, "BASE_PATH", str(tmp_path))
+    monkeypatch.setattr(pgngamelist, "PGN_FOLDER", str(tmp_path / "pgn"), raising=False)
+    (tmp_path / "pgn").mkdir(exist_ok=True)
+    return pgngamelist
+
+
+def _play(s, *ucis):
+    for u in ucis:
+        s.click(*sq(u[:2])); s.click(*sq(u[2:]))
+
+
+def test_unsaved_changes_follow_the_game():
+    s = BoardSession(AnalysisPolicy())
+    assert s.has_unsaved() is False                  # a new game has nothing to save
+    _play(s, "e2e4")
+    assert s.has_unsaved() is True
+    s.do("undo")
+    assert s.has_unsaved() is True                   # the move is still in the game
+    s.mark_saved()
+    assert s.has_unsaved() is False
+    s.do("next")
+    assert s.has_unsaved() is False                  # moving through the game is no change
+    s.annotate(lambda current: 1)
+    assert s.has_unsaved() is True                   # a symbol is a change too
+    s.new_game()
+    assert s.has_unsaved() is False
+
+
+def test_save_a_new_game_then_over_it_and_load_it_back(tmp_path, monkeypatch):
+    pgngamelist = _pgn_folder(tmp_path, monkeypatch)
+    s = BoardSession(AnalysisPolicy())
+    _play(s, "e2e4", "e7e5")
+    first = s.save("session_test")
+    assert first == 0 and s.has_unsaved() is False
+    _play(s, "g1f3")
+    assert s.has_unsaved() is True
+    assert s.save("session_test", gameid=first) == first      # over the same game
+    s.new_game(); _play(s, "d2d4")
+    assert s.save("session_test") == 1                        # a second game, at the end
+
+    games = pgngamelist.PgnGameList("session_test")
+    assert len(games.games) == 2
+    t = BoardSession(AnalysisPolicy())
+    t.click(*sq("b1"))                                        # a half-made selection
+    assert t.load(games, 0) is True
+    assert t.gs.moveLog == [] and t.selected is None          # at the first move
+    assert len(t.validMoves) == 20 and t.has_unsaved() is False
+    assert [m.uci() for m in t.gs.pgn.mainline_moves()] == ["e2e4", "e7e5", "g1f3"]
+    assert t.load(games, 5) is False                          # no such game
+
+
+def test_quitting_asks_only_when_the_session_has_unsaved_changes():
+    import game_loop_common as glc
+    s = BoardSession(AnalysisPolicy())
+    try:
+        glc.begin_pgn_edit(s)
+        assert glc.has_unsaved_pgn() is False
+        _play(s, "e2e4")
+        assert glc.has_unsaved_pgn() is True
+        s.mark_saved()
+        assert glc.has_unsaved_pgn() is False
+    finally:
+        glc.end_pgn_edit()
+    _play(s, "e7e5")
+    assert glc.has_unsaved_pgn() is False                     # nothing is being edited
