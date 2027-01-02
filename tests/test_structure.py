@@ -25,7 +25,7 @@ MODULES = [
     "modes.endgames", "modes.study_advisor", "modes.improve",
     "UCIEngines", "BoardScreen", "GameState", "LearningBase",
     "position_setup", "position_stats", "syzygy_helper", "pgngamelist",
-    "toolbar", "analyzer", "book", "Quiz", "move_speech", "voce", "json_helper",
+    "toolbar", "exercise_guide", "panels.task_panel", "analyzer", "book", "Quiz", "move_speech", "voce", "json_helper",
     "add_to_base", "chess_com_download", "lichess_download", "BrainMaster",
 ]
 

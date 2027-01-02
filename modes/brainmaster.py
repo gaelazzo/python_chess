@@ -27,6 +27,7 @@ import pgngamelist
 from LearningBase import LearningBase, LearnPosition, learningBases
 from save_load import save_menu, load_menu
 from modes.common import show_message, setAlfa
+import exercise_guide as G
 
 
 # Study a set of positions of a course, suggested by the BrainMaster module, until they are all solved
@@ -110,6 +111,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
     animate = False
     gameOver = False
     errorsMade = {}  # tells how many mistakes for every position minus good answers
+    total = len(ll)  # questions of the set (for the guide)
     
     if len(ll)==0:
         text = "No positions found"
@@ -196,6 +198,13 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
         #gs.setFen(pos["fen"])
         #BS.setWhiteUp(app.screen, not gs.whiteToMove())
         BS.setWhiteUp(app.screen, fen[1] == "b")
+        outcome, cleared, answer = None, False, ""    # the answer to this question (the guide)
+
+        def show_guide():
+            to_review = sum(1 for z, n in errorsMade.items() if n > 0 and not (cleared and z == curr_zobrist))
+            BS.set_task(G.question(fen[1], outcome, cleared, len(result), total, to_review, answer))
+
+        show_guide()
         BS.drawGameState(app.screen, gs, [], [], ())
         BS.update()
         solution = pos.ok
@@ -363,7 +372,8 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
                     updateStats=False
 
                     if lastMove.move.uci()==pos.ok:
-                        msg = "Right"                                                
+                        msg = "Right"
+                        outcome, cleared = G.RIGHT, isNewPosition
                         if isNewPosition: # 
                             app.delay(1 )
                             curr_data.timeElapsed = (stop_stamp-last_stamp).total_seconds()
@@ -379,6 +389,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
                                  toHighlightSquareColor=[],
                                  sqSelected=sqSelected)
                                 msg  =  "Position solved"
+                                cleared = True
                             else:
                                 ll.append(pos)
 
@@ -396,6 +407,11 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
                         else:
                             curr_data.notesTime += (stop_stamp-last_stamp).total_seconds()
                         gs.undoMove()
+                        outcome = G.WRONG
+                        try:
+                            answer = gs.node.board().san(chess.Move.from_uci(pos.ok))
+                        except Exception:
+                            answer = pos.ok
                         show_message(gs, "Right move is "+pos.ok)
                         app.delay(3 )
                         validMoves = gs.stdValidMoves()
@@ -418,6 +434,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
                     toHighlightSquares = [(lastMove.stopRow, lastMove.stopCol, setAlfa(p.Color("yellow"), 150)),
                                           (lastMove.startRow, lastMove.startCol, setAlfa(p.Color("yellow"), 150))]
 
+                show_guide()
                 BS.drawGameState(app.screen, gs, toHighlightCirclesColor=toHighlightCircle,
                                  toHighlightSquareColor=toHighlightSquares,
                                  sqSelected=sqSelected)
@@ -426,6 +443,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
             BS.update()
 
     toolbar.kill()
+    BS.set_task(None)
     BS.set_context_label(None)
     p.event.clear()
     UCIEngines.stop_analysis()

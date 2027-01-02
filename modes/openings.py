@@ -44,6 +44,7 @@ import pgngamelist
 from LearningBase import LearningBase, LearnPosition, learningBases
 from save_load import save_menu, load_menu
 from modes.common import show_message, setAlfa
+import exercise_guide as G
 
 
 # Heuristic: in opening repertoire PGNs, the side being trained follows
@@ -256,7 +257,10 @@ def playOpeningLine(filename, humanColor):
         ToolbarAction("Menu",  "Quit to menu (Q)",                        _post_key(p.K_q), icon="home"),
     ], y=0, height=BS.TOOLBAR_HEIGHT)
 
+    line_no, mistakes = 0, 0      # lines studied and moves missed in the session (the guide)
     while running:
+        line_no += 1
+        wrong, line_mistakes = False, 0
         gs = GameState()
         game = gamelist.chooseRandomGame()
         gs.setPgn(game)
@@ -313,6 +317,7 @@ def playOpeningLine(filename, humanColor):
         UCIEngines.update_board(gs.board(), glc.engine_callback)
 
         BS.setWhiteUp(app.screen, humanColor == "b")
+        BS.set_task(G.opening(humanColor, wrong, line_no, line_mistakes, mistakes))
         BS.drawGameState(app.screen, gs, [], [], ())
         BS.update()
 
@@ -429,6 +434,7 @@ def playOpeningLine(filename, humanColor):
                                                    validMove.move.uci(),
                                                    _correct_uci, ok=True)
                             errors = 0
+                            wrong = False
                             gs.doNextMainMove()
                             moveMade = True
                             animate = True
@@ -446,6 +452,9 @@ def playOpeningLine(filename, humanColor):
                                                    validMove.move.uci(),
                                                    _correct_uci, ok=False)
                             errors += 1
+                            wrong = True
+                            line_mistakes += 1
+                            mistakes += 1
                             msg = "Not the right move"
                             if errors >= 3:
                                 rightMove = Move.fromChessMove(_next_main, gs)
@@ -540,6 +549,7 @@ def playOpeningLine(filename, humanColor):
                     toHighlightSquares = [(lastMove.stopRow, lastMove.stopCol, setAlfa(p.Color("yellow"), 150)),
                                           (lastMove.startRow, lastMove.startCol, setAlfa(p.Color("yellow"), 150))]
 
+                BS.set_task(G.opening(humanColor, wrong, line_no, line_mistakes, mistakes))
                 BS.drawGameState(app.screen, gs, toHighlightCirclesColor=toHighlightCircle,
                                  toHighlightSquareColor=toHighlightSquares,
                                  sqSelected=sqSelected)
@@ -548,6 +558,7 @@ def playOpeningLine(filename, humanColor):
             BS.update()
 
     toolbar.kill()
+    BS.set_task(None)
     BS.set_context_label(None)
     p.event.clear()
     UCIEngines.stop_analysis()

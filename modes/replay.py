@@ -28,6 +28,7 @@ import pgngamelist
 from LearningBase import LearningBase, LearnPosition, learningBases
 from save_load import save_menu, load_menu
 from modes.common import show_message, setAlfa
+import exercise_guide as G
 
 
 # "Solve positions": wrapper that launches the review on the selected base.
@@ -66,6 +67,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
     filter_ = {"eco": positionParameters.get("eco"), "color": None}
     # ll is a copy (not a deep copy) of data in the csv, not the same structure
     ll = analyzer.getPositions(learningBase, filter_, order=state.practice_order)
+    total_new = len(ll)          # positions of the base in this session (for the guide)
 
     running = True
     sqSelected = ()
@@ -213,6 +215,14 @@ def solvePositionsFromBase(learningBase:LearningBase):
         #gs.setFen(pos["fen"])
         #BS.setWhiteUp(app.screen, not gs.whiteToMove())
         BS.setWhiteUp(app.screen, fen[1] == "b")
+        outcome, cleared = None, False     # the answer to this position, for the guide
+
+        def show_guide():
+            review_left = None if isNewPosition or cleared else numberOfErrors[currentElement]
+            BS.set_task(G.solve(fen[1], outcome, cleared, total_new - len(ll), total_new,
+                                review_left, len(errorsMade)))
+
+        show_guide()
         BS.drawGameState(app.screen, gs, [], [], ())
         BS.update()
         solution = pos.ok
@@ -401,6 +411,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
                 if updateStats:
                     if not session.policy.last_wrong:   # judged in session.click (stats recorded there)
                         msg = "Right"
+                        outcome, cleared = G.RIGHT, isNewPosition   # right the first time: gone
 
                         if not isNewPosition:
                             # print(f"currentElement is {currentElement}, len of numberOfErrors is {len(numberOfErrors)}")
@@ -422,6 +433,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
                                 del numberOfErrors[currentElement]
                                 del errorsMade[currentElement]
                                 msg = "Position solved"
+                                cleared = True
 
                         show_message(gs,msg)
                         app.delay(1 )
@@ -429,6 +441,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
                         engineMove = state.num_moves_to_show
                         humanCanPlay = False
                     else:
+                        outcome = G.WRONG
                         show_message(gs,"Not the right move")
                         app.delay(1 )
                         gs.undoMove()
@@ -459,6 +472,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
                     lastMove = gs.moveLog[-1]
                     toHighlightSquares = [(lastMove.stopRow, lastMove.stopCol, setAlfa(p.Color("yellow"), 150)),
                                           (lastMove.startRow, lastMove.startCol, setAlfa(p.Color("yellow"), 150))]
+                show_guide()
                 BS.drawGameState(app.screen, gs, toHighlightCirclesColor=toHighlightCircle,
                                  toHighlightSquareColor=toHighlightSquares,
                                  sqSelected=sqSelected)
@@ -467,6 +481,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
             BS.update()
 
     toolbar.kill()
+    BS.set_task(None)
     BS.set_context_label(None)
     p.event.clear()
     app.main_menu.enable()

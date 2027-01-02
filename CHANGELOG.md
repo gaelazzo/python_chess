@@ -7,6 +7,17 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Negli esercizi, che cosa fare e a che punto sei** (`exercise_guide.py`,
+  `panels/task_panel.py`): in Solve positions, Study openings, Endgames e
+  BrainMaster lessons una striscia sotto la scacchiera dice, nella prima riga,
+  che cosa fare («Your move with White: find the best move.», «play your
+  repertoire move», «win the ending» / «hold the draw» secondo le tablebase),
+  in verde dopo la mossa giusta con il modo di andare avanti (clic o N, + per
+  altre mosse), in arancio dopo quella sbagliata (riprova, H mostra la
+  soluzione; in BrainMaster la mossa giusta); nella seconda a che punto sei:
+  posizione 4 di 25 o quante risposte giuste servono ancora a una da
+  ripassare, quante restano da ripassare; la linea studiata e gli errori nella
+  linea e nella sessione; il finale N di M e gli errori; la domanda N di M.
 - **Le posizioni da un libro: le sezioni di un'apertura in una partita sola**
   (`book_import.py`, `opening_names.py`): nel menu si dice di che cosa è il
   libro (aperture, finali, partite), e il libro lo ricorda. In un libro di

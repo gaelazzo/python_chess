@@ -97,6 +97,17 @@ engine = None
 pgn = None
 movelog = None
 dbstats = None
+task = None
+
+# What the exercise asks now and where the player is (exercise_guide.Guide),
+# drawn in the strip under the board; None outside the exercises.
+task_guide = None
+
+
+def set_task(guide) -> None:
+    """Set the guide of the exercise (None: no strip, as in the analysis)."""
+    global task_guide
+    task_guide = guide
 
 # Context label shown at the top of the move log (e.g. "Training: c96" or
 # "Opening: openings.pgn") and replicated in the window caption. Set by
@@ -144,8 +155,8 @@ def init():
 
     # Build the shared side-panel singletons now that the fonts exist. Local
     # import keeps the BoardScreen<->panels dependency one-way (no import cycle).
-    global book, engine, pgn, movelog, dbstats
-    from panels import BookPanel, EnginePanel, TextLinesPanel, MoveLogPanel
+    global book, engine, pgn, movelog, dbstats, task
+    from panels import BookPanel, EnginePanel, TextLinesPanel, MoveLogPanel, TaskPanel
     # A slightly bigger font for the book + PGN boxes (readability), kept separate
     # from BOOKFONT so the dense CPU/engine strip stays at its compact size.
     panel_font = p.font.SysFont("Arial", 16, False, False)
@@ -162,6 +173,9 @@ def init():
     movelog = MoveLogPanel(
         lambda: p.Rect(MOVE_LOG_X, MOVE_LOG_Y, MOVE_LOG_WIDTH, MOVE_LOG_HEIGHT),
         font=MOVELOGFONT)
+    task = TaskPanel(lambda: p.Rect(NAV_X, NAV_Y, NAV_WIDTH, NAV_HEIGHT),
+                     task_font=p.font.SysFont("Arial", 16, True, False),
+                     progress_font=p.font.SysFont("Arial", 15, False, False))
 
     height = SCREEN_HEIGHT
     width = SCREEN_WIDTH
@@ -489,6 +503,10 @@ def drawGameState(screen, gs, toHighlightCirclesColor, toHighlightSquareColor, s
     # DB-stats slot (analysis column, lower third): blanked here; the analysis
     # mode's own render paints it.
     dbstats.clear(screen)
+    # The exercise's strip under the board: only when a mode set a guide (the
+    # analysis has its navigation toolbar there).
+    if task_guide is not None:
+        task.render(screen, task_guide)
     # NB: no present here -- every caller flips after drawing (one-shot calls do
     # BS.update() right after; the loops flip once per iteration; play_game repaints
     # book/pgn/dbstats from its view-model first). Presenting here would show those

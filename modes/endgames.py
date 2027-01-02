@@ -41,6 +41,7 @@ from toolbar import IconToolbar, ToolbarAction
 import syzygy_helper as sh
 from LearningBase import LearningBase, learningBases
 from modes.common import show_message, setAlfa
+import exercise_guide as G
 
 
 def get_base_path():
@@ -387,6 +388,7 @@ def playEndgames() -> None:
         if action == "quit":
             running = False
 
+    BS.set_task(None)
     BS.set_context_label(None)
     p.event.clear()
     UCIEngines.stop_analysis()
@@ -438,6 +440,10 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
     n_pieces = sh.count_pieces(start_board)
     wdl0 = sh.probe_wdl(start_board)
     wdl_txt = f"WDL={wdl0:+d}" if wdl0 is not None else "outside TB"
+    wrong, mistakes = False, 0        # the last move tried, the moves missed here (the guide)
+    BS.set_task(G.ending(human_color, wdl0, wrong, idx, total, mistakes))
+    BS.drawGameState(app.screen, gs, [], [], ())
+    BS.update()
     print(f"[endgames] {title}: {n_pieces} pieces, {wdl_txt}")
 
     # Toolbar.
@@ -542,6 +548,9 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
                     # Logging in learning base: error -> add/update;
                     # success -> update stats only if already tracked.
                     _log_user_move_to_base(lb, game, board, validMove.move.uci(), ok)
+                    wrong = not ok
+                    mistakes += 0 if ok else 1
+                    BS.set_task(G.ending(human_color, wdl0, wrong, idx, total, mistakes))
                     if ok:
                         gs.makeMove(validMove)
                         moveMade = True
@@ -601,6 +610,7 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
                 animate = False
 
         if humanCanPlay:
+            BS.set_task(G.ending(human_color, wdl0, wrong, idx, total, mistakes))
             toHighlightSquares = []
             toHighlightCircle = []
             if len(playerClicks) == 1:
