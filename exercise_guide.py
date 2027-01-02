@@ -178,16 +178,16 @@ def no_engine() -> Tuple[str, List[str]]:
 _COPY = [("Shift+F", "copy the position (FEN)"), ("Shift+P", "copy the game (PGN)")]
 _SPEED = [("< / >", "slower / faster moves (> is Shift+<)")]
 _PANELS = [("E", "engine on / off"), ("B", "opening book on / off"), ("M", "game moves on / off")]
-_MENU = [("Q", "back to the menu")]
+_MENU = [("H", "all the commands and keys"), ("Q", "back to the menu")]
 
 COMMANDS = {
-    "solve": [("H", "show the solution"), ("N", "next position, after a right move"),
+    "solve": [("S", "show the solution"), ("N", "next position, after a right move"),
               ("+", "more moves, after a right move")] + _PANELS + _COPY + _SPEED + _MENU,
-    "opening": [("H", "show the repertoire move"), ("Z or Left", "take back a move"),
+    "opening": [("S", "show the repertoire move"), ("Z or Left", "take back a move"),
                 ("F", "flip the board")] + _PANELS + _COPY + _SPEED + _MENU,
-    "ending": [("H", "show the right move"), ("N", "next ending"), ("F", "flip the board"),
+    "ending": [("S", "show the right move"), ("N", "next ending"), ("F", "flip the board"),
                ("E", "engine on / off"), ("M", "game moves on / off"), _COPY[0]] + _MENU,
-    "question": [("H", "show the solution, after a wrong move"), ("N", "skip to the next question"),
+    "question": [("S", "show the solution, after a wrong move"), ("N", "skip to the next question"),
                  ("+", "more moves, after a right move")] + _PANELS + _COPY + _SPEED + _MENU,
 }
 

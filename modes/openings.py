@@ -210,8 +210,7 @@ def playOpeningLine(filename, humanColor):
     # The help (right button held down): the buttons and the keys of the exercise.
     help_view = help_screen.HelpOverlay(
         "Study openings: commands and keys",
-        lambda: help_screen.exercise_groups(toolbar.actions, G.COMMANDS["opening"]),
-        help_screen.HelpOverlay.HELD)
+        lambda: help_screen.exercise_groups(toolbar.actions, G.COMMANDS["opening"]))
 
     if gamelist.isEmpty():
         glc.show_notice(*G.no_file("Repertoire", filename, "openings"))
@@ -233,7 +232,7 @@ def playOpeningLine(filename, humanColor):
     # Icon toolbar: only the buttons that apply to this mode (Copy FEN/PGN stay on
     # the keyboard, C/G). Each button posts its keyboard shortcut, as before.
     toolbar = IconToolbar([
-        ToolbarAction("Hint",  "Show next correct move (H)",              _post_key(p.K_h),
+        ToolbarAction("Hint",  "Show next correct move (S)",              _post_key(p.K_s),
                       enabled=lambda: humanCanPlay, icon="hint"),
         ToolbarAction("Next",  "Next game (N) -- after a correct line",   _post_key(p.K_n),
                       enabled=lambda: not humanCanPlay, icon="nextitem"),
@@ -245,6 +244,7 @@ def playOpeningLine(filename, humanColor):
         ToolbarAction("Flip",  "Flip board (F)",                          _post_key(p.K_f), icon="flip"),
         ToolbarAction("Menu",  "Quit to menu (Q)",                        _post_key(p.K_q), icon="home"),
     ], y=0, height=BS.TOOLBAR_HEIGHT)
+    BS.cpu_hint = help_screen.HINT_HEIGHT     # the engine strip stops above the hint line
 
     line_no, mistakes = 0, 0      # lines studied and moves missed in the session (the guide)
     while running:
@@ -397,7 +397,7 @@ def playOpeningLine(filename, humanColor):
                     mustSkip = True
                     break
                 elif  e.type == p.MOUSEBUTTONDOWN and e.button == 3:
-                    help_view.show(app.screen)   # shown while the right button is held
+                    help_view.show(app.screen, held=True)   # shown while the right button is held
                 elif e.type == p.MOUSEBUTTONDOWN and not gameOver and humanCanPlay and not toolbar.pointer_in_toolbar(e.pos):
 
                     row, col = BS.getRowColFromLocation(p.mouse.get_pos())
@@ -494,7 +494,10 @@ def playOpeningLine(filename, humanColor):
                         BS.flipBoard(app.screen)
                         animate = False
 
-                    if e.key == p.K_h and humanCanPlay:
+                    if e.key == p.K_h:
+                        help_view.show(app.screen)   # all the commands and keys
+                        continue
+                    if e.key == p.K_s and humanCanPlay:
                         # Hint: show in SAN the move expected from the mainline.
                         next_main = gs.getNextMainMove()
                         if next_main is not None:
@@ -514,6 +517,7 @@ def playOpeningLine(filename, humanColor):
             if not update:
                 # Idle frame: redraw the toolbar (for the tooltips) and flip.
                 toolbar.draw(app.screen)
+                help_screen.draw_toolbar_hint(app.screen, toolbar)
                 p.display.update()
                 continue
 
@@ -545,8 +549,10 @@ def playOpeningLine(filename, humanColor):
                                  sqSelected=sqSelected)
 
             toolbar.draw(app.screen)
+            help_screen.draw_toolbar_hint(app.screen, toolbar)
             BS.update()
 
+    BS.cpu_hint = 0               # the engine strip back to its full height
     toolbar.kill()
     BS.set_task(None)
     BS.set_commands(None)

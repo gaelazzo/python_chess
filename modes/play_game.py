@@ -776,7 +776,7 @@ def playAGame():
 
                 if e.type == p.MOUSEBUTTONDOWN and e.button == 3:
                         # Show help while the right button is held down
-                        help_view.show(app.screen)
+                        help_view.show(app.screen, held=True)
 
                 elif e.type == p.KEYDOWN:
                     update = True

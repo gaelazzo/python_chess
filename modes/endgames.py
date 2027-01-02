@@ -447,7 +447,7 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
     # Icon toolbar: only the buttons that apply to this mode (Copy FEN stays on
     # the keyboard, C). Each button posts its keyboard shortcut, as before.
     toolbar = IconToolbar([
-        ToolbarAction("Hint",  "Show correct move (H)",        _post_key(p.K_h), icon="hint"),
+        ToolbarAction("Hint",  "Show correct move (S)",        _post_key(p.K_s), icon="hint"),
         ToolbarAction("Next",  "Next endgame (N)",             _post_key(p.K_n), icon="nextitem"),
         ToolbarAction("CopyFEN", "Copy FEN (Shift+F)",         _post_key(p.K_f, p.KMOD_SHIFT), icon="copyfen"),
         ToolbarAction("PGN",   "Show / hide the next moves of the game (M)",         _post_key(p.K_m), icon="pgn"),
@@ -455,6 +455,7 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
         ToolbarAction("Flip",  "Flip board (F)",               _post_key(p.K_f), icon="flip"),
         ToolbarAction("Menu",  "Back to menu (Q)",             _post_key(p.K_q), icon="home"),
     ], y=0, height=BS.TOOLBAR_HEIGHT)
+    BS.cpu_hint = help_screen.HINT_HEIGHT     # the engine strip stops above the hint line
 
     sqSelected: tuple = ()
     playerClicks: list = []
@@ -465,8 +466,7 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
     # The help (right button held down): the buttons and the keys of the exercise.
     help_view = help_screen.HelpOverlay(
         "Endgame training: commands and keys",
-        lambda: help_screen.exercise_groups(toolbar.actions, G.COMMANDS["ending"]),
-        help_screen.HelpOverlay.HELD)
+        lambda: help_screen.exercise_groups(toolbar.actions, G.COMMANDS["ending"]))
     must_skip = False
     quit_flag = False
 
@@ -521,7 +521,7 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
             if e.type == p.QUIT:
                 quit_flag = True
             elif e.type == p.MOUSEBUTTONDOWN and e.button == 3:
-                help_view.show(app.screen)   # shown while the right button is held
+                help_view.show(app.screen, held=True)   # shown while the right button is held
             elif (e.type == p.MOUSEBUTTONDOWN and humanCanPlay
                   and not toolbar.pointer_in_toolbar(e.pos)):
                 row, col = BS.getRowColFromLocation(p.mouse.get_pos())
@@ -564,6 +564,8 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
                 elif e.key == p.K_n:
                     must_skip = True
                 elif e.key == p.K_h:
+                    help_view.show(app.screen)   # all the commands and keys
+                elif e.key == p.K_s:
                     # Hint: show the TB-optimal move (or engine if outside TB).
                     suggestion = sh.best_tb_move(board) or _engine_reply(board)
                     if suggestion is not None:
@@ -589,6 +591,7 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
 
         if not update:
             toolbar.draw(app.screen)
+            help_screen.draw_toolbar_hint(app.screen, toolbar)
             p.display.update()
             continue
 
@@ -622,8 +625,10 @@ def _playOneEndgame(game: chess.pgn.Game, filename: str, idx: int, total: int) -
                              sqSelected=sqSelected)
 
         toolbar.draw(app.screen)
+        help_screen.draw_toolbar_hint(app.screen, toolbar)
         BS.update()
 
+    BS.cpu_hint = 0               # the engine strip back to its full height
     toolbar.kill()
     return "quit" if quit_flag else "next"
 

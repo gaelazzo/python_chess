@@ -27,7 +27,7 @@ _HINT_BG = p.Color(32, 36, 48)
 _HINT_FG = p.Color(205, 212, 225)
 
 HINT_HEIGHT = 22
-IDLE_HINT = "Point at an icon to see what it does  ·  H or ?: all the commands and keys"
+IDLE_HINT = "Point at an icon to see what it does  ·  H or the right button: all the commands and keys"
 
 _TOOLTIP = re.compile(r"^(.*?)\s*\(([^()]*)\)\s*(?:--\s*(.*?))?\s*$")
 
@@ -91,8 +91,8 @@ def exercise_groups(actions: Iterable[ToolbarAction], commands) -> List[Tuple[st
     spec = [("Buttons above the board", [a.label for a in actions])]
     with_button = {split_tooltip(a.tooltip)[1] for a in actions}
     spec.append(("Keys", [(key, text[:1].upper() + text[1:]) for key, text in commands
-                          if key not in with_button]))
-    spec.append(("Help", [("Right button", "Hold it down: this help")]))
+                          if key not in with_button and key != "H"]))   # H: in Help below
+    spec.append(("Help", [("H", "This help"), ("Right button", "Hold it down: this help")]))
     return build_groups(actions, spec)
 
 
@@ -183,14 +183,18 @@ class HelpOverlay:
         self._groups_fn = groups_fn
         self.footer = footer
         self._under = None
+        self._held = False         # opened by holding the right button down
 
     @property
     def shown(self) -> bool:
         return self._under is not None
 
-    def show(self, surface) -> None:
+    def show(self, surface, held: bool = False) -> None:
+        """Open the help. `held`: opened by holding the right button down, so
+        the last line says to let it go."""
         if self._under is None:
             self._under = surface.copy()
+            self._held = held
 
     def hide(self, surface) -> None:
         if self._under is not None:
@@ -202,7 +206,7 @@ class HelpOverlay:
         self.hide(surface) if self.shown else self.show(surface)
 
     def draw(self, surface) -> None:
-        draw_help(surface, self.title, self._groups_fn(), self.footer)
+        draw_help(surface, self.title, self._groups_fn(), self.HELD if self._held else self.footer)
         p.display.flip()
 
     @staticmethod
@@ -226,6 +230,12 @@ def hint_text(action: Optional[ToolbarAction]) -> str:
     if analysis_only and not action.enabled():
         line += "  (only in Analysis)"
     return line
+
+
+def draw_toolbar_hint(surface, *toolbars) -> None:
+    """The hint line for the first of `toolbars` with an icon under the pointer."""
+    action = next((a for a in (tb.hovered_action() for tb in toolbars) if a is not None), None)
+    draw_hint(surface, action)
 
 
 def draw_hint(surface, action: Optional[ToolbarAction]) -> None:

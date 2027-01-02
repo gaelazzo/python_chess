@@ -82,6 +82,28 @@ def test_the_overlay_puts_back_what_was_under_it():
     assert not view.shown and surface.get_at((5, 5))[:3] == (10, 20, 30)
 
 
+def test_the_last_line_says_how_the_help_was_opened():
+    shown = []
+    H.draw_help, old = (lambda surface, title, groups, footer: shown.append(footer)), H.draw_help
+    try:
+        p.init()
+        p.display.set_mode((200, 100))
+        surface = p.Surface((200, 100))
+        view = H.HelpOverlay("t", lambda: [])
+        view.show(surface)                      # with H
+        view.draw(surface)
+        view.hide(surface)
+        view.show(surface, held=True)           # holding the right button down
+        view.draw(surface)
+    finally:
+        H.draw_help = old
+    assert shown == [H.HelpOverlay.FOOTER, H.HelpOverlay.HELD]
+
+
+def test_the_idle_hint_names_the_keys_that_open_the_help():
+    assert "H" in H.IDLE_HINT and "?" not in H.IDLE_HINT
+
+
 def test_what_closes_the_help():
     key = lambda k: p.event.Event(p.KEYDOWN, key=k, mod=0)
     assert H.HelpOverlay.closes(key(p.K_h)) and H.HelpOverlay.closes(key(p.K_ESCAPE))
@@ -115,14 +137,16 @@ def test_a_note_after_the_key_stays_with_the_text():
 
 def test_the_help_of_an_exercise_has_its_buttons_then_the_keys_without_one():
     import exercise_guide as G
-    actions = [_action("Solution", "Show solution (H)", icon="hint"),
+    actions = [_action("Solution", "Show solution (S)", icon="hint"),
                _action("CopyFEN", "Copy FEN to clipboard (Shift+F)", icon="copyfen"),
                _action("Menu", "Quit to menu (Q)", icon="home")]
     groups = H.exercise_groups(actions, G.COMMANDS["solve"])
     assert [g for g, _ in groups] == ["Buttons above the board", "Keys", "Help"]
-    assert [r.key for r in groups[0][1]] == ["H", "Shift+F", "Q"]
+    assert [r.key for r in groups[0][1]] == ["S", "Shift+F", "Q"]
     keys = [r.key for r in groups[1][1]]
-    assert "H" not in keys and "Q" not in keys and "Shift+F" not in keys   # already with a button
+    assert "S" not in keys and "Q" not in keys and "Shift+F" not in keys   # already with a button
+    assert "H" not in keys                                                 # H is in Help
+    assert [r.key for r in groups[2][1]] == ["H", "Right button"]
     assert "Shift+P" in keys and "N" in keys
     assert groups[1][1][0].text[0].isupper()
 

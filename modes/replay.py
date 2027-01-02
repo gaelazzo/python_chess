@@ -91,8 +91,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
     # The help (right button held down): the buttons and the keys of the exercise.
     help_view = help_screen.HelpOverlay(
         "Solve positions: commands and keys",
-        lambda: help_screen.exercise_groups(toolbar.actions, G.COMMANDS["solve"]),
-        help_screen.HelpOverlay.HELD)
+        lambda: help_screen.exercise_groups(toolbar.actions, G.COMMANDS["solve"]))
     BS.engine.clear(app.screen)
 
     # Toolbar (phase 2): same pattern as play_game -- each button posts
@@ -106,7 +105,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
     # Icon toolbar: only the buttons that apply to this mode (Copy FEN/PGN stay on
     # the keyboard, C/G). Each button posts its keyboard shortcut, as before.
     toolbar = IconToolbar([
-        ToolbarAction("Solution", "Show solution (H)",                    _post_key(p.K_h),
+        ToolbarAction("Solution", "Show solution (S)",                    _post_key(p.K_s),
                       enabled=lambda: not updateStats, icon="hint"),
         ToolbarAction("MoreMoves", "Show more continuation moves (+) -- after a correct answer",
                                                                           _post_key(p.K_KP_PLUS),
@@ -121,6 +120,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
         ToolbarAction("Engine", "Engine analysis on / off (E)",                      _post_key(p.K_e), icon="engine"),
         ToolbarAction("Menu",  "Quit to menu (Q)",                        _post_key(p.K_q), icon="home"),
     ], y=0, height=BS.TOOLBAR_HEIGHT)
+    BS.cpu_hint = help_screen.HINT_HEIGHT     # the engine strip stops above the hint line
 
 
     while (len(ll) > 0 or len(errorsMade) > 0) and running:
@@ -315,7 +315,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
                 if e.type == p.QUIT:
                     running = False
                 elif  e.type == p.MOUSEBUTTONDOWN and e.button == 3:
-                    help_view.show(app.screen)   # shown while the right button is held
+                    help_view.show(app.screen, held=True)   # shown while the right button is held
                 elif e.type == p.MOUSEBUTTONDOWN and e.button == 1 and not humanCanPlay and not toolbar.pointer_in_toolbar(e.pos):
                     # Only the left click skips to the next exercise. Without
                     # `button==1` the mouse wheel (button 4/5 in pygame)
@@ -372,7 +372,10 @@ def solvePositionsFromBase(learningBase:LearningBase):
                         mustSkip = True
                         break
 
-                    if e.key == p.K_h and not updateStats:  # Show the solution
+                    if e.key == p.K_h:
+                        help_view.show(app.screen)   # all the commands and keys
+                        continue
+                    if e.key == p.K_s and not updateStats:  # Show the solution
                         if solution:
                             show_message(gs, f"Solution: {solution}")
                             app.delay(2)
@@ -388,6 +391,7 @@ def solvePositionsFromBase(learningBase:LearningBase):
             if not update:
                 # Idle frame: redraw the toolbar (for the on-hover tooltips) and flip.
                 toolbar.draw(app.screen)
+                help_screen.draw_toolbar_hint(app.screen, toolbar)
                 p.display.update()
                 continue
 
@@ -475,8 +479,10 @@ def solvePositionsFromBase(learningBase:LearningBase):
                                  sqSelected=sqSelected)
 
             toolbar.draw(app.screen)
+            help_screen.draw_toolbar_hint(app.screen, toolbar)
             BS.update()
 
+    BS.cpu_hint = 0               # the engine strip back to its full height
     toolbar.kill()
     BS.set_task(None)
     BS.set_commands(None)

@@ -117,8 +117,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
     # The help (right button held down): the buttons and the keys of the exercise.
     help_view = help_screen.HelpOverlay(
         "BrainMaster lessons: commands and keys",
-        lambda: help_screen.exercise_groups(toolbar.actions, G.COMMANDS["question"]),
-        help_screen.HelpOverlay.HELD)
+        lambda: help_screen.exercise_groups(toolbar.actions, G.COMMANDS["question"]))
 
     start_stamp = None
     # show_cpu must follow the engine's real state, otherwise if the analysis
@@ -132,7 +131,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
     # Icon toolbar: only the buttons that apply to this mode (Copy FEN/PGN stay on
     # the keyboard, C/G). Each button posts its keyboard shortcut, as before.
     toolbar = IconToolbar([
-        ToolbarAction("Solution", "Show solution (H) -- before you answer", _post_key(p.K_h),
+        ToolbarAction("Solution", "Show solution (S) -- before you answer", _post_key(p.K_s),
                       enabled=lambda: not isNewPosition, icon="hint"),
         ToolbarAction("MoreMoves", "Show more continuation moves (+) -- after correct answer",
                                                                           _post_key(p.K_KP_PLUS),
@@ -146,6 +145,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
         ToolbarAction("Engine", "Engine analysis on / off (E)",                      _post_key(p.K_e), icon="engine"),
         ToolbarAction("Menu",  "Quit to menu (Q)",                        _post_key(p.K_q), icon="home"),
     ], y=0, height=BS.TOOLBAR_HEIGHT)
+    BS.cpu_hint = help_screen.HINT_HEIGHT     # the engine strip stops above the hint line
 
     while (len(ll) > 0) and running:
         
@@ -269,7 +269,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
                 if e.type == p.QUIT:
                     running = False
                 elif  e.type == p.MOUSEBUTTONDOWN and e.button == 3:
-                    help_view.show(app.screen)   # shown while the right button is held
+                    help_view.show(app.screen, held=True)   # shown while the right button is held
                 elif e.type == p.MOUSEBUTTONDOWN and e.button == 1 and not humanCanPlay and not toolbar.pointer_in_toolbar(e.pos):
                     # Only a left click skips: the mouse wheel (button 4/5) does NOT.
                     mustSkip = True
@@ -325,7 +325,10 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
                         mustSkip = True
                         break
 
-                    if e.key == p.K_h and not isNewPosition:  # Show the solution but not if it is still being solved
+                    if e.key == p.K_h:
+                        help_view.show(app.screen)   # all the commands and keys
+                        continue
+                    if e.key == p.K_s and not isNewPosition:  # Show the solution but not if it is still being solved
                         if solution:
                             show_message(gs, f"Solution: {solution}")                            
                             app.delay(2 )
@@ -340,6 +343,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
             if not update:
                 # Idle frame: redraw the toolbar (for the tooltips) and flip.
                 toolbar.draw(app.screen)
+                help_screen.draw_toolbar_hint(app.screen, toolbar)
                 p.display.update()
                 continue
             if moveMade and not mustSkip:
@@ -427,8 +431,10 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
                                  sqSelected=sqSelected)
 
             toolbar.draw(app.screen)
+            help_screen.draw_toolbar_hint(app.screen, toolbar)
             BS.update()
 
+    BS.cpu_hint = 0               # the engine strip back to its full height
     toolbar.kill()
     BS.set_task(None)
     BS.set_commands(None)

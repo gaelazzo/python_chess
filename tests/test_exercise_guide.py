@@ -65,7 +65,7 @@ def test_every_line_fits_under_the_board():
 def test_each_exercise_lists_its_keys():
     for mode in ("solve", "opening", "ending", "question"):
         keys = [k for k, _ in G.COMMANDS[mode]]
-        assert keys[0] == "H" and keys[-1] == "Q"
+        assert keys[0] == "S" and keys[-2:] == ["H", "Q"]    # S: the solution; H: the help
     assert "F" in [k for k, _ in G.COMMANDS["opening"]]           # flip: openings and endings only
     assert "F" not in [k for k, _ in G.COMMANDS["solve"]]
 
