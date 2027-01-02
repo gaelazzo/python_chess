@@ -756,3 +756,41 @@ def test_rebuild_with_a_wrong_move_keeps_the_good_part():
     with pytest.raises(ValueError):
         s.rebuild(board)
     assert [m.uci for m in s.gs.moveLog] == ["e2e4"]
+
+
+# ---------------------------- the shared key table ---------------------------- #
+def test_jumps_between_occurrences_only_in_analysis():
+    s = _transposing_game()
+    s.do("original")
+    assert s.view_model().message == "Jumped to the original occurrence"
+    c = _transposing_game()
+    c.black_cpu = True                                          # a game against the computer
+    where = c.gs.node
+    c.do("original"); c.do("twin")
+    assert c.gs.node is where and c.view_model().message is None
+    c.do("first")
+    assert c.gs.moveLog == []                                   # first / last stay allowed
+
+
+def test_a_key_command_dismisses_the_last_status_line():
+    from modes.commands import do as cmd_do
+    s = _transposing_game()
+    s.do("twin")
+    assert s.view_model().message
+    s.apply(cmd_do("flip"))
+    assert s.view_model().message is None
+
+
+def test_the_analysis_keys_reach_the_session():
+    import pygame as p
+    from modes.pygame_input import PygameInput
+    import modes.play_game as pg
+    import inspect
+    src = inspect.getsource(pg.playAGame)
+    for key, name in (("K_HOME", "first"), ("K_END", "last"), ("K_j", "original"), ("K_n", "twin")):
+        assert f'p.{key}: "{name}"' in src                      # in the key table of the analysis
+    table = PygameInput({p.K_j: "original"})
+    plain = p.event.Event(p.KEYDOWN, key=p.K_j, mod=0)
+    shifted = p.event.Event(p.KEYDOWN, key=p.K_j, mod=p.KMOD_SHIFT)
+    assert table.translate(plain).name == "original"
+    assert table.translate(shifted) is None                     # Shift+J stays the FEN search

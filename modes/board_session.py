@@ -625,10 +625,11 @@ class BoardSession:
             self.first()
         elif cmd == "last":
             self.last()
-        elif cmd == "original":
-            self.message = self.go_to_original()
-        elif cmd == "twin":
-            self.message = self.next_twin()
+        elif cmd in ("original", "twin"):
+            # jumping between the occurrences of a position: free analysis only
+            # (against the computer it would leave the game being played)
+            if self.is_analysis:
+                self.message = self.go_to_original() if cmd == "original" else self.next_twin()
         elif cmd == "book":
             self.show_book = not self.show_book
         elif cmd == "pgn":
@@ -647,6 +648,7 @@ class BoardSession:
         if command.kind == "click":
             return self.click(command.row, command.col, ask_promotion)
         if command.kind == "do":
+            self.message = None          # a key dismisses the last status line
             self.do(command.name)
             return None
         if command.kind == "quit":

@@ -447,11 +447,11 @@ def playAGame():
     # mutate the same object the loop already uses -- no double state. Migrated so
     # far: undo (Left) / truncate (Del) / delete-variation (Backspace).
     session = BoardSession(AnalysisPolicy(), gs=gs, white_cpu=whiteCPU, black_cpu=blackCPU)
-    session.guard_transpositions = (not whiteCPU) and (not blackCPU)   # block duplicate analysis (analysis only)
+    session.guard_transpositions = session.is_analysis   # block duplicate analysis (analysis only)
     # Guard accidental app-close while editing a PGN (analysis only): the session
     # knows whether its game changed since it was saved, loaded or started;
     # end_pgn_edit() on exit stops the guard. See game_loop_common.quit_app().
-    if not whiteCPU and not blackCPU:
+    if session.is_analysis:
         glc.begin_pgn_edit(session)
 
     # View layer: the SHARED side-panel singletons (BoardScreen owns one instance
@@ -469,7 +469,9 @@ def playAGame():
     # modal/engine keys) stay in the bespoke handling below.
     game_input = PygameInput({p.K_LEFT: "undo", p.K_b: "book", p.K_m: "pgn",
                               p.K_y: "dbstats",
-                              p.K_f: "flip", p.K_l: "analyze"})
+                              p.K_f: "flip", p.K_l: "analyze",
+                              p.K_HOME: "first", p.K_END: "last",      # nav bar |<< and >>|
+                              p.K_j: "original", p.K_n: "twin"})      # transpositions (Shift+J: FEN, below)
 
     def _draw_engine(lines):
         """Engine callback: draw the analysis lines through the EnginePanel.
@@ -506,7 +508,7 @@ def playAGame():
 
     # Analysis defaults: engine, book, PGN moves and personal stats start ON
     # (each still toggles off with its usual key). Play vs computer keeps them off.
-    if not whiteCPU and not blackCPU:
+    if session.is_analysis:
         session.show_book = True
         session.show_pgn = True
         session.show_dbstats = True
@@ -522,7 +524,7 @@ def playAGame():
     # these rows (Reset R, Comment T, Setup U, Save-tactic K, ...) stay on the keyboard.
     def _post_key(key, mod=0):
         return lambda: p.event.post(p.event.Event(p.KEYDOWN, key=key, mod=mod))
-    _is_analysis = lambda: (not whiteCPU) and (not blackCPU)
+    _is_analysis = lambda: session.is_analysis
     # Transposition indicator: lit only when the current position has twins.
     # Recomputed (in the loop) only when the node changes -- the lambda just reads it.
     _twin_state = {"node": None, "twins": False}
@@ -757,12 +759,19 @@ def playAGame():
                             if moved is not None:
                                 moveMade = True
                                 animate = True
-                    else:  # "do": undo / book / pgn / flip / analyze
+                    else:  # "do": undo / first / last / original / twin / book / pgn / flip / analyze
                         session.apply(cmd)
-                        if cmd.name == "undo":
+                        if cmd.name in ("undo", "first", "last"):
                             moveMade = True
                             animate = False
                             gameOver = False
+                        elif cmd.name in ("original", "twin") and session.message:
+                            # Said for a moment, not left as a banner; then the board
+                            # is on the other occurrence (or where it was).
+                            said, session.message = session.message, None
+                            show_message(gs, said)
+                            app.delay(1)
+                            _jumped()
                     continue                          # event consumed by the input port
 
                 if e.type == p.MOUSEBUTTONDOWN and e.button == 3:
@@ -778,13 +787,6 @@ def playAGame():
                         if moved is not None:
                             moveMade = True
                             animate = False
-
-                    if e.key in (p.K_HOME, p.K_END):
-                        # First / last move (nav bar |<< and >>|; last follows the main line).
-                        session.first() if e.key == p.K_HOME else session.last()
-                        moveMade = True
-                        animate = False
-                        gameOver = False
 
                     if e.key == p.K_c:
                         # Coach: review the move that reached the CURRENT position
@@ -821,7 +823,7 @@ def playAGame():
                             running = False
 
 
-                    if e.key == p.K_u and not whiteCPU and not blackCPU:
+                    if e.key == p.K_u and session.is_analysis:
                         # Position setup (modal sub-mode). Analysis only.
                         import position_setup
                         applied = position_setup.run(gs)
@@ -839,7 +841,7 @@ def playAGame():
                             # Re-apply the session's orientation rule (no-op when locked).
                             session.reorient()
 
-                    if e.key == p.K_k and not whiteCPU and not blackCPU:
+                    if e.key == p.K_k and session.is_analysis:
                         # Save current position + last move as a tactic
                         # in a learning base chosen by the user.
                         import add_to_base
@@ -859,7 +861,7 @@ def playAGame():
                         BS.show_cpu = True
                         UCIEngines.engine_on_off(gs.board(), _draw_engine)
 
-                    if e.key == p.K_o and not whiteCPU and not blackCPU:
+                    if e.key == p.K_o and session.is_analysis:
                         # Open/load a game. Enabled only WITHOUT a computer (analysis mode):
                         # the game starts from the first move and you scroll forward with
                         # the right arrow (Next / variation picker), exploring the variations.
@@ -874,7 +876,7 @@ def playAGame():
                         session.reorient()   # analysis mode keeps the board fixed
                         continue
 
-                    if e.key == p.K_a and not whiteCPU and not blackCPU:
+                    if e.key == p.K_a and session.is_analysis:
                         # Annotate the last move (analysis only, no computer)
                         session.annotate(chooseAnnotation)
                         # the menu draws full-screen: clear before
@@ -882,7 +884,7 @@ def playAGame():
                         _repaint()
                         continue
 
-                    if e.key == p.K_t and not whiteCPU and not blackCPU:
+                    if e.key == p.K_t and session.is_analysis:
                         # Text comment on the last move (analysis only)
                         session.comment(editComment)
                         # the menu draws full-screen: clear before
@@ -890,14 +892,14 @@ def playAGame():
                         _repaint()
                         continue
 
-                    if e.key == p.K_i and not whiteCPU and not blackCPU:
+                    if e.key == p.K_i and session.is_analysis:
                         # Opening IDEAS: edit the plans/ideas dossier of the
                         # CURRENT pawn structure (authoring; analysis only).
                         editOpeningIdeas(gs.node.board())
                         _repaint()
                         continue
 
-                    if e.key == p.K_g and not whiteCPU and not blackCPU:
+                    if e.key == p.K_g and session.is_analysis:
                         # Analyze typical plans from the Lichess MASTERS explorer
                         # (background thread; the result pops up when ready).
                         if not plan_analysis.token_ready():
@@ -912,7 +914,7 @@ def playAGame():
                             app.delay(1)
                         continue
 
-                    if e.key == p.K_d and not whiteCPU and not blackCPU:
+                    if e.key == p.K_d and session.is_analysis:
                         # Lichess GAMES database: a straight stats query for the
                         # current position (all players, NOT masters; no plans).
                         import lichess_plans as LP
@@ -927,32 +929,21 @@ def playAGame():
                         _repaint()
                         continue
 
-                    if e.key == p.K_j and not whiteCPU and not blackCPU:
-                        # J: go to the ORIGINAL (first) occurrence of the current
-                        # position (transpositions). Shift+J: search a FEN from the
-                        # clipboard and jump to that position in this game.
-                        if e.mod & p.KMOD_SHIFT:
-                            try:
-                                import pyperclip
-                                fen = (pyperclip.paste() or "").strip()
-                            except Exception:
-                                fen = ""
-                            show_message(gs, session.go_to_fen(fen))
-                        else:
-                            show_message(gs, session.go_to_original())
+                    if e.key == p.K_j and (e.mod & p.KMOD_SHIFT) and session.is_analysis:
+                        # Shift+J: search a FEN from the clipboard and jump to that
+                        # position in this game (plain J, the original occurrence,
+                        # and N, the next twin, go through the key table above).
+                        try:
+                            import pyperclip
+                            fen = (pyperclip.paste() or "").strip()
+                        except Exception:
+                            fen = ""
+                        show_message(gs, session.go_to_fen(fen))
                         app.delay(1)
                         _jumped()
                         continue
 
-                    if e.key == p.K_n and not whiteCPU and not blackCPU:
-                        # N (or the Twins button): cycle to the next occurrence of
-                        # this position (transpositions / twins).
-                        show_message(gs, session.next_twin())
-                        app.delay(1)
-                        _jumped()
-                        continue
-
-                    if e.key == p.K_x and not whiteCPU and not blackCPU:
+                    if e.key == p.K_x and session.is_analysis:
                         # X: jump to the next REPERTOIRE GAP -- a strong opponent
                         # reply seen in your own games that this repertoire has no
                         # answer to. Shift+X rescans (after you add lines). The
@@ -988,7 +979,7 @@ def playAGame():
                         _jumped()
                         continue
 
-                    if e.key == p.K_w and not whiteCPU and not blackCPU:
+                    if e.key == p.K_w and session.is_analysis:
                         # Watch: mirror a game shown elsewhere on screen. Toggle on
                         # -> grab the screen, locate the board, calibrate from this
                         # frame (which must be the INITIAL position) and follow every
@@ -1221,7 +1212,7 @@ def playAGame():
                         BS.set_context_label(_base_ctx_label)
                         continue
 
-                    if e.key == p.K_v and not whiteCPU and not blackCPU:
+                    if e.key == p.K_v and session.is_analysis:
                         # Notation panel: whole game + variations + annotations
                         notation.show_notation(gs)
                         # the panel draws full-screen: clear before
