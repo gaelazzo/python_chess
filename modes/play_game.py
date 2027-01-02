@@ -479,7 +479,10 @@ def playAGame():
         Invoked from UCIEngines.poll() OUTSIDE the main render path, so it flips
         its own rectangle (the main loop's flip would otherwise lag a frame)."""
         engine_panel.visible = BS.show_cpu
-        engine_panel.render(app.screen, lines)
+        if UCIEngines.engine is not None and not UCIEngines.is_analysing():
+            engine_panel.show_off(app.screen)   # just stopped: how to turn it on again
+        else:
+            engine_panel.render(app.screen, lines)
         p.display.update(engine_panel.rect)
 
     if whiteCPU and not blackCPU:
@@ -623,6 +626,9 @@ def playAGame():
                 return action
         return None
     BS.cpu_hint = help_screen.HINT_HEIGHT     # the engine strip stops above the hint line
+    # The engine strip when the engine is not analysing says how to turn it on
+    # (or where to choose one), instead of staying black.
+    BS.engine.off_text = BS.OFF_TEXTS["engine"][1]
 
 
     while running:
@@ -1342,6 +1348,8 @@ def playAGame():
         dbstats_panel.visible = vm.panels["dbstats"]
         dbstats_panel.render(app.screen,
                              _db_stats_lines(gs) if vm.panels["dbstats"] else [])
+        if not UCIEngines.is_analysing():   # analysing: the engine callback paints it
+            engine_panel.show_off(app.screen)
 
         top_toolbar.draw(app.screen)
         top_edit_toolbar.draw(app.screen)
@@ -1357,6 +1365,7 @@ def playAGame():
     top_edit_toolbar.kill()
     nav_toolbar.kill()
     BS.cpu_hint = 0
+    BS.engine.off_text = ""
     glc.end_pgn_edit()          # stop guarding: the game is no longer being edited
     BS.set_context_label(None)
     p.event.clear()

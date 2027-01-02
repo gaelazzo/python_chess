@@ -158,3 +158,10 @@ def test_every_exercise_shows_the_new_help():
         text = (root / f"{name}.py").read_text(encoding="utf-8")
         assert f'exercise_groups(toolbar.actions, G.COMMANDS["{commands}"])' in text, name
         assert "help_view.show(app.screen)" in text and "draw_help_overlay" not in text, name
+
+
+def test_the_analysis_engine_strip_says_how_to_turn_it_on():
+    text = PLAY_GAME.read_text(encoding="utf-8")
+    start, end = text.index("BS.engine.off_text = BS.OFF_TEXTS"), text.index('BS.engine.off_text = ""')
+    assert start < end                                    # set for the board, forgotten at the end
+    assert "engine_panel.show_off(app.screen)" in text[start:end]

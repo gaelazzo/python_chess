@@ -577,6 +577,9 @@ versionamento [semantico](https://semver.org/lang/it/).
   rispecchia se stesso. Richiede `numpy` + `Pillow`.
 
 ### Modifiche
+- **Anche nell'Analysis board (e giocando col computer) il riquadro del motore
+  spento dice «Engine off: E turns it on»**, o dove sceglierne uno se non c'è,
+  invece di restare nero; spegnendo il motore con E la scritta torna.
 - **Setup: «Student id» si chiama «BrainMaster student»**, con una riga che
   spiega che lo assegna BrainMaster la prima volta che si aprono le lezioni e
   che va cambiato solo con un nome che BrainMaster conosce già (con un altro la
