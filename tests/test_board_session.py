@@ -332,3 +332,58 @@ def test_tactics_uses_an_injected_judge_while_move_is_on_board():
         s.apply(c)
     assert seen["on_board"] is True
     assert s.view_model().extra["solved"] is True    # the injected judge accepted d2d4
+
+
+# ---------------------------- jumps through the game ---------------------------- #
+def _transposing_game():
+    """Main line 1.Nf3 d5 2.d4 and the variation 1.d4 d5 2.Nf3: the same position twice."""
+    s = BoardSession(AnalysisPolicy())
+    for u in ("g1f3", "d7d5", "d2d4", "g8f6"):
+        s.gs.makeChessMove(chess.Move.from_uci(u))
+    s.gs.gotoFirstMove()
+    for u in ("d2d4", "d7d5", "g1f3"):
+        s.gs.makeChessMove(chess.Move.from_uci(u))
+    s.refresh()
+    return s
+
+
+def test_first_and_last_move_through_the_game():
+    s = BoardSession(AnalysisPolicy())
+    for u in ("e2e4", "e7e5", "g1f3"):
+        s.gs.makeChessMove(chess.Move.from_uci(u))
+    s.click(*sq("b8"))                              # a half-made selection
+    s.do("first")
+    assert s.gs.moveLog == [] and s.selected is None and len(s.validMoves) == 20
+    s.do("last")
+    assert [m.uci for m in s.gs.moveLog] == ["e2e4", "e7e5", "g1f3"]
+    assert s.view_model().turn == "b"
+
+
+def test_the_original_occurrence_of_a_transposed_position():
+    s = _transposing_game()
+    variation = s.gs.node
+    assert s.go_to_original() == "Jumped to the original occurrence"
+    assert s.gs.node is not variation and s.gs.node.board().epd() == variation.board().epd()
+    assert s.gs.getNextMoves()                      # the continuations live on the original
+    assert s.go_to_original() == "No earlier occurrence of this position"
+
+
+def test_the_twins_of_a_position_and_the_command():
+    s = _transposing_game()
+    start = s.gs.node
+    s.do("twin")
+    assert s.view_model().message == "Moved to a twin (transposition)"
+    assert s.gs.node is not start and s.gs.node.board().epd() == start.board().epd()
+    s.gs.gotoFirstMove(); s.refresh()
+    s.do("twin")
+    assert s.view_model().message == "No other occurrence of this position"
+
+
+def test_a_position_found_by_its_fen():
+    s = _transposing_game()
+    fen = s.gs.node.board().fen()
+    s.first()
+    assert s.go_to_fen(fen) == "Jumped to the position from the FEN"
+    assert s.gs.node.board().epd() == chess.Board(fen).epd()
+    assert s.go_to_fen("8/8/8/8/8/8/8/K6k w - - 0 1").startswith("FEN not found")
+    assert s.go_to_fen("").startswith("FEN not found")

@@ -796,21 +796,9 @@ def playAGame():
                             moveMade = True
                             animate = False
 
-                    if e.key == p.K_HOME:
-                        # First move: jump to the start of the game (nav bar |<<).
-                        gs.gotoFirstMove()
-                        session.refresh()
-                        validMoves = session.validMoves
-                        sqSelected = ()
-                        playerClicks = []
-                        moveMade = True
-                        animate = False
-                        gameOver = False
-
-                    if e.key == p.K_END:
-                        # Last move: follow the MAIN line to its end (nav bar >>|).
-                        gs.goToLastMove()
-                        session.refresh()
+                    if e.key in (p.K_HOME, p.K_END):
+                        # First / last move (nav bar |<< and >>|; last follows the main line).
+                        session.first() if e.key == p.K_HOME else session.last()
                         validMoves = session.validMoves
                         sqSelected = ()
                         playerClicks = []
@@ -986,21 +974,10 @@ def playAGame():
                                 fen = (pyperclip.paste() or "").strip()
                             except Exception:
                                 fen = ""
-                            target = gs.find_node_by_fen(fen) if fen else None
-                            if target is not None:
-                                gs.goToNode(target)
-                                show_message(gs, "Jumped to the position from the FEN")
-                            else:
-                                show_message(gs, "FEN not found in this game (copy a FEN first)")
+                            show_message(gs, session.go_to_fen(fen))
                         else:
-                            canon = gs.canonical_node()
-                            if canon is not None and canon is not gs.node:
-                                gs.goToNode(canon)
-                                show_message(gs, "Jumped to the original occurrence")
-                            else:
-                                show_message(gs, "No earlier occurrence of this position")
+                            show_message(gs, session.go_to_original())
                         app.delay(1)
-                        session.refresh()
                         app.main_background()
                         BS.engine.clear(app.screen)
                         # Position jumped (transposition / FEN search): re-point the
@@ -1015,14 +992,8 @@ def playAGame():
                     if e.key == p.K_n and not whiteCPU and not blackCPU:
                         # N (or the Twins button): cycle to the next occurrence of
                         # this position (transpositions / twins).
-                        twin = gs.next_transposition()
-                        if twin is not None:
-                            gs.goToNode(twin)
-                            show_message(gs, "Moved to a twin (transposition)")
-                        else:
-                            show_message(gs, "No other occurrence of this position")
+                        show_message(gs, session.next_twin())
                         app.delay(1)
-                        session.refresh()
                         app.main_background()
                         BS.engine.clear(app.screen)
                         # Position jumped to a twin: re-point the live engine at it

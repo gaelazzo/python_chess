@@ -359,11 +359,65 @@ class BoardSession:
             self.reset_selection()                     # empty/opponent square -> reject selection
         return candidate
 
+    # ---- jumps through the game ----
+    def _jumped(self):
+        """The board moved to another point of the game: fresh legal moves, no
+        half-made selection."""
+        self.refresh()
+        self.reset_selection()
+
+    def first(self):
+        """To the start of the game."""
+        self.gs.gotoFirstMove()
+        self._jumped()
+
+    def last(self):
+        """To the end of the main line from here."""
+        self.gs.goToLastMove()
+        self._jumped()
+
+    def _go_to(self, node, done: str, none: str) -> str:
+        if node is None or node is self.gs.node:
+            return none
+        self.gs.goToNode(node)
+        self._jumped()
+        self.policy.reorient(self)
+        return done
+
+    def go_to_original(self) -> str:
+        """To the first occurrence of this position (transpositions). Returns
+        what happened, for the status line."""
+        return self._go_to(self.gs.canonical_node(),
+                           "Jumped to the original occurrence",
+                           "No earlier occurrence of this position")
+
+    def next_twin(self) -> str:
+        """To the next occurrence of this position (its twins)."""
+        return self._go_to(self.gs.next_transposition(),
+                           "Moved to a twin (transposition)",
+                           "No other occurrence of this position")
+
+    def go_to_fen(self, fen: str) -> str:
+        """To the position of `fen` in this game, if it is there."""
+        node = self.gs.find_node_by_fen(fen) if fen else None
+        if node is None:
+            return "FEN not found in this game (copy a FEN first)"
+        return self._go_to(node, "Jumped to the position from the FEN",
+                           "Jumped to the position from the FEN")
+
     def do(self, cmd: Optional[str]):
         if cmd == "undo":
             self.gs.undoMove(); self.refresh(); self.policy.reorient(self)
         elif cmd == "next":
             self.next_move()                     # main line (no picker)
+        elif cmd == "first":
+            self.first()
+        elif cmd == "last":
+            self.last()
+        elif cmd == "original":
+            self.message = self.go_to_original()
+        elif cmd == "twin":
+            self.message = self.next_twin()
         elif cmd == "book":
             self.show_book = not self.show_book
         elif cmd == "pgn":
