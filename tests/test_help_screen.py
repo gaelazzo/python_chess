@@ -61,7 +61,7 @@ def test_the_help_of_the_analysis_fits_the_window():
     labels, spec = _play_game_help()
     actions = [_action(label, f"{label} text (K)") for label in labels]
     groups = H.build_groups(actions, spec)
-    H.draw_help(surface, "Analysis / Human Play: commands and keys", groups, H.HelpOverlay.FOOTER)
+    H.draw_help(surface, "Analysis board: commands and keys", groups, H.HelpOverlay.FOOTER)
     cols = H._columns(groups)
     assert len(cols) == 2
     for col in cols:

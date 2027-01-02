@@ -429,7 +429,7 @@ def playAGame():
     # Window caption / context label: tell analysis apart from play-vs-computer.
     # Kept in a variable so the gap navigator (X) can temporarily show the gap in
     # the persistent top strip and Esc can restore it.
-    _base_ctx_label = ("Analysis / Human Play" if (not whiteCPU and not blackCPU)
+    _base_ctx_label = ("Analysis board" if (not whiteCPU and not blackCPU)
                        else "Play vs computer")
     BS.set_context_label(_base_ctx_label)
 

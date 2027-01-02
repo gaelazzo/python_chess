@@ -194,3 +194,15 @@ def test_in_solve_positions_the_base_comes_before_its_openings():
     start = text.index("title='Solve positions'")
     assert text.index("addChooseBaseFile(solvePositionsMenu", start) < text.index("addChooseOpening(solvePositionsMenu", start)
     assert "ECO code" not in text[start:text.index("solvePositionsMenu.add.button('Play'", start)]
+
+
+def test_the_main_menu_has_groups_and_plain_names():
+    import re
+    from pathlib import Path
+    text = (Path(__file__).resolve().parent.parent / "chessMain.py").read_text(encoding="utf-8")
+    main = text[text.index("app.main_menu = pygame_menu.Menu("):text.index("'Quit', quit_program")]
+    assert "add_menu_intro(app.main_menu" in main
+    assert re.findall(r'add_heading\(app\.main_menu, "([^"]+)"', main) == ["Play and train", "Your games", "Program"]
+    entries = re.findall(r"app\.main_menu\.add\.button\('([^']+)'", main)
+    assert "Analysis board" in entries and "What to study next" in entries
+    assert not any("/" in e or "Suggestion" in e for e in entries)

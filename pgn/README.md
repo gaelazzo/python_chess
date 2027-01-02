@@ -11,7 +11,7 @@ o **partite analizzate / annotate**. Usata da diverse modalità:
   incrementale append-only nello stesso file (dedup per URL `[Link]`).
 - **Tools → Update learning base**: legge da qui i PGN da analizzare con
   il motore per trovare i blunder.
-- **Analisi / Human Play**: tasto **S** salva qui (puoi navigare in
+- **Analysis board**: tasto **S** salva qui (puoi navigare in
   un'altra cartella se vuoi). Tasto **L** carica da qui per scorrere /
   analizzare una partita.
 - **Cosa studio adesso? (Study advisor)**: legge un PGN da qui per il

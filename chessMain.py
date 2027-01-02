@@ -629,8 +629,12 @@ def mainMenu(width,height, test: bool = False) -> None:
 
     app.main_menu = pygame_menu.Menu('Hires Chess Trainer', width, height,
                                  theme=pygame_menu.themes.THEME_BLUE)
+    add_menu_intro(app.main_menu,
+        "Analysis board: study a game with variations, engine and book, or play "
+        "a friend on the same board. At the board, H shows all the commands.")
     # Play / practice
-    app.main_menu.add.button('Analysis / Human Play', humanPlay)
+    add_heading(app.main_menu, "Play and train")
+    app.main_menu.add.button('Analysis board', humanPlay)
     app.main_menu.add.button('Play against computer', playComputerMenu)
     app.main_menu.add.button('Solve positions', solvePositionsMenu)
     app.main_menu.add.button('Study openings', openingsMenu)
@@ -638,13 +642,13 @@ def mainMenu(width,height, test: bool = False) -> None:
     if BrainMasterMenu:
         app.main_menu.add.button('BrainMaster lessons', BrainMasterMenu)
     # Insights from your own games
-    app.main_menu.add.vertical_margin(10)
+    add_heading(app.main_menu, "Your games")
     improveMenu = buildImproveMenu(width, height)
     advisorMenu = buildAdvisorMenu(width, height)
     app.main_menu.add.button('Improve from your games', improveMenu)
-    app.main_menu.add.button('Suggestion for study', advisorMenu)
+    app.main_menu.add.button('What to study next', advisorMenu)
     # Utility
-    app.main_menu.add.vertical_margin(10)
+    add_heading(app.main_menu, "Program")
     app.main_menu.add.button('Tools', toolsMenu)
     app.main_menu.add.button('Setup', configureGame)
     app.main_menu.add.button('Quit', quit_program) # pygame_menu.events.EXIT

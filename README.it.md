@@ -168,14 +168,14 @@ strumenti che analizzano le tue partite, infine le utility.
 
 | Voce | Cosa fa |
 |------|---------|
-| **Analysis / Human Play** | Due giocatori umani sulla stessa scacchiera. È anche la **modalità di analisi** (varianti + annotazioni) ed è il *quartier generale* per posizione setup, salva-tattica, statistiche posizione vs DB di riferimento (vedi §3.3). |
+| **Analysis board** | Due giocatori umani sulla stessa scacchiera. È anche la **modalità di analisi** (varianti + annotazioni) ed è il *quartier generale* per posizione setup, salva-tattica, statistiche posizione vs DB di riferimento (vedi §3.3). |
 | **Play against computer** | Gioca una partita contro il motore. |
 | **Solve positions** | Ripassa le posizioni (errori) salvate in una *learning base*. |
 | **Study openings** | Esercitati su partite "modello": devi trovare tu la mossa migliore. |
 | **Endgame training** | Risolvi finali da un PGN di studi (cartella `endgames/`); giudice TB Syzygy (≤7 pezzi) con fallback Stockfish, errori loggati in una learning base dedicata (vedi §3.8). |
 | **BrainMaster lessons** | Lezioni guidate dal servizio BrainMaster *(appare solo se in Setup c'è l'indirizzo di BrainMaster)*. |
 | **Improve from your games** | Wizard guidato: scarica le tue partite da Chess.com e/o Lichess → trova errori (tattica/aperture) → propone subito la pratica locale. La via più rapida per allenare i propri errori (vedi §3.1). |
-| **Suggestion for study** | Analizza un tuo file PGN (download da Chess.com/lichess) e propone un ranking di "urgenza di studio" per codice ECO. Click su una riga → analisi mirata di quella sola apertura + pratica focused (vedi §3.7). |
+| **What to study next** | Analizza un tuo file PGN (download da Chess.com/lichess) e propone un ranking di "urgenza di studio" per codice ECO. Click su una riga → analisi mirata di quella sola apertura + pratica focused (vedi §3.7). |
 | **Tools** | I singoli passi: scaricare partite, creare e riempire learning base, posizioni da un libro, corsi BrainMaster (vedi §8). |
 | **Setup** | Motore, libro di aperture, BrainMaster, token Lichess, parametri della sessione e della voce (vedi §8). |
 | **Quit** | Esce dal programma (anche premendo **`Q`** o chiudendo la finestra). |
@@ -216,7 +216,7 @@ Vedi una schermata `N/M` mentre il motore analizza. Dopo un download **increment
 analizza **solo le partite nuove** (quelle già analizzate vengono saltate, niente
 doppi conteggi), quindi il contatore riflette le sole nuove. Puoi **interrompere
 con `ESC`**: finisce la partita in corso, salva e si ferma senza perdere il lavoro
-già fatto (lo stesso vale per *Suggestion for study*, §3.7).
+già fatto (lo stesso vale per *What to study next*, §3.7).
 
 A fine analisi compaiono i pulsanti **Allena tattica / aperture** che entrano in
 *Solve positions* sulla base `<utente>_tactics` o `<utente>_openings` (vedi §3.4). Le basi
@@ -1001,7 +1001,7 @@ Il codice è organizzato in moduli a responsabilità singola (refactoring di `ch
 | `toolbar.py` | `IconToolbar`: righe di bottoni a icone colorate disegnate a mano (hover/attivo/disabilitato + tooltip), condivisa da tutti i mode. Le icone in `images/icons/` sono generate dalle emoji da `tools/generate_icons.py` |
 | `syzygy_helper.py` | Apre le TB Syzygy da `config.engine_options.SyzygyPath`, espone `probe_wdl/dtz/best_tb_move` |
 | `verify_syzygy.py`, `verify_stockfish_tb.py` | Script diagnostici: integrità delle TB + verifica che Stockfish le veda davvero (`tbhits`) |
-| `position_setup.py` | Editor visuale di posizione (palette pezzi + Paste FEN), sub-mode modale invocato da Analysis / Human Play (vedi §3.3) |
+| `position_setup.py` | Editor visuale di posizione (palette pezzi + Paste FEN), sub-mode modale invocato da Analysis board (vedi §3.3) |
 | `add_to_base.py` | Menu di scelta base + salvataggio "posizione corrente + ultima mossa giocata" come `LearnPosition` (workflow tattica manuale, vedi §3.3) |
 | `position_stats.py` | Indicizzazione di un PGN di riferimento per query istantanee `zobrist → [(result, next_uci)]`; 3 livelli di cache (RAM/disco `<pgn>.idx`/rebuild); usato dal tasto Y in Analisi (vedi §3.3) |
 | `modes/` | Le modalità di gioco: `play_game`, `brainmaster`, `replay`, `openings` (+ `common`), `endgames`, `improve` (wizard), `study_advisor`. Le modalità di gioco pilotano la scacchiera tramite il controller condiviso `BoardSession` |

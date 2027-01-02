@@ -167,14 +167,14 @@ analyse your own games, then utilities.
 
 | Item | What it does |
 |------|--------------|
-| **Analysis / Human Play** | Two human players on the same board. Also the **analysis mode** (variations + annotations) and the *HQ* for position setup, save-as-tactic, and position statistics vs your reference DB (see §3.3). |
+| **Analysis board** | Two human players on the same board. Also the **analysis mode** (variations + annotations) and the *HQ* for position setup, save-as-tactic, and position statistics vs your reference DB (see §3.3). |
 | **Play against computer** | Play a game against the engine. |
 | **Solve positions** | Review the positions (mistakes) stored in a *learning base*. |
 | **Study openings** | Practise on "model" games: you must find the best move yourself. |
 | **Endgame training** | Solve endgame studies from a PGN (folder `endgames/`); judged by Syzygy TB (≤7 pieces) with Stockfish fallback. Mistakes logged into a dedicated learning base (see §3.8). |
 | **BrainMaster lessons** | Lessons driven by the BrainMaster service *(shown only if the BrainMaster address is set in Setup)*. |
 | **Improve from your games** | Guided wizard: download your Chess.com and/or Lichess games → find mistakes (tactics/openings) → jump straight into local practice. The fastest way to train on your own mistakes (see §3.1). |
-| **Suggestion for study** | Analyses one of your PGN files (Chess.com / lichess download) and proposes a "study urgency" ranking by ECO code. Click a row → focused engine analysis of that single opening + focused practice (see §3.7). |
+| **What to study next** | Analyses one of your PGN files (Chess.com / lichess download) and proposes a "study urgency" ranking by ECO code. Click a row → focused engine analysis of that single opening + focused practice (see §3.7). |
 | **Tools** | The single steps: download games, create and fill learning bases, positions from a book, BrainMaster courses (see §8). |
 | **Setup** | Engine, opening book, BrainMaster, Lichess token, session and voice settings (see §8). |
 | **Quit** | Exit the program (also with **`Q`** or by closing the window). |
@@ -215,7 +215,7 @@ You see an `N/M` screen while the engine analyses. After an **incremental** down
 it analyses **only the new games** (already-analysed ones are skipped, no double
 counting), so the counter reflects just the new ones. You can **interrupt with `ESC`**:
 it finishes the current game, saves and stops without losing the work already done
-(the same applies to *Suggestion for study*, §3.7).
+(the same applies to *What to study next*, §3.7).
 
 When the analysis ends you get **Train tactics / openings** buttons that drop you into
 *Solve positions* on the `<user>_tactics` or `<user>_openings` base (see §3.4). The bases
@@ -988,7 +988,7 @@ The code is organised into single-responsibility modules (a refactoring of `ches
 | `toolbar.py` | `IconToolbar`: custom-drawn colour-icon button rows (hover/active/disabled + tooltips), shared by all modes. Icons in `images/icons/` are baked from emoji by `tools/generate_icons.py` |
 | `syzygy_helper.py` | Opens the Syzygy TB from `config.engine_options.SyzygyPath`; exposes `probe_wdl/dtz/best_tb_move` |
 | `verify_syzygy.py`, `verify_stockfish_tb.py` | Diagnostic scripts: TB file integrity + check that Stockfish actually sees them (`tbhits`) |
-| `position_setup.py` | Visual position editor (piece palette + Paste FEN), modal sub-mode invoked from Analysis / Human Play (see §3.3) |
+| `position_setup.py` | Visual position editor (piece palette + Paste FEN), modal sub-mode invoked from Analysis board (see §3.3) |
 | `add_to_base.py` | Base-picker menu + saves "current position + last move played" as a `LearnPosition` (manual tactic workflow, see §3.3) |
 | `position_stats.py` | Indexes a reference PGN for constant-time queries `zobrist → [(result, next_uci)]`; 3-level cache (RAM / disk `<pgn>.idx` / rebuild); used by key Y in Analisi (see §3.3) |
 | `modes/` | The game modes: `play_game`, `brainmaster`, `replay`, `openings` (+ `common`), `endgames`, `improve` (wizard), `study_advisor`. The board-play modes drive the board through the shared `BoardSession` controller |

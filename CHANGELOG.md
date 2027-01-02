@@ -577,6 +577,20 @@ versionamento [semantico](https://semver.org/lang/it/).
   rispecchia se stesso. Richiede `numpy` + `Pillow`.
 
 ### Modifiche
+- **Menu principale più chiaro**: una riga in cima spiega l'analisi e ricorda
+  che alla scacchiera H mostra tutti i comandi; le voci sono a gruppi con un
+  titolo («Play and train», «Your games», «Program») invece che separate da
+  spazi. «Analysis / Human Play» si chiama «Analysis board», come nel sito;
+  «Suggestion for study» si chiama «What to study next».
+- **Negli esercizi H apre l'aiuto, S mostra la soluzione** (Solve positions,
+  Study openings, Endgame training, BrainMaster lessons): H fa la stessa cosa
+  ovunque, come nell'analisi. Sotto il riquadro del motore una riga dice che
+  cosa fa l'icona sotto il puntatore; l'ultima riga dell'aiuto dice come
+  tornare alla scacchiera, secondo come è stato aperto (H o tasto destro).
+- **Menu di Solve positions: prima la base, poi l'apertura**, scelta da un
+  elenco delle aperture della base col numero di posizioni di ognuna («B12
+  Caro-Kann Defense (24)») invece di scrivere il codice ECO. Se la base
+  cambia e non ha quell'apertura, il filtro torna su «all».
 - **Il coach non chiede più niente a Claude**, né nel desktop né nel web: il
   programma è gratuito e non usa servizi a pagamento. Tolti `coach_llm.py`
   (dalla v1.4.0: con l'opzione `coach_use_llm`, spenta in partenza, e una

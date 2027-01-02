@@ -39,7 +39,7 @@ Riferimento per quando il clip hero va rifatto (es. dopo un cambio di UI).
 **Prima di registrare**
 - La finestra ora è **1012×766** (cresciuta di 44 px per la barra di navigazione
   in basso). Avvia l'app e portala in primo piano con uno sfondo pulito dietro.
-- Entra in **Play → Analysis / Human Play** così sono visibili **tutte e tre le
+- Entra in **Analysis board** così sono visibili **tutte e tre le
   barre**: tool in alto + gruppo struttura a destra, navigazione + annotazione in
   basso.
 - In ScreenToGif aggancia la regione di cattura **esattamente alla finestra**

@@ -149,7 +149,7 @@ def buildAdvisorMenu(width, height) -> pygame_menu.Menu:
     menu = pygame_menu.Menu(
         height=height, width=width,
         theme=pygame_menu.themes.THEME_BLUE,
-        title="Suggestion for study",
+        title="What to study next",
     )
     add_menu_intro(menu,
         "Analyse your games to find out what to study next: the advisor "

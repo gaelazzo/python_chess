@@ -11,10 +11,10 @@ Default folder for "generic" `.pgn` files: **your downloaded games** or
   append-only download into the same file (dedup by `[Link]` URL).
 - **Tools → Update learning base**: reads from here the PGNs to analyse with
   the engine to find the blunders.
-- **Analysis / Human Play**: key **S** saves here (you can browse to another
+- **Analysis board**: key **S** saves here (you can browse to another
   folder if you want). Key **L** loads from here to step through / analyse a
   game.
-- **Suggestion for study (Study advisor)**: reads a PGN from here for the
+- **What to study next (Study advisor)**: reads a PGN from here for the
   ranking of the ECOs to study.
 
 ## What NOT to put here

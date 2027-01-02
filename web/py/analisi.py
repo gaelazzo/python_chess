@@ -1,4 +1,4 @@
-"""Analysis / Human Play: the desktop analysis board (play_game.py, no computer).
+"""Analysis board: the desktop analysis board (play_game.py, no computer).
 
 The board, the PGN tree, variations, annotations and transpositions are the
 desktop's (GameState + BoardSession + AnalysisPolicy). The side features reuse the
