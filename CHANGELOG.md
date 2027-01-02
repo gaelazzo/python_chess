@@ -613,6 +613,17 @@ versionamento [semantico](https://semver.org/lang/it/).
   monospaziato allineato a sinistra, invece di frasi centrate.
 
 ### Correzioni
+- **Quando un esercizio non può partire, il perché e che cosa fare**
+  (`exercise_guide.py`, `game_loop_common.show_notice`): al posto di «No
+  positions found» per 2 secondi, un riquadro che resta finché non si preme un
+  tasto o si fa clic. Solve positions dice se la base è vuota (e come
+  riempirla), se non ha posizioni dell'apertura scelta in Only one opening, o
+  se sono tutte imparate (Tools > Reset learned positions); Study openings ed
+  Endgame training se manca il file o non ha partite; BrainMaster lessons se
+  manca il corso, se non ci sono domande adesso, se manca l'indirizzo o il
+  servizio non risponde; e gli esercizi che vogliono il motore, se manca.
+  Solve positions senza una base scelta si fermava con un errore, Study
+  openings ed Endgame training senza file non facevano niente.
 - **I messaggi che mandavano a «Tools > Setup > Choose engine»** (motore non
   configurato, database di riferimento, indirizzo di BrainMaster) ora dicono
   dove sono le voci dopo lo spostamento di Setup nel menu principale.

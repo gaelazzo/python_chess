@@ -97,3 +97,47 @@ def test_the_move_log_leaves_out_what_the_pgn_does_not_know():
     from panels.movelog_panel import shown_header
     header = ["Date", "????.??.??", "White", "?", "Black", "Carlsen", "Result", "*", "Event", "2025.??.??"]
     assert shown_header(header) == [("Black", "Carlsen"), ("Event", "2025.??.??")]
+
+
+class _Pos:
+    def __init__(self, eco=None, skip=False):
+        self.eco, self.skip = eco, skip
+
+
+def test_solve_positions_says_why_there_is_nothing_to_practise():
+    title, lines = G.no_positions(None, [])
+    assert title == "No learning base chosen" and "Learning base" in lines[0]
+    title, lines = G.no_positions("mine", [])
+    assert title == "The base mine has no positions yet" and "Improve from your games" in lines[0]
+    title, lines = G.no_positions("mine", [_Pos("B01"), _Pos("C42", skip=True)], eco="c01")
+    assert title == "No position of the opening C01 in mine"
+    assert lines == ["The base has 1 position to practise, none with the ECO code C01.",
+                     "Clear Only one opening in the menu to practise them all."]
+    title, lines = G.no_positions("mine", [_Pos("B01", True), _Pos("C42", True)])
+    assert title == "All the 2 positions of mine are learned"
+    assert "Tools > Reset learned positions" in lines[1]
+    title, _ = G.no_positions("mine", [_Pos("B01", True), _Pos("C42", True)], eco="C42")
+    assert title == "The only position of the opening C42 of mine is learned"
+
+
+def test_the_other_exercises_say_why_they_cannot_start():
+    assert G.no_file("Repertoire", None, "openings")[0] == "No repertoire chosen"
+    title, lines = G.no_file("Endings", "esempi", "endgames")
+    assert title == "esempi.pgn has no games" and "endgames/" in lines[0]
+    assert G.no_course()[0] == "No BrainMaster course chosen"
+    assert G.no_test("C1")[0] == "No questions to answer now in C1"
+    assert G.no_brainmaster(False)[0] == "BrainMaster address not set"
+    assert G.no_brainmaster(True)[0] == "BrainMaster does not answer"
+    assert "Setup" in G.no_engine()[1][1]
+
+
+def test_the_notice_fits_the_window():
+    import BoardScreen as BS
+    import game_loop_common as glc
+    from app_context import app
+    p.init()
+    app.screen = p.Surface((BS.SCREEN_WIDTH, BS.SCREEN_HEIGHT))
+    for title, lines in [G.no_positions("a_rather_long_base_name_for_a_test", []),
+                         G.no_test("course"), G.no_positions("mine", [_Pos("B01", True)] * 3)]:
+        box = glc.draw_notice(title, lines)
+        assert app.screen.get_rect().contains(box)

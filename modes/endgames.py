@@ -340,9 +340,10 @@ def playEndgames() -> None:
     """Entry-point from the menu: load the games and loop until the user exits."""
     from state import positionParameters
     filename = positionParameters.get("endgames_filename")
-    if not filename:
+    pgn_path = os.path.join(ENDGAMES_FOLDER, (filename or "") + ".pgn")
+    if not filename or not os.path.exists(pgn_path):
+        glc.show_notice(*G.no_file("Endings", None, "endgames"))
         return
-    pgn_path = os.path.join(ENDGAMES_FOLDER, filename + ".pgn")
     games = _load_games(pgn_path)
 
     # Clean starting state for the E toggle: if a previous mode had left
@@ -356,21 +357,12 @@ def playEndgames() -> None:
     # Endgame training needs an engine (opponent replies / judging): stop here with
     # a readable message instead of flashing "TB+engine failed" inside the loop.
     if not UCIEngines.is_engine_ready():
-        app.main_background()
-        BS.drawEndGameText(app.screen, None,
-                           "Configure an engine first: Setup > Engine (main menu)",
-                           size=20)
-        BS.update()
-        app.delay(3)
+        glc.show_notice(*G.no_engine())
         app.main_menu.enable()
         return
 
     if not games:
-        app.main_background()
-        BS.drawEndGameText(app.screen, None,
-                           f"No games in {filename}.pgn (endgames/ folder)")
-        BS.update()
-        app.delay(2)
+        glc.show_notice(*G.no_file("Endings", filename, "endgames"))
         app.main_menu.enable()
         return
 

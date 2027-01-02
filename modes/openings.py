@@ -154,7 +154,8 @@ def _log_user_move_to_base(lb: Optional[LearningBase], game: chess.pgn.Game,
 # with one of the lines stored in the PGN (typically an opening repertoire).
 def playOpening():
     filename = positionParameters.get("openings_filename")
-    if filename is None:
+    if not filename or not os.path.exists(os.path.join(OPENINGS_FOLDER, filename + ".pgn")):
+        glc.show_notice(*G.no_file("Repertoire", None, "openings"))
         return
     # Automatically detects the user's color from the PGN content. Defaults to White
     # if the file does not contain variations (e.g. a single line, nothing to infer).
@@ -222,11 +223,7 @@ def playOpeningLine(filename, humanColor):
         glc.draw_help_overlay(help_text, height=400)
 
     if gamelist.isEmpty():
-        text = "No positions found"
-        app.main_background()
-        BS.drawEndGameText(app.screen, None, text)
-        BS.update()
-        app.delay(2 )
+        glc.show_notice(*G.no_file("Repertoire", filename, "openings"))
         app.main_menu.enable()
         return
 

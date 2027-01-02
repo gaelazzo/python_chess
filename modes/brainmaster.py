@@ -33,11 +33,7 @@ import exercise_guide as G
 # Study a set of positions of a course, suggested by the BrainMaster module, until they are all solved
 def playBrainMasterBase():
     if state.id_course is None :
-        text = "Please select a Course first"
-        app.main_background()
-        BS.drawEndGameText(app.screen, None, text)
-        BS.update()
-        app.delay(2)
+        glc.show_notice(*G.no_course())
         return
     playBrainMaster(state.id_course)
     return
@@ -115,9 +111,7 @@ def playBrainMasterSet(questions: List[QuestionData])->Dict[str, AnswerData] :
     total = len(ll)  # questions of the set (for the guide)
     
     if len(ll)==0:
-        text = "No positions found"
-        BS.drawEndGameText(app.screen, None, text)
-        app.delay(2 )
+        glc.show_notice(*G.no_test(state.id_course or "this course"))
 
     help_text = [
             "Instructions:",
@@ -464,13 +458,7 @@ def playBrainMaster(learningBaseName:str):
     # actually entering BrainMaster (never at startup). The open list_courses
     # works without it, but the student endpoints below need credentials.
     if not BrainMaster.ensure_registered():
-        app.main_background()
-        msg = ("Set the BrainMaster address in Setup (main menu)"
-               if not config.base_url
-               else "Could not register with the BrainMaster service")
-        BS.drawEndGameText(app.screen, None, msg, size=20)
-        BS.update()
-        app.delay(2)
+        glc.show_notice(*G.no_brainmaster(bool(config.base_url)))
         return
 
     #eventually unlocks new lessons
@@ -492,10 +480,7 @@ def playBrainMaster(learningBaseName:str):
     
     app.main_background() 
     if suggestion is None:
-        app.main_background() 
-        BS.drawEndGameText(app.screen, None,"Error accessing the BrainMaster service",size=20)
-        BS.update()
-        app.delay(2 )
+        glc.show_notice(*G.no_brainmaster(True))
         return
     action = suggestion.get("action")
     if not action or not suggestion.get("questions"):
@@ -504,11 +489,7 @@ def playBrainMaster(learningBaseName:str):
         # moment") with no questions. Show a clear message rather than the
         # generic "service error" handled above, and send no answers: the
         # service refuses action 0.
-        app.main_background()
-        BS.drawEndGameText(app.screen, None,
-                           "No test to practice right now for this course", size=20)
-        BS.update()
-        app.delay(2 )
+        glc.show_notice(*G.no_test(learningBaseName))
         return
     for q in suggestion["questions"]:
         # print id_question, id_test, id_lesson for each question (with labels)

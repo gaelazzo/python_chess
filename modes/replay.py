@@ -33,6 +33,9 @@ import exercise_guide as G
 
 # "Solve positions": wrapper that launches the review on the selected base.
 def solvePositions():
+    if positionParameters.get("base") not in learningBases:
+        glc.show_notice(*G.no_positions(None, []))
+        return
     app.main_menu.disable()
     app.main_menu.full_reset()
     solvePositionsFromBase(learningBases[positionParameters["base"]])
@@ -80,11 +83,9 @@ def solvePositionsFromBase(learningBase:LearningBase):
     numberOfErrors = []
     maxErrorsToConsider = config.maxErrorsToConsider
     if len(ll)==0:
-        text = "No positions found"
-        app.main_background()
-        BS.drawEndGameText(app.screen, None, text)
-        BS.update()
-        app.delay(2 )
+        # why, and what to do (the session below does not start)
+        glc.show_notice(*G.no_positions(learningBase.filename, learningBase.positions.values(),
+                                        positionParameters.get("eco")))
 
     help_text = [
             "Instructions:",

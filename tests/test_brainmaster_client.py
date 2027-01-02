@@ -96,6 +96,8 @@ def lezione(monkeypatch):
     monkeypatch.setattr(MB, "unlock_new_lesson", lambda corso: None)
     monkeypatch.setattr(MB, "give_answers", lambda *a: inviate.append(a))
     monkeypatch.setattr(MB, "playBrainMasterSet", lambda domande: giocate.append(domande) or {})
+    # the notices that wait for a key: their title
+    monkeypatch.setattr(MB.glc, "show_notice", lambda titolo, righe: schermo.testi.append(titolo))
     return schermo, inviate, giocate
 
 
@@ -107,7 +109,7 @@ def test_nothing_to_practice_shows_it_and_sends_nothing(lezione, monkeypatch, ri
     schermo, inviate, giocate = lezione
     monkeypatch.setattr(MB, "ask_for_quiz", lambda corso, studente: risposta)
     MB.playBrainMaster("c")
-    assert schermo.testi[-1] == "No test to practice right now for this course"
+    assert schermo.testi[-1] == "No questions to answer now in c"
     assert not giocate and not inviate
 
 
@@ -115,7 +117,7 @@ def test_a_service_error_is_still_shown_as_such(lezione, monkeypatch):
     schermo, inviate, giocate = lezione
     monkeypatch.setattr(MB, "ask_for_quiz", lambda corso, studente: None)
     MB.playBrainMaster("c")
-    assert schermo.testi[-1] == "Error accessing the BrainMaster service"
+    assert schermo.testi[-1] == "BrainMaster does not answer"
     assert not giocate and not inviate
 
 

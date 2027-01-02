@@ -439,12 +439,8 @@ def playAGame():
     # Play vs computer needs an engine: bail out with a clear message rather than
     # crashing later when the engine has to move (none configured).
     if (whiteCPU or blackCPU) and not UCIEngines.is_engine_ready():
-        app.main_background()
-        BS.drawEndGameText(app.screen, None,
-                           "Configure an engine first: Setup > Engine (main menu)",
-                           size=20)
-        BS.update()
-        app.delay(3)
+        import exercise_guide
+        glc.show_notice(*exercise_guide.no_engine())
         BS.set_context_label(None)
         app.main_menu.enable()
         return

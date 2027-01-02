@@ -94,6 +94,50 @@ def confirm_unsaved(prompt: str) -> bool:
         app.clock.tick(30)
 
 
+def draw_notice(title: str, lines, footer: str = "Press a key or click to go back to the menu") -> p.Rect:
+    """A box in the middle of the window: a title, the lines (wrapped), and how
+    to go on. Returns the box."""
+    screen = app.screen
+    w = min(760, BS.SCREEN_WIDTH - 40)
+    pad = 20
+    title_font = p.font.SysFont("Arial", 22, bold=True)
+    body_font = p.font.SysFont("Arial", 18)
+    foot_font = p.font.SysFont("Arial", 15)
+    body = [ln for line in lines for ln in _wrap_text(line, body_font, w - 2 * pad)]
+    title_lines = _wrap_text(title, title_font, w - 2 * pad)
+    th, bh, fh = title_font.get_linesize(), body_font.get_linesize() + 2, foot_font.get_linesize()
+    h = pad + th * len(title_lines) + 12 + bh * len(body) + 16 + fh + pad
+    box = p.Rect((BS.SCREEN_WIDTH - w) // 2, (BS.SCREEN_HEIGHT - h) // 2, w, h)
+    p.draw.rect(screen, (232, 236, 244), box, border_radius=8)
+    p.draw.rect(screen, (70, 120, 190), box, width=2, border_radius=8)
+    y = box.y + pad
+    for ln in title_lines:
+        screen.blit(title_font.render(ln, True, (40, 70, 120)), (box.x + pad, y))
+        y += th
+    y += 12
+    for ln in body:
+        screen.blit(body_font.render(ln, True, (30, 30, 40)), (box.x + pad, y))
+        y += bh
+    y += 16
+    screen.blit(foot_font.render(footer, True, (110, 110, 125)), (box.x + pad, y))
+    return box
+
+
+def show_notice(title: str, lines) -> None:
+    """Why an exercise cannot start and what to do, until a key or a click
+    (it used to flash for 2 seconds, too short to read it)."""
+    app.main_background()
+    draw_notice(title, lines)
+    p.display.flip()
+    p.event.clear()
+    while True:
+        for e in p.event.get():
+            if e.type in (p.KEYDOWN, p.MOUSEBUTTONDOWN, p.QUIT):
+                p.event.clear()
+                return
+        app.clock.tick(30)
+
+
 def confirm_quit() -> bool:
     """True if it is OK to terminate the app (guards unsaved analysis edits)."""
     return confirm_unsaved("Unsaved changes to the PGN -- quit anyway?  (Y / N)")

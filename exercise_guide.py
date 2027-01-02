@@ -7,7 +7,7 @@ built here, from plain values the mode knows, so they are the same everywhere
 and tested without a window; the board screen only draws them (TaskPanel).
 """
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, List, Tuple
 
 PLAY, RIGHT, WRONG = "play", "right", "wrong"      # the tone of the task line
 
@@ -91,6 +91,84 @@ def question(color: str, outcome: Optional[str], cleared: bool, seen: int, total
     if outcome == WRONG:
         return Guide(f"Not the right move: it was {answer}. Play it to go on.", progress, WRONG)
     return Guide(f"Your move with {side(color)}: find the best move.", progress)
+
+
+# ------------------------------------------------------------------ nothing to do
+# When an exercise cannot start: why, and what to do about it. A title and a few
+# lines, shown until a key or a click (they used to flash for 2 seconds, or the
+# exercise did not start at all without saying anything).
+_MAKE_BASE = "To make one from your games: Improve from your games, in the main menu."
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def no_positions(base: Optional[str], positions, eco: Optional[str] = None) -> Tuple[str, List[str]]:
+    """Solve positions with nothing to practise. `positions`: those of the base
+    (with .eco and .skip, skip = learned); `eco`: the "Only one opening" filter."""
+    if not base:
+        return ("No learning base chosen",
+                ["Choose one in the Solve positions menu (Learning base).", _MAKE_BASE])
+    positions = list(positions)
+    if not positions:
+        return (f"The base {base} has no positions yet",
+                ["Fill it from your games: Improve from your games, in the main menu.",
+                 "Or from a PGN file: Tools > Update learning base, or Tools > Unroll PGN file."])
+    eco = (eco or "").strip().upper()
+    if eco:
+        of_eco = [pos for pos in positions if pos.eco == eco]
+        if not of_eco:
+            to_do = sum(1 for pos in positions if not pos.skip)
+            return (f"No position of the opening {eco} in {base}",
+                    [f"The base has {_plural(to_do, 'position')} to practise, none with the ECO code {eco}.",
+                     "Clear Only one opening in the menu to practise them all."])
+        positions = of_eco
+    learned = f"All the {_plural(len(positions), 'position')}"
+    where = f" of the opening {eco}" if eco else ""
+    return (f"{learned}{where} of {base} are learned" if len(positions) > 1
+            else f"The only position{where} of {base} is learned",
+            ["A learned position comes back when you get it wrong elsewhere (e.g. in Study openings).",
+             "To practise them all again now: Tools > Reset learned positions."])
+
+
+def no_file(kind: str, name: Optional[str], folder: str) -> Tuple[str, List[str]]:
+    """Study openings / Endgame training without a file to read: `kind` is
+    "Repertoire" or "Endings", as the button in the menu."""
+    if not name:
+        return (f"No {kind.lower()} chosen",
+                [f"Choose one in the menu ({kind}).",
+                 f"The files are the PGN files of the {folder}/ folder."])
+    return (f"{name}.pgn has no games",
+            [f"The file is in the {folder}/ folder: put in it the games to study,",
+             "or choose another file in the menu."])
+
+
+def no_course() -> Tuple[str, List[str]]:
+    return ("No BrainMaster course chosen",
+            ["Choose one in the BrainMaster lessons menu (Course)."])
+
+
+def no_test(course: str) -> Tuple[str, List[str]]:
+    return (f"No questions to answer now in {course}",
+            ["BrainMaster gives the questions of a course when they are due,",
+             "and new ones when a lesson is unlocked.",
+             "Come back later, or choose another course in the menu."])
+
+
+def no_brainmaster(address_set: bool) -> Tuple[str, List[str]]:
+    if not address_set:
+        return ("BrainMaster address not set",
+                ["Write it in Setup, in the main menu (BrainMaster address)."])
+    return ("BrainMaster does not answer",
+            ["Check the BrainMaster address in Setup, in the main menu,",
+             "and that the BrainMaster service is running; then try again."])
+
+
+def no_engine() -> Tuple[str, List[str]]:
+    return ("No engine configured",
+            ["This exercise needs a chess engine (e.g. Stockfish).",
+             "Choose it in Setup, in the main menu (Engine)."])
 
 
 # ------------------------------------------------------------------ commands
