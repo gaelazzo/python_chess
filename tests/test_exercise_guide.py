@@ -11,7 +11,7 @@ def test_solve_positions_says_what_to_do_and_where_you_are():
     assert g.tone == G.PLAY
     # a missed one asked again: how many right answers still clear it
     g = G.solve("b", G.WRONG, False, 4, 25, 3, 3)
-    assert "try again" in g.task and "H shows the solution" in g.task and g.tone == G.WRONG
+    assert "try again" in g.task and "S shows the solution" in g.task and g.tone == G.WRONG
     assert g.progress.startswith("Review: right 3 more times to clear it")
     assert G.solve("b", None, False, 4, 25, 1, 0).progress == "Review: right once more to clear it · nothing to review"
     # after the right move: how to go on
@@ -148,3 +148,13 @@ def test_solve_positions_names_a_whole_family():
     assert title == "No position of the opening Caro-Kann Defense in mine"
     title, _ = G.no_positions("mine", [_Pos("B12", True), _Pos("B18", True), _Pos("C42")], eco="Caro-Kann Defense")
     assert title == "All the 2 positions of the opening Caro-Kann Defense of mine are learned"
+
+
+def test_after_a_wrong_move_the_guide_names_the_key_of_the_solution():
+    """The key that shows the solution is S in every exercise (H opens the help)."""
+    wrong = [G.solve("w", G.WRONG, False, 1, 2, 3, 0), G.opening("w", True, 1, 1, 1),
+             G.ending("w", 2, True, 1, 2, 1)]
+    for g in wrong:
+        assert "S shows" in g.task and "H shows" not in g.task
+    for mode in ("solve", "opening", "ending"):
+        assert G.COMMANDS[mode][0][0] == "S"

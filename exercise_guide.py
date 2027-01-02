@@ -49,7 +49,7 @@ def solve(color: str, outcome: Optional[str], cleared: bool, new_seen: int, tota
         head = "Cleared!" if cleared else "Right!"
         return Guide(f"{head} Click the board or N: next position. +: more moves.", progress, RIGHT)
     if outcome == WRONG:
-        return Guide("Not the right move: try again. H shows the solution.", progress, WRONG)
+        return Guide("Not the right move: try again. S shows the solution.", progress, WRONG)
     return Guide(f"Your move with {side(color)}: find the best move.", progress)
 
 
@@ -59,7 +59,7 @@ def opening(color: str, wrong: bool, line: int, line_mistakes: int, mistakes: in
     line being studied (1 = the first of the session)."""
     progress = f"Line {line} · mistakes in this line: {line_mistakes} · in the session: {mistakes}"
     if wrong:
-        return Guide("Not the repertoire move: try again. H shows it.", progress, WRONG)
+        return Guide("Not the repertoire move: try again. S shows it.", progress, WRONG)
     return Guide(f"Your move with {side(color)}: play your repertoire move.", progress)
 
 
@@ -74,7 +74,7 @@ def ending(color: str, wdl: Optional[int], wrong: bool, number: int, total: int,
     move tried spoiled the result; `number` of `total` endings."""
     progress = f"Ending {number} of {total} · mistakes: {mistakes}"
     if wrong:
-        return Guide("That move spoils the result: try again. H shows the right move.", progress, WRONG)
+        return Guide("That move spoils the result: try again. S shows the right move.", progress, WRONG)
     goal = _GOALS.get(wdl, "find the best moves") if wdl is not None else "find the best moves"
     return Guide(f"Your move with {side(color)}: {goal}.", progress)
 
