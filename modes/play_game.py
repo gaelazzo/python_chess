@@ -19,6 +19,7 @@ import plan_analysis
 import guide_book
 import BoardScreen as BS
 from toolbar import IconToolbar, ToolbarAction
+import help_screen
 import analyzer
 import BrainMaster
 from BrainMaster import AnswerData, QuestionData, give_answers, ask_for_quiz, unlock_new_lesson
@@ -215,7 +216,7 @@ def _db_stats_lines(gs) -> list:
     board = gs.node.board()
     db_path = (getattr(_cfg, 'reference_db', '') or '').strip()
     if not db_path or not os.path.exists(db_path):
-        return ["No reference DB", "set it in Tools > Setup"]
+        return ["No reference DB", "set it in Setup (main menu)"]
     if db_path not in position_stats._cache:
         return ["DB not indexed", "(restart to index it)"]
     stats = position_stats.lookup_position(db_path, board, rebuild=False)
@@ -440,7 +441,7 @@ def playAGame():
     if (whiteCPU or blackCPU) and not UCIEngines.is_engine_ready():
         app.main_background()
         BS.drawEndGameText(app.screen, None,
-                           "Configure an engine first: Tools > Setup > Choose engine",
+                           "Configure an engine first: Setup > Engine (main menu)",
                            size=20)
         BS.update()
         app.delay(3)
@@ -519,16 +520,16 @@ def playAGame():
         ToolbarAction("Save",       "Save game (S)",                   _post_key(p.K_s), icon="save"),
         ToolbarAction("CopyFEN",    "Copy FEN to clipboard (Shift+F)", _post_key(p.K_f, p.KMOD_SHIFT), icon="copyfen"),
         ToolbarAction("CopyPGN",    "Copy PGN to clipboard (Shift+P)", _post_key(p.K_p, p.KMOD_SHIFT), icon="copypgn"),
-        ToolbarAction("Lock",       "Lock side / board orientation (L)", _post_key(p.K_l), active=lambda: session.policy.locked, icon="lock"),
-        ToolbarAction("Openings",   "Toggle opening book (B)",         _post_key(p.K_b), active=lambda: session.show_book, icon="openings"),
-        ToolbarAction("PGN",        "Toggle PGN moves panel (M)",      _post_key(p.K_m), active=lambda: session.show_pgn, icon="pgn"),
-        ToolbarAction("Statistics", "Toggle Personal Stats (Y)",       _post_key(p.K_y), active=lambda: session.show_dbstats, icon="statistics"),
-        ToolbarAction("Engine",     "Engine on/off (E)",               _post_key(p.K_e), active=UCIEngines.is_analysing, icon="engine"),
+        ToolbarAction("Lock",       "Lock the board orientation (L)", _post_key(p.K_l), active=lambda: session.policy.locked, icon="lock"),
+        ToolbarAction("Openings",   "Show / hide the opening book moves (B)",         _post_key(p.K_b), active=lambda: session.show_book, icon="openings"),
+        ToolbarAction("PGN",        "Show / hide the next moves of the game (M)",      _post_key(p.K_m), active=lambda: session.show_pgn, icon="pgn"),
+        ToolbarAction("Statistics", "Show / hide your statistics of this position (Y)",       _post_key(p.K_y), active=lambda: session.show_dbstats, icon="statistics"),
+        ToolbarAction("Engine",     "Engine analysis on / off (E)",               _post_key(p.K_e), active=UCIEngines.is_analysing, icon="engine"),
         ToolbarAction("Variations", "Notation panel (V) -- analysis only", _post_key(p.K_v), enabled=_is_analysis, icon="variations"),
         ToolbarAction("Plans",      "Analyze typical plans from masters (G) -- analysis only", _post_key(p.K_g), enabled=_is_analysis, icon="analyze"),
         ToolbarAction("Ideas",      "Edit opening ideas (I) -- analysis only",                 _post_key(p.K_i), enabled=_is_analysis, icon="ideas"),
         ToolbarAction("DB",         "Lichess database stats (D) -- analysis only",             _post_key(p.K_d), enabled=_is_analysis, icon="db"),
-        ToolbarAction("Help",       "Show help (H)",                   _post_key(p.K_h), icon="help"),
+        ToolbarAction("Help",       "All the commands and keys (H)",                   _post_key(p.K_h), icon="help"),
     ], y=0, height=BS.TOOLBAR_HEIGHT)
     # Structure/edit group: a separate right-aligned cluster on the SAME top strip
     # (analysis only), kept apart from the slim main tools on the left.
@@ -566,40 +567,35 @@ def playAGame():
                 top_edit_toolbar.pointer_in_toolbar(pos) or
                 nav_toolbar.pointer_in_toolbar(pos))
 
-    help_text = [
-            "Instructions:",
-            "- left/right: previous / next move",
-            "- Home/End: first / last move",
-            "- Q to quit",
-            "- Shift+F Copy FEN to clipboard",
-            "- Shift+P Copy PGN to clipboard",
-            "- S Save game ",
-            "- L Lock side (board orientation)",
-            "- F Flip board",
-            "- R reset",
-            "- E Engine ON/OFF",
-            "- B show/hide book",
-            "- M show/hide moves",
-            "- C Coach: review current move",
-        ]
-    if not whiteCPU and not blackCPU:
-        # These appear only without a computer (analysis mode)
-        help_text.insert(7, "- O Open / load game ")
-        help_text.insert(8, "- A Annotate move (! ? !? ...)")
-        help_text.insert(9, "- T Comment move (multi-line: Enter=new line, Ctrl+Enter=save)")
-        help_text.insert(10, "- V Notation panel (variations)")
-        help_text.insert(11, "- P Promote variation to main line")
-        help_text.append("- Del: truncate moves after current")
-        help_text.append("- Backspace: delete the whole variation you are in")
-        help_text.append("- I Edit opening ideas (plans for this structure)")
-        help_text.append("- G Analyze plans (masters, background)")
-        help_text.append("- D Lichess database stats (current position)")
-        help_text.append("- Transpositions: N next twin / J original / Shift+J find FEN")
-        help_text.append("- X Next repertoire gap (jumps the board there; Shift+X rescan, Esc close)")
-        help_text.append("- W Watch a live board on screen: reuses the saved theme if it recognizes")
-        help_text.append("    the board, else calibrates from the start (W again to stop)")
-        help_text.append("- Shift+W Force a fresh calibration (use when the board theme changed)")
-    show_help = False
+    # The help (H, the ? icon, or the right button held down): every command in
+    # groups, with its icon and key, read from the toolbar buttons themselves.
+    help_spec = [
+        ("Moving through the game", [
+            "First", "Prev", "Next", "Last", "Twins",
+            ("J", "Go where this position first appears (transpositions)"),
+            ("Shift+J", "Go to the position whose FEN is in the clipboard"),
+            "Flip", "Lock"]),
+        ("Game and files", [
+            "Open", "Save", "CopyFEN", "CopyPGN",
+            ("R", "New game, from the start position"), "Menu"]),
+        ("Editing the game", [
+            ("Mouse", "Play a move; at an earlier point it becomes a variation"),
+            "Annotate", "Comment",
+            ("", "in a comment: Enter new line, Ctrl+Enter save"),
+            "Promote", "Truncate", "DeleteVar", "EditPos", "AddTactic"]),
+        ("Panels", ["Openings", "PGN", "Statistics", "Engine", "Variations"]),
+        ("Study", [
+            ("C", "Coach: comments the move that reached this position"),
+            "Plans", "Ideas", "DB", "Gaps",
+            ("Shift+X", "Look for the repertoire gaps again, after editing lines"),
+            "Watch",
+            ("Shift+W", "Watch a live board, calibrating it again")]),
+        ("Help", ["Help", ("Right button", "Hold it down: this help")]),
+    ]
+    help_view = help_screen.HelpOverlay(
+        _base_ctx_label + ": commands and keys",
+        lambda: help_screen.build_groups(
+            top_toolbar.actions + top_edit_toolbar.actions + nav_toolbar.actions, help_spec))
     # Repertoire gap navigation (X): cached scan of the open tree + a preorder
     # index so X can jump to the gap after the current position. Recomputed on
     # Shift+X (after you edit lines). See repertoire_gaps.find_gaps_in_game.
@@ -608,8 +604,13 @@ def playAGame():
     # board_watch.WatchSession once running; `accum` throttles screen captures so
     # we grab a few times a second rather than every frame.
     _watch = {"session": None, "accum": 0.0, "hb": 0.0}
-    def do_show_help():
-        glc.draw_help_overlay(help_text, height=470)
+    def hovered_action():
+        for tb in (top_toolbar, top_edit_toolbar, nav_toolbar):
+            action = tb.hovered_action()
+            if action is not None:
+                return action
+        return None
+    BS.cpu_hint = help_screen.HINT_HEIGHT     # the engine strip stops above the hint line
 
 
     while running:
@@ -736,6 +737,13 @@ def playAGame():
             for e in p.event.get():
                 app.manager.process_events(e)
                 glc.stop_speech_on_input(e)
+                if help_view.shown and e.type != p.QUIT:
+                    # The help covers the window: H, Esc, a click or letting the
+                    # right button go take you back, and nothing else acts.
+                    if help_view.closes(e):
+                        help_view.hide(app.screen)
+                        update = True
+                    continue
                 # Order matters: top_edit_toolbar (right cluster) is queried BEFORE
                 # top_toolbar, because top_toolbar spans the whole strip and would
                 # otherwise swallow clicks on the edit/menu buttons (its
@@ -778,11 +786,8 @@ def playAGame():
                     continue                          # event consumed by the input port
 
                 if e.type == p.MOUSEBUTTONDOWN and e.button == 3:
-                        # Show help when the right button is pressed
-                        show_help = True
-                elif e.type == p.MOUSEBUTTONUP and e.button == 3:
-                        # Hide help when the right button is released
-                        show_help = False
+                        # Show help while the right button is held down
+                        help_view.show(app.screen)
 
                 elif e.type == p.KEYDOWN:
                     update = True
@@ -827,7 +832,7 @@ def playAGame():
                                 "No move to review yet. Step forward to a move (Right arrow) first.")
                         elif not UCIEngines.is_engine_ready():
                             glc.show_text_popup("Coach",
-                                "No engine configured -- Tools > Setup > Choose engine.")
+                                "No engine configured -- Setup > Engine (main menu).")
                         else:
                             # The review runs its own synchronous engine.analyse;
                             # pause any live background analysis to avoid contention.
@@ -843,8 +848,8 @@ def playAGame():
                         continue
 
                     if e.key == p.K_h:
-                        # Toggle the help overlay (also shown while right mouse held).
-                        show_help = not show_help
+                        # Open the help (it closes with H, Esc or a click).
+                        help_view.show(app.screen)
 
                     if e.key == p.K_q:
                         #quit (Q key or the Menu toolbar button) -> back to menu;
@@ -1402,8 +1407,8 @@ def playAGame():
         top_edit_toolbar.update(time_delta)
         nav_toolbar.update(time_delta)
 
-        if show_help:
-                do_show_help()
+        if help_view.shown:
+                help_view.draw(app.screen)
                 continue
 
         if not update:
@@ -1412,6 +1417,7 @@ def playAGame():
             top_toolbar.draw(app.screen)
             top_edit_toolbar.draw(app.screen)
             nav_toolbar.draw(app.screen)
+            help_screen.draw_hint(app.screen, hovered_action())
             p.display.update()
             if plan_analysis.is_busy():
                 glc.draw_progress_banner(plan_analysis.progress())
@@ -1484,6 +1490,7 @@ def playAGame():
         top_toolbar.draw(app.screen)
         top_edit_toolbar.draw(app.screen)
         nav_toolbar.draw(app.screen)
+        help_screen.draw_hint(app.screen, hovered_action())
         if vm.message:                       # session status (e.g. transposition warnings)
             glc.draw_message_banner(vm.message)
         BS.update()
@@ -1493,6 +1500,7 @@ def playAGame():
     top_toolbar.kill()
     top_edit_toolbar.kill()
     nav_toolbar.kill()
+    BS.cpu_hint = 0
     glc.end_pgn_edit()          # stop guarding: the game is no longer being edited
     BS.set_context_label(None)
     p.event.clear()

@@ -7,6 +7,19 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Nell'analisi, l'aiuto su tutta la finestra e una riga che spiega le icone**
+  (`help_screen.py`): H, l'icona ❓ o il tasto destro tenuto premuto aprono
+  l'elenco di tutti i comandi a gruppi (muoversi nella partita, partita e file,
+  modificare la partita, pannelli, studio), ognuno con la sua icona, il tasto e
+  quello che fa, letti dai bottoni stessi (un bottone nuovo compare da solo, e
+  un test controlla che nessuno manchi); in grigio quelli che mentre si gioca
+  col computer non valgono. Prima era un riquadro di 28 righe senza gruppi,
+  tagliato in fondo e senza i comandi più nuovi. H, Esc o un clic tornano alla
+  scacchiera com'era. Sotto il motore una riga dice subito che cosa fa l'icona
+  sotto il puntatore («S: Save game»), oppure come aprire l'aiuto. I nomi di
+  alcune icone sono più chiari («Show / hide your statistics of this position»
+  invece di «Toggle Personal Stats»), e l'icona dei buchi del repertorio (X),
+  che mostrava la scritta «Gaps», ora è una bussola.
 - **Menu più chiari** (`chessMain.py`, `menu_helpers.py`, `modes/improve.py`,
   `book_import.py`, `modes/study_advisor.py`): le voci sono parole e non nomi
   del codice (*Moves analysed per game* invece di movesToAnalyze, *BrainMaster
@@ -600,6 +613,9 @@ versionamento [semantico](https://semver.org/lang/it/).
   monospaziato allineato a sinistra, invece di frasi centrate.
 
 ### Correzioni
+- **I messaggi che mandavano a «Tools > Setup > Choose engine»** (motore non
+  configurato, database di riferimento, indirizzo di BrainMaster) ora dicono
+  dove sono le voci dopo lo spostamento di Setup nel menu principale.
 - **Solve positions, i dati della posizione.** Giocatori, apertura, data e
   l'errore fatto uscivano appiccicati a coppie («White:gaelazzo: Black:...»);
   ora una riga ciascuno, e l'errore si legge come mossa («Your mistake: Nf3»

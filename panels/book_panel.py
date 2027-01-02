@@ -13,7 +13,7 @@ class BookPanel(TextLinesPanel):
 
     The title also carries the name of the configured book (e.g. 'Book moves
     (PowerBook2022)'), recomputed every render so it follows a book change made
-    in Tools > Setup. Renders from a plain list of move strings (SAN or UCI)
+    in Setup. Renders from a plain list of move strings (SAN or UCI)
     produced upstream -- e.g. `BoardSession.book_view()` -- so it never touches
     the book or GameState.
     """

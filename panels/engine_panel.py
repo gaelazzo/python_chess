@@ -17,7 +17,7 @@ class EnginePanel(TextLinesPanel):
 
     def __init__(self):
         super().__init__(
-            lambda: p.Rect(BS.CPU_X, BS.CPU_Y, BS.CPU_WIDTH, BS.CPU_HEIGHT),
+            lambda: p.Rect(BS.CPU_X, BS.CPU_Y, BS.CPU_WIDTH, BS.CPU_HEIGHT - BS.cpu_hint),
             title="CPU",
         )
         self._big_font_cache = None

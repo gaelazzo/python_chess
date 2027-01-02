@@ -50,7 +50,7 @@ PUT THE STOCKFISH FILE HERE
 1) Download Stockfish (free) from:  https://stockfishchess.org/download/
    -> choose the "AVX2" version for Windows.
 2) Extract and copy the file  stockfish-*.exe  INTO THIS FOLDER.
-3) Launch  chessMain.exe  ->  Tools  ->  Setup  ->  Choose engine
+3) Launch  chessMain.exe  ->  Setup  ->  Engine
    and select it.
 
 Without Stockfish, analysis and playing against the computer do not work.
@@ -62,7 +62,7 @@ OPENING BOOK (OPTIONAL)
 ============================
 
 Put a Polyglot opening book (.bin file) here if you want the computer to
-play "from the book". Then: chessMain.exe -> Tools -> Setup -> Choose book.
+play "from the book". Then: chessMain.exe -> Setup -> Opening book.
 
 It is not required. (You can delete this text file.)
 """
@@ -89,7 +89,7 @@ FIRST RUN - 3 steps
    double-click on  chessMain.exe
 
 3) CONNECT the engine:
-   in the menu go to  Tools  ->  Setup  ->  Choose engine
+   in the menu go to  Setup  ->  Engine
    and select the Stockfish file you put in  engines\\
 
 Done! Now you can use analysis, playing against the computer, and

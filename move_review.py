@@ -291,5 +291,5 @@ def review_move(board: chess.Board, move: chess.Move, *,
     """Compute the facts of the move with the engine and put them into words."""
     import UCIEngines
     if not UCIEngines.is_engine_ready():
-        return "No engine configured -- Tools > Setup > Choose engine"
+        return "No engine configured -- Setup > Engine (main menu)"
     return verbalize_template(analyse_move(board, move, time=time, depth=depth))

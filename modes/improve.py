@@ -216,7 +216,7 @@ def runImproveWizard(user, color, focus, effort, limit=None, lichess_user=None, 
         # Analysis needs an engine: show a message and exit instead of crashing in
         # analyzer (engine.analyse on a None engine) when none is configured.
         if not UCIEngines.is_engine_ready():
-            _message("Configure an engine first: Tools > Setup > Choose engine", secs=3)
+            _message("Configure an engine first: Setup > Engine (main menu)", secs=3)
             return
 
         focuses = ["tactics", "openings"] if focus == "both" else [focus]

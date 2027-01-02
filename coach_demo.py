@@ -30,7 +30,7 @@ def main(tokens):
     if not UCIEngines.is_engine_ready():
         UCIEngines.engine_open()
     if not UCIEngines.is_engine_ready():
-        print("No engine available. Configure one in config.json (Tools > Setup).")
+        print("No engine available. Configure one in config.json (Setup, in the main menu).")
         return
 
     board = chess.Board()

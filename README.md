@@ -566,8 +566,12 @@ still update stats (for spaced repetition).
 ## 4. In-game controls
 
 During a game (Play against computer / between humans) the following controls apply.
-Press **H** (or the ❓ *Help* button), or **hold the right mouse button**, to see
-the on-screen help.
+Press **H** (or the ❓ button), or **hold the right mouse button**, to see the help: it
+covers the window and lists every command in groups (moving through the game, game and
+files, editing the game, panels, study), each with its icon, its key and what it does —
+the commands that are off right now (analysis only, while playing the computer) in grey.
+**H**, **Esc** or a click take you back to the board as it was. Under the engine a hint
+line says what the icon under the pointer does, at once, or how to open the help.
 
 **Icon toolbars.** Everything below is also one click away. The **top bar** has the
 tools on the left — open/save, copy FEN/PGN, analysis & engine toggles, the side
@@ -577,13 +581,13 @@ the **position-editing group** (edit position, save-as-tactic, truncate, delete
 variation) plus 🏠 **Back to menu**. The **bottom bar, under the board**, has move
 navigation — **⏮ first / ◀ previous / ▶ next / ⏭ last** — the 🔀 **Twins** button
 (jump between transpositions) and the move actions (annotate / comment / promote). Buttons that don't apply right now are greyed out;
-hover any button for a tooltip with its name and shortcut. Each button simply fires
+hover any button for a tooltip with its name and shortcut (and the hint line under the engine says it at once). Each button simply fires
 its keyboard shortcut, so the keys below keep working in parallel.
 
 | Key | Action |
 |-----|--------|
 | **mouse click** | Click the source square then the destination square to move |
-| **right mouse button** (held) | Show the help panel |
+| **right mouse button** (held) | Show the help (all the commands and keys) |
 | **←** / **→** | Previous / next move (if several variations exist, pick from a menu) |
 | **Home** / **End** | First / last move (last follows the main line) |
 | **Shift+F** | Copy the current position (FEN) to the clipboard |

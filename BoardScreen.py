@@ -48,6 +48,9 @@ CPU_HEIGHT = BOARD_HEIGHT // 3
 CPU_WIDTH = BOARD_WIDTH
 CPU_X = 0
 CPU_Y = BOARD_HEIGHT + TOOLBAR_HEIGHT + NAV_HEIGHT
+# Height kept at the foot of the engine strip for a hint line (the analysis
+# sets it while it runs; the engine panel stops above it).
+cpu_hint = 0
 
 # The two side columns run the FULL content height -- past the board, down beside
 # the nav bar and the engine bar -- so the panels are TALLER than the board and

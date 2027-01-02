@@ -211,6 +211,20 @@ class IconToolbar:
                 return b.rect
         return None
 
+    @property
+    def actions(self) -> list:
+        """The buttons' actions, in order (no separators)."""
+        return [b.action for b in self._buttons]
+
+    def hovered_action(self, pos=None):
+        """The action of the button under the pointer, on or off, else None:
+        the hint line says at once what it does (and why it is off)."""
+        pos = p.mouse.get_pos() if pos is None else pos
+        for b in self._buttons:
+            if b.rect.collidepoint(pos):
+                return b.action
+        return None
+
     def content_right(self) -> int:
         """Right edge (x) of the last button -- so a caller can place a second,
         right-aligned toolbar right after this one without overlap."""

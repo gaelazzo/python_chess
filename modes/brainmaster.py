@@ -465,7 +465,7 @@ def playBrainMaster(learningBaseName:str):
     # works without it, but the student endpoints below need credentials.
     if not BrainMaster.ensure_registered():
         app.main_background()
-        msg = ("Set the BrainMaster service URL (base_url) in Tools -> Setup"
+        msg = ("Set the BrainMaster address in Setup (main menu)"
                if not config.base_url
                else "Could not register with the BrainMaster service")
         BS.drawEndGameText(app.screen, None, msg, size=20)

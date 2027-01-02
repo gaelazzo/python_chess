@@ -358,7 +358,7 @@ def playEndgames() -> None:
     if not UCIEngines.is_engine_ready():
         app.main_background()
         BS.drawEndGameText(app.screen, None,
-                           "Configure an engine first: Tools > Setup > Choose engine",
+                           "Configure an engine first: Setup > Engine (main menu)",
                            size=20)
         BS.update()
         app.delay(3)

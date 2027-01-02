@@ -572,8 +572,13 @@ aggiornano comunque le stat (per la spaced repetition).
 ## 4. Comandi durante una partita
 
 Durante una partita (Play against computer / between humans) valgono questi comandi.
-Premi **H** (o il bottone ❓ *Help*), oppure **tieni premuto il tasto destro del
-mouse**, per vedere l'aiuto a schermo.
+Premi **H** (o il bottone ❓), oppure **tieni premuto il tasto destro del mouse**, per
+vedere l'aiuto: copre la finestra ed elenca tutti i comandi a gruppi (muoversi nella
+partita, partita e file, modificare la partita, pannelli, studio), ognuno con la sua
+icona, il suo tasto e quello che fa — in grigio quelli che adesso non valgono (solo in
+analisi, mentre giochi col computer). **H**, **Esc** o un clic riportano alla scacchiera
+com'era. Sotto il motore una riga dice subito che cosa fa l'icona sotto il puntatore,
+oppure come aprire l'aiuto.
 
 **Toolbar a icone.** Tutto quanto segue è anche a un clic. La **barra in alto** ha a
 sinistra gli strumenti — apri/salva, copia FEN/PGN, i toggle di analisi e motore, i
@@ -584,14 +589,14 @@ variante) più 🏠 **Torna al menu**. La **barra in basso, sotto la scacchiera*
 navigazione tra le mosse — **⏮ prima / ◀ precedente / ▶ successiva / ⏭ ultima** — il
 🔀 bottone **Twins** (salta tra le trasposizioni) e le
 azioni sulla mossa (annota / commenta / promuovi). I bottoni non applicabili al momento
-sono sbiaditi; passa il mouse su un bottone per il tooltip con nome e scorciatoia. Ogni
+sono sbiaditi; passa il mouse su un bottone per il tooltip con nome e scorciatoia (e la riga sotto il motore lo dice subito). Ogni
 bottone lancia semplicemente la sua scorciatoia da tastiera, quindi i tasti qui sotto
 continuano a funzionare.
 
 | Tasto | Azione |
 |-------|--------|
 | **clic mouse** | Seleziona la casella di partenza e quella di arrivo per muovere |
-| **tasto destro** (tenuto) | Mostra il pannello di aiuto |
+| **tasto destro** (tenuto) | Mostra l'aiuto (tutti i comandi e i tasti) |
 | **←** / **→** | Mossa precedente / successiva (se ci sono più varianti, le scegli da un menu) |
 | **Home** / **End** | Prima / ultima mossa (l'ultima segue la linea principale) |
 | **Shift+F** | Copia la posizione corrente (FEN) negli appunti |

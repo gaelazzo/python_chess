@@ -420,7 +420,7 @@ def engine_on_off(board, callback, interval_sec=1.0) -> None:
     """User toggle: if analyzing then stop, otherwise start."""
     if engine is None:
         try:
-            callback(["No engine configured -- Tools > Setup > Choose engine"])
+            callback(["No engine configured -- Setup > Engine (main menu)"])
         except Exception:
             pass
         return
