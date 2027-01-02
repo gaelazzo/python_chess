@@ -20,6 +20,7 @@ from config import config
 import book
 import UCIEngines
 import json_helper
+import opening_names
 
 
 import os
@@ -82,8 +83,8 @@ def getPositions(learningBase:LearningBase, filter=None, order:str="priority")->
     l:List [LearnPosition] = []
     for row in learningBase.positions.values():
         if filter is not None:
-            if filter["eco"] is not None and row.eco!=filter["eco"].upper():
-                continue
+            if filter["eco"] is not None and not opening_names.eco_matches(filter["eco"], row.eco):
+                continue                # a code ("B12") or a whole family ("Caro-Kann Defense")
             if filter["color"] is not None:
                 colorToMove = row.fen.split(" ")[1]
                 if colorToMove != filter["color"]:

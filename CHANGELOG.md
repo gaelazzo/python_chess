@@ -577,6 +577,13 @@ versionamento [semantico](https://semver.org/lang/it/).
   rispecchia se stesso. Richiede `numpy` + `Pillow`.
 
 ### Modifiche
+- **Solve positions: le aperture per famiglia.** L'elenco del filtro Opening
+  mostra le famiglie nell'ordine dei codici ECO col numero di posizioni
+  («Caro-Kann Defense · B10-B18 (86)»; pochi codici per nome, «Modern Defense
+  · A42, B06»), invece di un codice per riga: per la base «blunders» 43 voci
+  invece di 143. Una famiglia di più codici apre i suoi codici: tutta la
+  famiglia o uno solo. I codici senza una famiglia prevalente (A00, D00...)
+  restano da soli.
 - **Anche nell'Analysis board (e giocando col computer) il riquadro del motore
   spento dice «Engine off: E turns it on»**, o dove sceglierne uno se non c'è,
   invece di restare nero; spegnendo il motore con E la scritta torna.

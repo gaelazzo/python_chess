@@ -12,6 +12,7 @@ passes through the position where that opening begins (anchor).
 from __future__ import annotations
 
 import os
+import re
 import sys
 from typing import Dict, Optional, Tuple
 
@@ -59,17 +60,21 @@ def eco_name(code: str) -> Optional[str]:
     """The opening an ECO code stands for: the family with the most lines of
     that code ("B07" -> "Pirc Defense"), when it has at least 40% of them and
     no other as many; None otherwise (A00: Van Geet, Polish, Grob...) or for
-    an unknown code."""
+    an unknown code. Without the file of the names (the web page does not
+    download it) every code is unknown."""
     global _eco_names
     if _eco_names is None:
         counts: Dict[str, Dict[str, int]] = {}
-        with open(NAMES_FILE, encoding="utf-8") as f:
-            next(f)                             # eco, name, pgn
-            for line in f:
-                parts = line.rstrip("\n").split("\t")
-                if len(parts) == 3:
-                    families = counts.setdefault(parts[0], {})
-                    families[family(parts[1])] = families.get(family(parts[1]), 0) + 1
+        try:
+            with open(NAMES_FILE, encoding="utf-8") as f:
+                next(f)                         # eco, name, pgn
+                for line in f:
+                    parts = line.rstrip("\n").split("\t")
+                    if len(parts) == 3:
+                        families = counts.setdefault(parts[0], {})
+                        families[family(parts[1])] = families.get(family(parts[1]), 0) + 1
+        except OSError:
+            pass
         names: Dict[str, Optional[str]] = {}
         for eco, families in counts.items():
             ranked = sorted(families.values(), reverse=True)
@@ -78,6 +83,29 @@ def eco_name(code: str) -> Optional[str]:
             names[eco] = best if clear and ranked[0] >= 0.4 * sum(ranked) else None
         _eco_names = names
     return _eco_names.get((code or "").upper())
+
+
+def is_eco_code(text) -> bool:
+    """"B12" yes; "Caro-Kann Defense" (a family) no."""
+    return bool(re.fullmatch(r"[A-Ea-e]\d\d", (text or "").strip()))
+
+
+def eco_matches(wanted: str, eco) -> bool:
+    """Whether a position with the ECO code `eco` is of the opening `wanted`:
+    an ECO code ("B12") or a family ("Caro-Kann Defense", every code of it)."""
+    if is_eco_code(wanted):
+        return (eco or "").strip().upper() == wanted.strip().upper()
+    return eco_name(eco) == wanted
+
+
+def title(wanted) -> str:
+    """How an opening filter is named: "B12 Caro-Kann Defense", "A00", or the
+    family alone ("Caro-Kann Defense") when it takes every code of it."""
+    if not is_eco_code(wanted):
+        return wanted
+    code = wanted.strip().upper()
+    name = eco_name(code)
+    return f"{code} {name}" if name else code
 
 
 def family(opening: str) -> str:

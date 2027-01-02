@@ -461,44 +461,87 @@ def addChooseBaseFile(menu, label="Learning base: ", callback=None):
 
 # ------------------------------------------------------------------ openings of a base
 def opening_title(eco) -> str:
-    """What the opening filter shows on its button: "all" or "B12 Caro-Kann Defense"."""
+    """What the opening filter shows on its button: "all", "B12 Caro-Kann Defense"
+    or a whole family ("Caro-Kann Defense")."""
     if not eco:
         return "all"
     import opening_names
-    name = opening_names.eco_name(eco)
-    return f"{eco} {name}" if name else eco
+    return opening_names.title(eco)
+
+
+def _positions(n: int) -> str:
+    return f"{n} position{'s' if n != 1 else ''}"
 
 
 def opening_choices(base) -> list:
-    """The choices of the opening filter for a learning base: (text, eco) pairs,
-    "all" first, then each ECO code of its positions still to train, with how
-    many they are (the learned ones are left out, as in the session)."""
+    """The choices of the opening filter for a learning base, counting its
+    positions still to train (the learned ones are left out, as in the session):
+    (text, value, codes) with value None for all, an ECO code, or a family; codes
+    is the list of (text, value) under a family of more codes, else None.
+    "All openings" first, then in the order of the ECO codes each family once
+    ("Caro-Kann Defense · B10-B18 (86)", "Modern Defense · A42, B06 (75)") and
+    each code without a family ("A00 (69)")."""
+    import opening_names
     counts = {}
     for pos in (base.positions.values() if base is not None else ()):
         if not pos.skip:
-            eco = (pos.eco or "").upper()
+            eco = (pos.eco or "").strip().upper()
             counts[eco] = counts.get(eco, 0) + 1
-    total = sum(counts.values())
-    choices = [(f"All openings ({total} position{'s' if total != 1 else ''})", None)]
+    choices = [(f"All openings ({_positions(sum(counts.values()))})", None, None)]
+    families = {}                                     # family -> its codes, in ECO order
     for eco in sorted(c for c in counts if c):
-        choices.append((f"{opening_title(eco)} ({counts[eco]})", eco))
+        name = opening_names.eco_name(eco)
+        if name is None:
+            choices.append((f"{eco} ({counts[eco]})", eco, None))
+        elif name in families:
+            families[name].append(eco)
+        else:
+            families[name] = [eco]
+            choices.append((name, name, None))        # its place; filled below
+    for i, (text, value, _) in enumerate(choices):
+        codes = families.get(value) if value is not None else None
+        if codes is None:
+            continue
+        n = sum(counts[c] for c in codes)
+        if len(codes) == 1:
+            choices[i] = (f"{value} · {codes[0]} ({n})", codes[0], None)
+        else:
+            # a few codes by name ("A42, B06": a range would take the ones between)
+            span = ", ".join(codes) if len(codes) <= 3 else f"{codes[0]}-{codes[-1]}"
+            choices[i] = (f"{value} · {span} ({n})", value,
+                          [(f"All {value} ({_positions(n)})", value)]
+                          + [(f"{c} ({counts[c]})", c) for c in codes])
     return choices
 
 
+def _choice_values(choices) -> list:
+    values = []
+    for _, value, codes in choices:
+        values.append(value)
+        values.extend(v for _, v in (codes or []))
+    return values
+
+
 def addChooseOpening(menu, label="Opening: "):
-    """The opening filter of Solve positions: a button showing the chosen ECO
-    code (or all); clicked, it lists the openings of the chosen base with how
-    many positions each has. Returns a function that writes again the choice
-    on the button, and forgets a code the base (just changed) does not have."""
+    """The opening filter of Solve positions: a button showing the chosen opening
+    (or all); clicked, it lists the openings of the chosen base by family, with
+    how many positions each has, and a family of more codes opens its codes.
+    Returns a function that writes again the choice on the button, and forgets
+    an opening the base (just changed) does not have."""
     from LearningBase import learningBases
 
     def refresh(*_):
         eco = positionParameters.get("eco")
         base = learningBases.get(positionParameters.get("base"))
-        if eco and base is not None and eco not in [e for _, e in opening_choices(base)]:
+        if eco and base is not None and eco not in _choice_values(opening_choices(base)):
             positionParameters["eco"] = eco = None
             state.save_user_prefs()
         button.set_title(label + opening_title(eco))
+
+    def set_choice(eco):
+        positionParameters["eco"] = eco
+        state.save_user_prefs()
+        refresh()
 
     def choose():
         base = learningBases.get(positionParameters.get("base"))
@@ -506,15 +549,31 @@ def addChooseOpening(menu, label="Opening: "):
         if base is None:
             picker.add.label("Choose the learning base first.")
         else:
-            def pick(eco):
-                positionParameters["eco"] = eco
-                state.save_user_prefs()
-                refresh()
+            def pick(value, codes):
+                if codes:                             # a family of more codes: which one
+                    if not choose_code(value, codes):
+                        return                        # Cancel: back to the families
+                else:
+                    set_choice(value)
                 picker.disable()
-            for text, eco in opening_choices(base):
-                picker.add.button(text, pick, eco)
+            for text, value, codes in opening_choices(base):
+                picker.add.button(text, pick, value, codes)
         picker.add.button("Cancel", picker.disable)
         _run_picker(picker)
+
+    def choose_code(family, codes) -> bool:
+        chosen = []
+        picker = pygame_menu.Menu(family, app.W, app.H, theme=small_font_theme)
+
+        def pick(value):
+            set_choice(value)
+            chosen.append(value)
+            picker.disable()
+        for text, value in codes:
+            picker.add.button(text, pick, value)
+        picker.add.button("Back to the openings", picker.disable)
+        _run_picker(picker)
+        return bool(chosen)
 
     button = menu.add.button(label + opening_title(positionParameters.get("eco")), choose)
     return refresh

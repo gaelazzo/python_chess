@@ -13,7 +13,8 @@ const RADICE = "../"
 const MODULI = [
   "BrainMaster.py", "GameState.py", "LearningBase.py", "Quiz.py", "UCIEngines.py", "analyzer.py", "book.py",
   "chess_com_download.py", "config.py", "exercise_guide.py", "guide_book.py", "json_helper.py",
-  "lichess_download.py", "lichess_plans.py", "move_review.py", "opening_ideas.py", "pawn_structure.py",
+  "lichess_download.py", "lichess_plans.py", "move_review.py", "opening_ideas.py", "opening_names.py",
+  "pawn_structure.py",
   "pgngamelist.py", "plan_analysis.py", "position_setup.py", "position_stats.py", "repertoire_gaps.py",
   "state.py", "syzygy_helper.py",
   "modes/__init__.py", "modes/board_session.py", "modes/common.py", "modes/endgames.py", "modes/improve.py",

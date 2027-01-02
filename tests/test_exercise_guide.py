@@ -110,14 +110,14 @@ def test_solve_positions_says_why_there_is_nothing_to_practise():
     title, lines = G.no_positions("mine", [])
     assert title == "The base mine has no positions yet" and "Improve from your games" in lines[0]
     title, lines = G.no_positions("mine", [_Pos("B01"), _Pos("C42", skip=True)], eco="c01")
-    assert title == "No position of the opening C01 in mine"
-    assert lines == ["The base has 1 position to practise, none with the ECO code C01.",
+    assert title == "No position of the opening C01 French Defense in mine"
+    assert lines == ["The base has 1 position to practise, none of that opening.",
                      "Choose Opening: all in the menu to practise them all."]
     title, lines = G.no_positions("mine", [_Pos("B01", True), _Pos("C42", True)])
     assert title == "All the 2 positions of mine are learned"
     assert "Tools > Review learned positions again" in lines[1]
     title, _ = G.no_positions("mine", [_Pos("B01", True), _Pos("C42", True)], eco="C42")
-    assert title == "The only position of the opening C42 of mine is learned"
+    assert title == "The only position of the opening C42 Petrov's Defense of mine is learned"
 
 
 def test_the_other_exercises_say_why_they_cannot_start():
@@ -141,3 +141,10 @@ def test_the_notice_fits_the_window():
                          G.no_test("course"), G.no_positions("mine", [_Pos("B01", True)] * 3)]:
         box = glc.draw_notice(title, lines)
         assert app.screen.get_rect().contains(box)
+
+
+def test_solve_positions_names_a_whole_family():
+    title, lines = G.no_positions("mine", [_Pos("B01")], eco="Caro-Kann Defense")
+    assert title == "No position of the opening Caro-Kann Defense in mine"
+    title, _ = G.no_positions("mine", [_Pos("B12", True), _Pos("B18", True), _Pos("C42")], eco="Caro-Kann Defense")
+    assert title == "All the 2 positions of the opening Caro-Kann Defense of mine are learned"

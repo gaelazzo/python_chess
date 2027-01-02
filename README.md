@@ -379,8 +379,9 @@ the repo.
 Review the positions stored in a *learning base* (typically your own mistakes).
 Parameters:
 - **Learning base**: pick the learning base;
-- **Opening**: *all*, or one of the openings of the base, listed with how many positions each has
-  (e.g. *B12 Caro-Kann Defense (24)*);
+- **Opening**: *all*, or one of the openings of the base, by family with how many positions each has
+  (e.g. *Caro-Kann Defense · B10-B18 (86)*); a family of more codes opens its codes, to take them all
+  or one of them;
 - **Start**:
   - *At the position* (default) — skips the lead-in move sequence and drops you straight onto the
     mistake-position to solve;

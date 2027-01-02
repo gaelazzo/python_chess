@@ -160,14 +160,38 @@ def test_an_eco_code_has_the_name_of_its_opening():
     assert mh.opening_title("B12") == "B12 Caro-Kann Defense" and mh.opening_title("A00") == "A00"
 
 
-def test_the_opening_filter_lists_the_openings_of_the_base_with_their_positions():
-    base = _base(("B12", False), ("B12", False), ("A00", False), ("B12", True), (None, False))
-    assert mh.opening_choices(base) == [
-        ("All openings (4 positions)", None),        # the learned one is left out, as in the session
-        ("A00 (1)", "A00"),
-        ("B12 Caro-Kann Defense (2)", "B12"),        # a position without a code is only in "all"
-    ]
-    assert mh.opening_choices(_base(("C42", False)))[0] == ("All openings (1 position)", None)
+def test_the_opening_filter_lists_the_openings_of_the_base_by_family():
+    base = _base(("B12", False), ("B12", False), ("B13", False), ("A00", False), ("C42", False),
+                 ("B12", True), (None, False))
+    choices = mh.opening_choices(base)
+    assert choices[0] == ("All openings (6 positions)", None, None)   # the learned one left out
+    assert choices[1] == ("A00 (1)", "A00", None)                     # no family: the code alone
+    text, value, codes = choices[2]
+    assert (text, value) == ("Caro-Kann Defense · B12, B13 (3)", "Caro-Kann Defense")
+    assert codes == [("All Caro-Kann Defense (3 positions)", "Caro-Kann Defense"),
+                     ("B12 (2)", "B12"), ("B13 (1)", "B13")]
+    assert choices[3] == ("Petrov's Defense · C42 (1)", "C42", None)  # one code: chosen at once
+    assert len(choices) == 4                                          # no code: only in "all"
+    assert mh.opening_choices(_base(("C42", False)))[0] == ("All openings (1 position)", None, None)
+    # codes far apart by name: a range A42-B06 would take the ones between
+    assert mh.opening_choices(_base(("A42", False), ("B06", False)))[1][0] == "Modern Defense · A42, B06 (2)"
+
+
+def test_a_family_filter_takes_every_code_of_it():
+    import opening_names as O
+    assert O.eco_matches("B12", "b12") and not O.eco_matches("B12", "B13")
+    assert O.eco_matches("Caro-Kann Defense", "B12") and O.eco_matches("Caro-Kann Defense", "B18")
+    assert not O.eco_matches("Caro-Kann Defense", "C42") and not O.eco_matches("Caro-Kann Defense", None)
+    assert mh.opening_title("Caro-Kann Defense") == "Caro-Kann Defense"
+
+
+def test_solve_keeps_only_the_positions_of_the_family(monkeypatch):
+    import analyzer
+    from types import SimpleNamespace as N
+    rows = [N(eco=e, skip=False, fen="x w", ntry=0, successful=0, severity=0) for e in ("B12", "B13", "C42")]
+    base = N(positions=dict(enumerate(rows)))
+    assert {r.eco for r in analyzer.getPositions(base, {"eco": "Caro-Kann Defense", "color": None})} == {"B12", "B13"}
+    assert [r.eco for r in analyzer.getPositions(base, {"eco": "C42", "color": None})] == ["C42"]
 
 
 def test_changing_base_forgets_an_opening_it_does_not_have(monkeypatch):

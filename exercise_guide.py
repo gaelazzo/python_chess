@@ -115,17 +115,19 @@ def no_positions(base: Optional[str], positions, eco: Optional[str] = None) -> T
         return (f"The base {base} has no positions yet",
                 ["Fill it from your games: Improve from your games, in the main menu.",
                  "Or from a PGN file: Tools > Update learning base, or Tools > Positions from a PGN file."])
-    eco = (eco or "").strip().upper()
+    eco = (eco or "").strip()
     if eco:
-        of_eco = [pos for pos in positions if pos.eco == eco]
+        import opening_names
+        of_eco = [pos for pos in positions if opening_names.eco_matches(eco, pos.eco)]
+        name = opening_names.title(eco)
         if not of_eco:
             to_do = sum(1 for pos in positions if not pos.skip)
-            return (f"No position of the opening {eco} in {base}",
-                    [f"The base has {_plural(to_do, 'position')} to practise, none with the ECO code {eco}.",
+            return (f"No position of the opening {name} in {base}",
+                    [f"The base has {_plural(to_do, 'position')} to practise, none of that opening.",
                      "Choose Opening: all in the menu to practise them all."])
         positions = of_eco
     learned = f"All the {_plural(len(positions), 'position')}"
-    where = f" of the opening {eco}" if eco else ""
+    where = f" of the opening {opening_names.title(eco)}" if eco else ""
     return (f"{learned}{where} of {base} are learned" if len(positions) > 1
             else f"The only position{where} of {base} is learned",
             ["A learned position comes back when you get it wrong elsewhere (e.g. in Study openings).",

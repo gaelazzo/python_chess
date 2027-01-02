@@ -388,8 +388,9 @@ I file `.idx` sono già nel `.gitignore` — restano locali, non finiscono nel r
 Ripassa le posizioni salvate in una *learning base* (tipicamente i tuoi errori).
 Parametri:
 - **Learning base**: scegli la learning base;
-- **Opening**: *all*, oppure una delle aperture della base, elencate col numero di posizioni di
-  ognuna (es. *B12 Caro-Kann Defense (24)*);
+- **Opening**: *all*, oppure una delle aperture della base, per famiglia col numero di posizioni di
+  ognuna (es. *Caro-Kann Defense · B10-B18 (86)*); una famiglia di più codici apre i suoi codici, per
+  prenderli tutti o uno solo;
 - **Start**:
   - *At the position* (default) — salta la sequenza di mosse che precede la posizione-errore e ti
     mostra subito la posizione da risolvere;
