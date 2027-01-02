@@ -24,10 +24,15 @@ class Panel:
     tracks any BoardScreen layout change.
     """
 
+    OFF_COLOR = (120, 120, 130)      # the grey of what a panel shows when off
+
     def __init__(self, rect_fn, title=""):
         self._rect_fn = rect_fn      # () -> p.Rect, read lazily (geometry may change)
         self.title = title
         self.visible = True
+        # What the box holds and how to show it, written in grey when it is off
+        # ("Engine off: E turns it on"); "" leaves it black (BS.set_commands).
+        self.off_text = ""
 
     @property
     def rect(self) -> p.Rect:
@@ -36,6 +41,17 @@ class Panel:
     def clear(self, screen) -> p.Rect:
         rect = self.rect
         p.draw.rect(screen, p.Color("black"), rect)
+        return rect
+
+    def off_message(self) -> str:
+        return self.off_text
+
+    def show_off(self, screen) -> p.Rect:
+        """The box when off: black, with what it holds and the key that shows it."""
+        rect = self.clear(screen)
+        text = self.off_message()
+        if text and BS.BOOKFONT is not None:
+            screen.blit(BS.BOOKFONT.render(text, True, self.OFF_COLOR), (rect.x + 5, rect.y + 5))
         return rect
 
     def render(self, screen, data) -> None:
@@ -56,9 +72,10 @@ class TextLinesPanel(Panel):
         self._font = font          # None -> BoardScreen.BOOKFONT (the default)
 
     def render(self, screen, lines) -> None:
-        rect = self.clear(screen)
         if not self.visible:
+            self.show_off(screen)
             return
+        rect = self.clear(screen)
         font = self._font or BS.BOOKFONT
         assert font is not None, "BoardScreen.init() must run before rendering panels"
         # Title: antialias off, matching the old draw* helpers.

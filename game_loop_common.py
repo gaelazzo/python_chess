@@ -136,7 +136,10 @@ def engine_callback(text) -> None:
     Invoked from UCIEngines.poll() outside the main render path, so it presents
     its own rectangle (like play_game._draw_engine)."""
     BS.engine.visible = BS.show_cpu
-    BS.engine.render(app.screen, text)
+    if BS.command_list is not None and UCIEngines.engine is not None and not UCIEngines.is_analysing():
+        BS.engine.show_off(app.screen)     # an exercise, engine just stopped: how to turn it on
+    else:
+        BS.engine.render(app.screen, text)
     p.display.update(BS.engine.rect)
 
 

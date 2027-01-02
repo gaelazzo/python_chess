@@ -82,3 +82,46 @@ def test_panel_rects_match_boardscreen_geometry():
 def test_base_panel_render_is_abstract(screen):
     with pytest.raises(NotImplementedError):
         Panel(lambda: p.Rect(0, 0, 10, 10)).render(screen, None)
+
+
+def test_a_panel_that_is_off_says_what_it_holds(screen):
+    bp = BookPanel()
+    bp.visible = False
+    bp.off_text = "Opening book moves: B shows them"
+    screen.fill((123, 123, 123))
+    bp.render(screen, ["e4"])
+    r = bp.rect
+    assert screen.get_at((r.x + 1, r.y + 1))[:3] == (0, 0, 0)      # still a black box
+    assert _row_has_ink(screen, r, 12, x_span=200)                 # with the grey line
+    bp.off_text = ""
+    bp.render(screen, ["e4"])
+    assert not _row_has_ink(screen, r, 12, x_span=200)             # no text: just black
+
+
+def test_the_exercise_keys_decide_what_the_boxes_say_when_off(monkeypatch):
+    monkeypatch.setattr(BS, "book", BookPanel())
+    monkeypatch.setattr(BS, "pgn", TextLinesPanel(lambda: p.Rect(0, 0, 10, 10)))
+    monkeypatch.setattr(BS, "engine", EnginePanel())
+    import exercise_guide as G
+    try:
+        BS.set_commands(G.COMMANDS["solve"])
+        assert "B" in BS.book.off_text and "M" in BS.pgn.off_text and "E" in BS.engine.off_text
+        assert BS.commands_rect().top == BS.DBSTATS_Y                # under the book
+        BS.set_commands(G.COMMANDS["ending"])                        # no opening book there
+        assert BS.book.off_text == "" and "M" in BS.pgn.off_text
+        assert BS.commands_rect().top == BS.BOOK_Y                   # in the book's place
+        assert BS.commands_rect().bottom == BS.SIDE_HEIGHT + BS.TOOLBAR_HEIGHT
+        BS.set_commands(None)                                        # back to the analysis
+        assert BS.book.off_text == BS.pgn.off_text == BS.engine.off_text == ""
+    finally:
+        BS.set_commands(None)
+
+
+def test_the_engine_strip_off_without_an_engine_says_where_to_choose_one(monkeypatch):
+    import UCIEngines
+    panel = EnginePanel()
+    panel.off_text = "Engine off: E turns it on"
+    monkeypatch.setattr(UCIEngines, "engine", None)
+    assert "Setup" in panel.off_message()
+    monkeypatch.setattr(UCIEngines, "engine", object())
+    assert panel.off_message() == "Engine off: E turns it on"

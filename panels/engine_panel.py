@@ -27,11 +27,18 @@ class EnginePanel(TextLinesPanel):
             self._big_font_cache = p.font.SysFont("Arial", 26, bold=True)
         return self._big_font_cache
 
+    def off_message(self) -> str:
+        import UCIEngines
+        if self.off_text and UCIEngines.engine is None:
+            return "No engine configured: Setup > Engine (main menu)"
+        return self.off_text
+
     def render(self, screen, lines) -> None:
         import UCIEngines
-        rect = self.clear(screen)
         if not self.visible:
+            self.show_off(screen)
             return
+        rect = self.clear(screen)
         font = self._font or BS.BOOKFONT
         assert font is not None, "BoardScreen.init() must run before rendering panels"
         pad = 5

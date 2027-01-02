@@ -108,10 +108,31 @@ commands = None
 command_list = None
 
 
+# What the boxes say when off, in the exercises that have the key (Endgame
+# training has no opening book, so no "B" there).
+OFF_TEXTS = {"book": ("B", "Opening book moves: B shows them"),
+             "pgn": ("M", "Next moves of the game: M shows them"),
+             "engine": ("E", "Engine off: E turns it on")}
+
+
+def commands_rect() -> p.Rect:
+    """The box of the exercise's keys: under the opening book, or in its place
+    at the top of the column when the exercise has no book (Endgame training)."""
+    with_book = command_list is not None and any(key == "B" for key, _ in command_list)
+    top = DBSTATS_Y if with_book else BOOK_Y
+    return p.Rect(DBSTATS_X, top, DBSTATS_WIDTH, SIDE_HEIGHT + TOOLBAR_HEIGHT - top)
+
+
 def set_commands(keys) -> None:
-    """Set the keys shown beside the board (None: the analysis' own panel)."""
+    """Set the keys shown beside the board (None: the analysis' own panel).
+    The boxes that are off then say what they hold and the key that shows them."""
     global command_list
     command_list = keys
+    have = {key for key, _ in keys} if keys else set()
+    for name, (key, text) in OFF_TEXTS.items():
+        panel = globals().get(name)
+        if panel is not None:
+            panel.off_text = text if key in have else ""
 
 
 # What the exercise asks now and where the player is (exercise_guide.Guide),
@@ -191,8 +212,7 @@ def init():
     task = TaskPanel(lambda: p.Rect(NAV_X, NAV_Y, NAV_WIDTH, NAV_HEIGHT),
                      task_font=p.font.SysFont("Arial", 16, True, False),
                      progress_font=p.font.SysFont("Arial", 15, False, False))
-    commands = CommandsPanel(lambda: p.Rect(DBSTATS_X, DBSTATS_Y, DBSTATS_WIDTH, DBSTATS_HEIGHT),
-                             font=p.font.SysFont("Arial", 15, False, False))
+    commands = CommandsPanel(commands_rect, font=p.font.SysFont("Arial", 15, False, False))
 
     height = SCREEN_HEIGHT
     width = SCREEN_WIDTH
@@ -526,6 +546,11 @@ def drawGameState(screen, gs, toHighlightCirclesColor, toHighlightSquareColor, s
         task.render(screen, task_guide)
     if command_list is not None:
         commands.render(screen, command_list)
+        # The engine strip of an exercise when the engine is not analysing:
+        # what it is for and how to turn it on, instead of a black box (when
+        # it analyses, the engine callback paints it).
+        if not UCIEngines.is_analysing():
+            engine.show_off(screen)
     # NB: no present here -- every caller flips after drawing (one-shot calls do
     # BS.update() right after; the loops flip once per iteration; play_game repaints
     # book/pgn/dbstats from its view-model first). Presenting here would show those

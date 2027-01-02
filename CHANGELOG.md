@@ -577,6 +577,13 @@ versionamento [semantico](https://semver.org/lang/it/).
   rispecchia se stesso. Richiede `numpy` + `Pillow`.
 
 ### Modifiche
+- **Negli esercizi i riquadri spenti dicono che cosa contengono.** Invece di
+  zone nere senza spiegazione, il riquadro del motore spento dice «Engine off: E
+  turns it on» (o dove sceglierne uno, se non c'è), quello del libro «Opening
+  book moves: B shows them» e quello delle mosse della partita «Next moves of
+  the game: M shows them», in grigio e solo negli esercizi che hanno quel
+  tasto. Nei finali, che non hanno il libro, il riquadro dei comandi sale al
+  suo posto in cima alla colonna.
 - **Tools con parole più chiare.** «Unroll PGN file» si chiama «Positions from
   a PGN file» (bottone «Add the positions»), «Unroll PGN file as lesson» si
   chiama «PGN file as a BrainMaster lesson» (bottone «Add as a lesson») e sta
