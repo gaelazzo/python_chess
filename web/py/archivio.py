@@ -189,7 +189,7 @@ def togli_base(nome):
 
 
 def ripristina_imparate(nome):
-    """Tools > Reset learned positions."""
+    """Tools > Review learned positions again."""
     n = learningBases[nome].reviveLearned()
     salva()
     return {"ok": True, "messaggio": f"{n} learned positions are back in review" if n
@@ -197,7 +197,7 @@ def ripristina_imparate(nome):
 
 
 def srotola(pgn, nome_base, bianco, come_lezione=False):
-    """Tools > Unroll PGN file (as lesson): every position of the PGN where the
+    """Tools > Positions from a PGN file (and PGN file as a BrainMaster lesson): every position of the PGN where the
     chosen colour moves becomes a position of the base, with the move of the PGN."""
     if nome_base not in learningBases:
         return {"ok": False, "messaggio": "Choose a learning base"}

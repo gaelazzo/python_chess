@@ -62,7 +62,7 @@ solo quello che nel browser va fatto in un altro modo: il disegno, il motore, la
   segnalazioni da chiudere con l'esito; il blocco e lo sblocco di un account; il registro. L'indirizzo lo fissa il sito
   (`web/sito.json`, `"catalogo"`); finché è vuoto la schermata dice che il catalogo non c'è ancora.
 - **BrainMaster**: le lezioni del servizio BrainMaster, come `modes/brainmaster.py` (vedi sotto), e la creazione di
-  un corso da una base con lezioni, come Tools → Create Course for BrainMaster.
+  un corso da una base con lezioni, come Tools → Create a BrainMaster course.
 - **Improve** e **Study advisor**: le procedure del desktop (`modes/improve.py`, `modes/study_advisor.py`), con le
   stesse impostazioni e gli stessi nomi delle basi. I nomi delle aperture accanto ai codici ECO stanno in
   `web/dati/eco.json`, fatto da `web/dati/crea_eco.py` con l'elenco aperto delle aperture di Lichess

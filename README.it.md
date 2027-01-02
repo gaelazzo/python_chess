@@ -138,7 +138,7 @@ il wizard orchestra tutti i passaggi delle Ricette A/B in automatico.*
   mossa giusta. *(Il colore che giochi viene dedotto automaticamente dal contenuto del
   PGN — vedi §3.6.)*
 - **(In alternativa) trasformalo in base di studio** — Tools → Create learning base
-  (es. `apertura_x`) → Tools → **Unroll PGN file** (*PGN file* + *You play* il tuo colore
+  (es. `apertura_x`) → Tools → **Positions from a PGN file** (*PGN file* + *You play* il tuo colore
   + *Learning base*) → poi ripassala con **Solve positions**.
 
 ### Ricetta C — Analizzare una partita con varianti e annotazioni
@@ -152,8 +152,8 @@ il wizard orchestra tutti i passaggi delle Ricette A/B in automatico.*
 ### Ricetta D — Lezioni a ripetizione spaziata (BrainMaster)
 *(Richiede l'indirizzo di BrainMaster in Setup.)*
 1. Crea una learning base (Ricetta A o B).
-2. Tools → **Create Course for BrainMaster** → *Learning base* → **Create** (registra la
-   base come corso). *(In alternativa: Tools → Unroll PGN file as lesson.)*
+2. Tools → **Create a BrainMaster course** → *Learning base* → **Create** (registra la
+   base come corso). *(In alternativa: Tools → PGN file as a BrainMaster lesson.)*
 3. Menu principale → **BrainMaster lessons** → scegli il corso → **Exercise**: il servizio
    decide quali posizioni riproporti e quando.
 
@@ -387,8 +387,9 @@ I file `.idx` sono già nel `.gitignore` — restano locali, non finiscono nel r
 
 Ripassa le posizioni salvate in una *learning base* (tipicamente i tuoi errori).
 Parametri:
-- **Only one opening (ECO code, optional)**: filtra per codice di apertura;
 - **Learning base**: scegli la learning base;
+- **Opening**: *all*, oppure una delle aperture della base, elencate col numero di posizioni di
+  ognuna (es. *B12 Caro-Kann Defense (24)*);
 - **Start**:
   - *At the position* (default) — salta la sequenza di mosse che precede la posizione-errore e ti
     mostra subito la posizione da risolvere;
@@ -806,9 +807,9 @@ partite di Chess.com o Lichess, *Improve from your games* nel menu principale fa
 | **Download Lichess games** | Stessa logica per le partite lichess (API `/api/games/user/{user}`, parametro `since` per l'incrementale). Lo **stesso file PGN può contenere partite di entrambe le fonti** (Chess.com + lichess): dedup per signature URL, append-only. |
 | **Create learning base** | Crea una nuova learning base vuota: il nome, le mosse analizzate per partita, la soglia d'errore (centesimi di pedone persi), i secondi del motore per mossa e se le mosse del libro di aperture non sono mai errori. |
 | **Update learning base** | Analizza le partite di un *player* in un PGN **qualsiasi** e **registra gli errori** nella base scelta. Per le tue partite Chess.com / Lichess conviene *Improve from your games* (le scarica e ti porta alla pratica); questo comando serve per ciò che quello non copre: partite dal vivo, un PGN importato, le partite di un avversario, una base con parametri tuoi. **Incrementale**: la base conserva, per ogni nome giocatore, la data dell'ultima partita analizzata e legge solo quelle successive — se non c'è niente di nuovo te lo dice e si ferma. La **barra N/M** conta le partite da analizzare davvero, non la dimensione del file. |
-| **Reset learned positions** | Riporta nel ripasso locale tutte le posizioni "imparate" della base scelta: azzera il flag `skip` e la `serie`, **mantenendo tutto lo storico dei tentativi**. Non distruttivo e solo locale (BrainMaster mantiene il suo scheduling). Riporta quante posizioni sono state riattivate. |
-| **Unroll PGN file** | Trasforma un PGN in un insieme di **posizioni** dentro una learning base. |
-| **Unroll PGN file as lesson** | Come sopra, ma come **lezione** (per il ripasso/BrainMaster). |
+| **Review learned positions again** | Riporta nel ripasso locale tutte le posizioni "imparate" della base scelta: azzera il flag `skip` e la `serie`, **mantenendo tutto lo storico dei tentativi**. Non distruttivo e solo locale (BrainMaster mantiene il suo scheduling). Riporta quante posizioni sono state riattivate. |
+| **Positions from a PGN file** | Trasforma un PGN in un insieme di **posizioni** dentro una learning base. |
+| **PGN file as a BrainMaster lesson** | Come sopra, ma come **lezione** (per il ripasso/BrainMaster). |
 | **Positions from a book** | Per studiare un **libro di scacchi tuo**. Scansioni le pagine, o le fotografi col telefono (anche storte, in prospettiva, con la pagina che si incurva verso la rilegatura: i diagrammi vengono raddrizzati), e metti i file (JPG, PNG o PDF scansionato) nella cartella del libro, in `book_scans/<nome del libro>` (*Open the book's folder* la crea e la apre). Poi *Read the pages* mostra un diagramma alla volta, accanto alla sua immagine con la didascalia. Controlli la posizione (in giallo le caselle lette con poco margine, in arancione i pezzi che il libro non ha ancora mostrato) e il tratto, proposto dal motore. Il motore propone la mossa, oppure giochi tu quella del libro. La posizione va nella learning base col nome del libro, da allenare con *Solve positions*. Il primo diagramma di un libro lo imposti tu; da lì il programma impara come quel libro stampa i pezzi, e i seguenti si correggono poco o niente. Puoi aggiungere pagine dopo: la lettura riprende da dove si era fermata. Tutto in locale. |
 
 ### Setup
@@ -843,7 +844,7 @@ l'elenco delle voci disponibili — utile per copiare la sostringa giusta.
 
 - **Learning base** — un archivio di posizioni da studiare con le statistiche dei tuoi
   tentativi. Vedi l'appendice tecnica per il formato. Tipicamente contiene i tuoi errori
-  (creata con *Update learning base*) o posizioni estratte da partite (*Unroll PGN*).
+  (creata con *Update learning base*) o posizioni estratte da partite (*Positions from a PGN file*).
 - **BrainMaster** — servizio esterno (AI) che propone le posizioni da ripassare con
   ripetizione spaziata; richiede l'indirizzo di BrainMaster e l'id studente (Setup).
 - **ECO** — codice standard che identifica un'apertura (es. `C42`); usato per filtrare.

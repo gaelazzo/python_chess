@@ -26,7 +26,7 @@ No manual editing of the CSVs — the files are managed by the program:
 - **Tools → Create learning base**: creates an empty base.
 - **Tools → Update learning base**: the engine analyses a PGN, finds the
   blunders and adds them.
-- **Tools → Unroll PGN file**: turns every position of a PGN into an entry
+- **Tools → Positions from a PGN file**: turns every position of a PGN into an entry
   of the base (handy to drill a complete opening).
 - **Improve from your games** (wizard): automatic orchestration of
   download + analysis + creation of `<user>_tactics` and `<user>_openings`.

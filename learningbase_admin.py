@@ -136,7 +136,7 @@ def resetLearned():
     n = learningBase.reviveLearned()
     app.main_background()
     BS.drawEndGameText(app.screen, None,
-                       f"Revived {n} learned position(s) in '{learningBaseName}'")
+                       f"{n} learned position(s) of '{learningBaseName}' back in review")
     BS.update()
     app.delay(2)
     return
@@ -155,10 +155,12 @@ def unrollPgnAsLesson():
 
     learningBaseName = positionParameters.get("base", None)
     learningBase = learningBases.get(learningBaseName, None)
-    analyzer.unrollPgn_as_lesson(pgnFileName+".pgn", learningBase, positionParameters.get("color", "w")=="w")
-        
+    added = analyzer.unrollPgn_as_lesson(pgnFileName+".pgn", learningBase, positionParameters.get("color", "w")=="w")
+
     app.main_background()
-    BS.drawEndGameText(app.screen, None, f"Unroll {pgnFileName} as a lesson done")
+    BS.drawEndGameText(app.screen, None,
+                       f"{pgnFileName} added to '{learningBaseName}' as a lesson" if added
+                       else f"The lesson {pgnFileName} is already in '{learningBaseName}': nothing added")
     BS.update()
     app.delay(2)
     return
@@ -176,9 +178,9 @@ def unrollPGN():
     learningBaseName = positionParameters.get("base", None)
     learningBase = learningBases.get(learningBaseName, None)
     analyzer.unrollPgn(pgnFileName+".pgn", learningBase, positionParameters.get("color", "w")=="w")
-        
+
     app.main_background()
-    BS.drawEndGameText(app.screen, None, "Unroll done")
+    BS.drawEndGameText(app.screen, None, f"Positions of {pgnFileName} added to '{learningBaseName}'")
     BS.update()
     app.delay(2)
     return

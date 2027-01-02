@@ -331,7 +331,7 @@ def mainMenu(width,height, test: bool = False) -> None:
         CreateCourseMenu = pygame_menu.Menu(
             height=height,
             theme=pygame_menu.themes.THEME_BLUE,
-            title='Create Course for BrainMaster',
+            title='Create a BrainMaster course',
             width=width
         )
         add_menu_intro(CreateCourseMenu,
@@ -388,7 +388,7 @@ def mainMenu(width,height, test: bool = False) -> None:
     )
     add_menu_intro(createBaseMenu,
         "Creates an empty learning base, with the way its games will be analysed. "
-        "Fill it with Update learning base or Unroll PGN file.")
+        "Fill it with Update learning base or Positions from a PGN file.")
     createBaseMenu.add.text_input('Base name: ', default=positionParameters["filename"] or "",onchange=make_updater("filename",str,positionParameters))
     createBaseMenu.add.text_input('Moves analysed per game: ', default=positionParameters["movesToAnalyze"] or "",onchange=make_updater("movesToAnalyze",int,positionParameters))
     createBaseMenu.add.text_input('Mistake from (centipawns lost): ', default=positionParameters["blunderValue"] or "", onchange=make_updater("blunderValue",int,positionParameters))
@@ -401,22 +401,22 @@ def mainMenu(width,height, test: bool = False) -> None:
     resetLearnedMenu = pygame_menu.Menu(
         height=height,
         theme=pygame_menu.themes.THEME_BLUE,
-        title='Reset learned positions',
+        title='Review learned positions again',
         width=width
     )
     add_menu_intro(resetLearnedMenu,
-        "Bring every \"Learned\" position in a base back into local review: "
-        "clears the learned flag (and resets the streak), keeping all attempt "
-        "history. Non-destructive and local only -- BrainMaster keeps its own "
-        "scheduling. Choose the base, then press Reset.")
+        "A position you have learned no longer comes up in Solve positions. "
+        "This brings back every learned position of a base, so you practise "
+        "them all again; the history of your attempts stays. Only on this "
+        "computer: BrainMaster keeps its own.")
     addChooseBaseFile(resetLearnedMenu)
-    resetLearnedMenu.add.button('Reset', resetLearned)
+    resetLearnedMenu.add.button('Bring them back', resetLearned)
 
 
     unrollPGNMenu = pygame_menu.Menu(
         height=height,
         theme=pygame_menu.themes.THEME_BLUE,
-        title='Unroll PGN file',
+        title='Positions from a PGN file',
         width=width
     )
     add_menu_intro(unrollPGNMenu,
@@ -427,23 +427,23 @@ def mainMenu(width,height, test: bool = False) -> None:
     unrollPGNMenu.add.selector('You play: ', [("White", "0"), ("Black", "1")], default=default_color_index if default_color_index<2 else 0, onchange=setColorIndex) 
     addChooseBaseFile(unrollPGNMenu)
 
-    unrollPGNMenu.add.button('Unroll', unrollPGN)
+    unrollPGNMenu.add.button('Add the positions', unrollPGN)
 
 
     unrollPGNMenuAsLesson = pygame_menu.Menu(
         height=height,
         theme=pygame_menu.themes.THEME_BLUE,
-        title='Unroll PGN file as lesson',
+        title='PGN file as a BrainMaster lesson',
         width=width
     )
     add_menu_intro(unrollPGNMenuAsLesson,
-        "Like Unroll PGN file, and the positions of the file also become a "
-        "lesson of the base, named as the file, for a BrainMaster course.")
+        "Like Positions from a PGN file, and the positions of the file also "
+        "become a lesson of the base, named as the file, for a BrainMaster course.")
     addChoosePGNFile(unrollPGNMenuAsLesson)
     unrollPGNMenuAsLesson.add.selector('You play: ', [("White", "0"), ("Black", "1")], default=default_color_index if default_color_index<2 else 0, onchange=setColorIndex) 
     addChooseBaseFile(unrollPGNMenuAsLesson)
 
-    unrollPGNMenuAsLesson.add.button('Unroll as lesson', unrollPgnAsLesson)
+    unrollPGNMenuAsLesson.add.button('Add as a lesson', unrollPgnAsLesson)
 
 
     chessComMenu = pygame_menu.Menu(
@@ -616,15 +616,16 @@ def mainMenu(width,height, test: bool = False) -> None:
     add_heading(toolsMenu, "Learning bases (the positions of Solve positions)")
     toolsMenu.add.button("Create learning base", createBaseMenu)
     toolsMenu.add.button('Update learning base', updateLearningBaseMenu)
-    toolsMenu.add.button('Unroll PGN file', unrollPGNMenu)
-    toolsMenu.add.button('Unroll PGN file as lesson', unrollPGNMenuAsLesson)
-    toolsMenu.add.button('Reset learned positions', resetLearnedMenu)
+    toolsMenu.add.button('Positions from a PGN file', unrollPGNMenu)
+    toolsMenu.add.button('Review learned positions again', resetLearnedMenu)
     add_heading(toolsMenu, "Books")
     bookImportMenu = buildBookImportMenu(width, height)
     toolsMenu.add.button('Positions from a book', bookImportMenu)
+    # The lessons of a base are for a BrainMaster course: beside it.
+    add_heading(toolsMenu, "BrainMaster")
+    toolsMenu.add.button('PGN file as a BrainMaster lesson', unrollPGNMenuAsLesson)
     if CreateCourseMenu:
-        add_heading(toolsMenu, "BrainMaster")
-        toolsMenu.add.button('Create Course for BrainMaster', CreateCourseMenu)
+        toolsMenu.add.button('Create a BrainMaster course', CreateCourseMenu)
 
 
     app.main_menu = pygame_menu.Menu('Hires Chess Trainer', width, height,

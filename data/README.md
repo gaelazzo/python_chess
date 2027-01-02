@@ -26,7 +26,7 @@ Niente editing manuale dei CSV — i file sono gestiti dal programma:
 - **Tools → Create learning base**: crea una base vuota.
 - **Tools → Update learning base**: il motore analizza un PGN, trova i
   blunder e li aggiunge.
-- **Tools → Unroll PGN file**: trasforma ogni posizione di un PGN in una
+- **Tools → Positions from a PGN file**: trasforma ogni posizione di un PGN in una
   voce della base (utile per drillare un'apertura completa).
 - **Migliora dalle tue partite** (wizard): orchestrazione automatica di
   download + analisi + creazione di `<utente>_tactics` e

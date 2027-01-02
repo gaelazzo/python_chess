@@ -112,10 +112,10 @@ def test_solve_positions_says_why_there_is_nothing_to_practise():
     title, lines = G.no_positions("mine", [_Pos("B01"), _Pos("C42", skip=True)], eco="c01")
     assert title == "No position of the opening C01 in mine"
     assert lines == ["The base has 1 position to practise, none with the ECO code C01.",
-                     "Clear Only one opening in the menu to practise them all."]
+                     "Choose Opening: all in the menu to practise them all."]
     title, lines = G.no_positions("mine", [_Pos("B01", True), _Pos("C42", True)])
     assert title == "All the 2 positions of mine are learned"
-    assert "Tools > Reset learned positions" in lines[1]
+    assert "Tools > Review learned positions again" in lines[1]
     title, _ = G.no_positions("mine", [_Pos("B01", True), _Pos("C42", True)], eco="C42")
     assert title == "The only position of the opening C42 of mine is learned"
 

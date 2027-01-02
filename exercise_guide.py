@@ -106,7 +106,7 @@ def _plural(n: int, word: str) -> str:
 
 def no_positions(base: Optional[str], positions, eco: Optional[str] = None) -> Tuple[str, List[str]]:
     """Solve positions with nothing to practise. `positions`: those of the base
-    (with .eco and .skip, skip = learned); `eco`: the "Only one opening" filter."""
+    (with .eco and .skip, skip = learned); `eco`: the Opening filter of the menu."""
     if not base:
         return ("No learning base chosen",
                 ["Choose one in the Solve positions menu (Learning base).", _MAKE_BASE])
@@ -114,7 +114,7 @@ def no_positions(base: Optional[str], positions, eco: Optional[str] = None) -> T
     if not positions:
         return (f"The base {base} has no positions yet",
                 ["Fill it from your games: Improve from your games, in the main menu.",
-                 "Or from a PGN file: Tools > Update learning base, or Tools > Unroll PGN file."])
+                 "Or from a PGN file: Tools > Update learning base, or Tools > Positions from a PGN file."])
     eco = (eco or "").strip().upper()
     if eco:
         of_eco = [pos for pos in positions if pos.eco == eco]
@@ -122,14 +122,14 @@ def no_positions(base: Optional[str], positions, eco: Optional[str] = None) -> T
             to_do = sum(1 for pos in positions if not pos.skip)
             return (f"No position of the opening {eco} in {base}",
                     [f"The base has {_plural(to_do, 'position')} to practise, none with the ECO code {eco}.",
-                     "Clear Only one opening in the menu to practise them all."])
+                     "Choose Opening: all in the menu to practise them all."])
         positions = of_eco
     learned = f"All the {_plural(len(positions), 'position')}"
     where = f" of the opening {eco}" if eco else ""
     return (f"{learned}{where} of {base} are learned" if len(positions) > 1
             else f"The only position{where} of {base} is learned",
             ["A learned position comes back when you get it wrong elsewhere (e.g. in Study openings).",
-             "To practise them all again now: Tools > Reset learned positions."])
+             "To practise them all again now: Tools > Review learned positions again."])
 
 
 def no_file(kind: str, name: Optional[str], folder: str) -> Tuple[str, List[str]]:

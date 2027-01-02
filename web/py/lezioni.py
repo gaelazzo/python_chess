@@ -1,4 +1,4 @@
-"""BrainMaster lessons (modes/brainmaster.py) and Create Course for BrainMaster
+"""BrainMaster lessons (modes/brainmaster.py) and Create a BrainMaster course
 (learningbase_admin.createCourse, BrainMaster.add_to_BrainMaster).
 
 The calls to the BrainMaster service are those of the desktop's BrainMaster.py
@@ -448,11 +448,11 @@ async def esci():
 
 
 # --------------------------------------------------------------------------- #
-# Create Course for BrainMaster (Tools on the desktop)
+# Create a BrainMaster course (Tools on the desktop)
 # --------------------------------------------------------------------------- #
 async def crea_corso(base):
     """BrainMaster.add_to_BrainMaster: the base becomes a course, its lessons
-    (lessons_<base>.json, from Unroll as lesson) the course's lessons, each
+    (lessons_<base>.json, from PGN file as a BrainMaster lesson) the course's lessons, each
     position a question. What is already on the service is left as it is, so
     running it again adds only what is new."""
     if not indirizzo():

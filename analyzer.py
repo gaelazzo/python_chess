@@ -555,13 +555,16 @@ def unrollPgn(pgnFileName:str, learningBase:LearningBase, colorToAnalyze:bool):
     Quiz.makeQuizzes_by_ECO(learningBase)
 
 
-def unrollPgn_as_lesson(pgnFileName:str, learningBase:LearningBase, colorToAnalyze:bool):
+def unrollPgn_as_lesson(pgnFileName:str, learningBase:LearningBase, colorToAnalyze:bool) -> bool:
     """
         Unrolls a pgn file and adds all positions to the learning base
         Args:
             pgnFileName: the name of the pgn file to unroll
             playerName: the name of the player to analyze
             learningBase: the learning base to update
+        Returns:
+            False when the base already has a lesson with the name of the
+            file (nothing is added), True otherwise
     """
     lessonName, _ = os.path.splitext(pgnFileName)  
     fName = os.path.join(DATA_FOLDER, f"lessons_{learningBase.filename}.json")
@@ -573,7 +576,7 @@ def unrollPgn_as_lesson(pgnFileName:str, learningBase:LearningBase, colorToAnaly
         # 🔎 Check: if lessonName is already present → warn and stop
         if lessonName in oldQuizNames.values():
             print(f"[WARNING] Lesson '{lessonName}' already present, no action taken.")
-            return
+            return False
     else:
         oldQuizNames = {}
 
@@ -581,6 +584,7 @@ def unrollPgn_as_lesson(pgnFileName:str, learningBase:LearningBase, colorToAnaly
     pg.unroll(colorToAnalyze) 
     pg.learningBase.save()
     Quiz.assign_unnamed_quizzes(oldQuizNames, learningBase, lessonName)
+    return True
     
 
 # skip 8600, all_pgn-pgn

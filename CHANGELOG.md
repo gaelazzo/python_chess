@@ -577,6 +577,17 @@ versionamento [semantico](https://semver.org/lang/it/).
   rispecchia se stesso. Richiede `numpy` + `Pillow`.
 
 ### Modifiche
+- **Tools con parole più chiare.** «Unroll PGN file» si chiama «Positions from
+  a PGN file» (bottone «Add the positions»), «Unroll PGN file as lesson» si
+  chiama «PGN file as a BrainMaster lesson» (bottone «Add as a lesson») e sta
+  sotto il titolo BrainMaster, «Reset learned positions» si chiama «Review
+  learned positions again» (bottone «Bring them back», con una spiegazione più
+  semplice), «Create Course for BrainMaster» si chiama «Create a BrainMaster
+  course». I messaggi alla fine dicono che cosa è stato fatto («Positions of X
+  added to 'base'») invece di «Unroll done»; se la lezione c'è già nella base,
+  lo dice invece di dire «fatto» senza aggiungere niente. L'avviso «nessuna
+  posizione di quell'apertura» di Solve dice di scegliere «Opening: all»: il
+  campo da svuotare non c'è più.
 - **Improve from your games: prima il sito, poi il suo utente.** Il campo
   «Site» viene per primo e sotto compare solo il nome utente di quel sito
   (tutti e due con «Both»), invece di due campi di cui uno veniva ignorato. Il

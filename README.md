@@ -137,7 +137,7 @@ the wizard automates the steps that Recipes A/B do by hand.*
   → **Play**: the computer plays the stored lines and you must find the right move.
   *(The colour you play is auto-detected from the PGN content — see §3.6.)*
 - **(Alternatively) turn it into a study base** — Tools → Create learning base (e.g. `opening_x`)
-  → Tools → **Unroll PGN file** (*PGN file* + *You play* your colour + *Learning base*) → then
+  → Tools → **Positions from a PGN file** (*PGN file* + *You play* your colour + *Learning base*) → then
   review it with **Solve positions**.
 
 ### Recipe C — Analysing a game with variations and annotations
@@ -151,8 +151,8 @@ the wizard automates the steps that Recipes A/B do by hand.*
 ### Recipe D — Spaced-repetition lessons (BrainMaster)
 *(Requires the BrainMaster address in Setup.)*
 1. Create a learning base (Recipe A or B).
-2. Tools → **Create Course for BrainMaster** → *Learning base* → **Create** (registers the
-   base as a course). *(Alternatively: Tools → Unroll PGN file as lesson.)*
+2. Tools → **Create a BrainMaster course** → *Learning base* → **Create** (registers the
+   base as a course). *(Alternatively: Tools → PGN file as a BrainMaster lesson.)*
 3. Main menu → **BrainMaster lessons** → choose the course → **Exercise**: the service decides
    which positions to serve you and when.
 
@@ -378,8 +378,9 @@ the repo.
 
 Review the positions stored in a *learning base* (typically your own mistakes).
 Parameters:
-- **Only one opening (ECO code, optional)**: filter by opening code;
 - **Learning base**: pick the learning base;
+- **Opening**: *all*, or one of the openings of the base, listed with how many positions each has
+  (e.g. *B12 Caro-Kann Defense (24)*);
 - **Start**:
   - *At the position* (default) — skips the lead-in move sequence and drops you straight onto the
     mistake-position to solve;
@@ -794,10 +795,10 @@ your own Chess.com or Lichess games, *Improve from your games* in the main menu 
 | **Download Lichess games** | Same logic for lichess games (API `/api/games/user/{user}`, `since` parameter for the incremental). The **same PGN file can hold games from both sources** (Chess.com + lichess): dedup by URL signature, append-only. |
 | **Create learning base** | Create a new, empty learning base: its name, the moves analysed per game, the mistake threshold (centipawns lost), the engine seconds per move, and whether opening book moves are never mistakes. |
 | **Update learning base** | Analyse a *player*'s games in **any** PGN and **record the mistakes** into the chosen base. For your Chess.com / Lichess games prefer *Improve from your games* (it downloads them and takes you to practice); this one is for what that cannot reach: over-the-board games, an imported PGN, an opponent's games, a base with your own parameters. **Incremental**: the base stores, per player name, the date of the last game analysed, and only the games after it are read — if there is nothing new it says so and stops. **Progress bar** N/M counts the games actually to analyse, not the size of the file. |
-| **Reset learned positions** | Bring every "Learned" position in the chosen base back into local review: clears the `skip` flag and resets `serie`, **keeping all attempt history**. Non-destructive and local only (BrainMaster keeps its own scheduling). Reports how many positions were revived. |
-| **Unroll PGN file** | Turn a PGN into a set of **positions** inside a learning base. |
-| **Unroll PGN file as lesson** | Same, but as a **lesson** (for review / BrainMaster). |
-| **Create Course for BrainMaster** | Register a learning base as a BrainMaster **course** *(if the BrainMaster address is set in Setup)*. |
+| **Review learned positions again** | Bring every "Learned" position in the chosen base back into local review: clears the `skip` flag and resets `serie`, **keeping all attempt history**. Non-destructive and local only (BrainMaster keeps its own scheduling). Reports how many positions were revived. |
+| **Positions from a PGN file** | Turn a PGN into a set of **positions** inside a learning base. |
+| **PGN file as a BrainMaster lesson** | Same, but as a **lesson** (for review / BrainMaster). |
+| **Create a BrainMaster course** | Register a learning base as a BrainMaster **course** *(if the BrainMaster address is set in Setup)*. |
 | **Positions from a book** | Study a **chess book you own**. Scan its pages, or photograph them with your phone (turned, in perspective, the page bending toward the spine are fine: the diagrams are straightened), and put the files (JPG, PNG or a scanned PDF) in the book's folder, `book_scans/<book name>` (*Open the book's folder* creates and opens it). Then *Read the pages* shows one diagram at a time, next to its picture and caption. You check the position (yellow: squares read with little margin; orange: pieces the book has not shown yet) and the side to move, which the engine guesses. The engine proposes the move, or you play the book's. The position goes into the learning base named as the book, for *Solve positions*. You set up the first diagram of a book yourself; from it the trainer learns how that book prints the pieces, and the next ones need few corrections or none. You can add pages later: reading goes on from where it stopped. Everything runs locally. |
 
 ### Setup
@@ -833,7 +834,7 @@ substring.
 
 - **Learning base** — a store of positions to study, with the statistics of your attempts.
   See the technical appendix for the format. It typically holds your mistakes (created via
-  *Update learning base*) or positions extracted from games (*Unroll PGN*).
+  *Update learning base*) or positions extracted from games (*Positions from a PGN file*).
 - **BrainMaster** — an external (AI) service that proposes positions to review with spaced
   repetition; requires the BrainMaster address and a student id (Setup).
 - **ECO** — the standard code identifying an opening (e.g. `C42`); used for filtering.

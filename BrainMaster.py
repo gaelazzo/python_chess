@@ -441,7 +441,7 @@ def unlock_new_lesson(id_course:str)->str:
     lessons_file = os.path.join(DATA_FOLDER, f"lessons_{id_course}.json")
     if not os.path.exists(lessons_file):
         # The lessons of a course are known only where the course was created
-        # (Create Course for BrainMaster): elsewhere there is nothing to unlock.
+        # (Create a BrainMaster course): elsewhere there is nothing to unlock.
         print(f"Course: {id_course} has no {os.path.basename(lessons_file)} here: no lesson to unlock")
         return None
 

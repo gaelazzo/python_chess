@@ -210,6 +210,16 @@ def test_create_course_as_the_desktop(servizio, cartelle):
                                           "(0 lessons and 0 questions added)"}
 
 
+def test_a_lesson_already_in_the_base_is_not_added_again(cartelle):
+    """The desktop says so instead of «done» (PGN file as a BrainMaster lesson)."""
+    import analyzer
+    scrivi_pgn(cartelle / "pgn", "Italian.pgn", '[Event "r"]\n\n1. e4 e5 2. Nf3 *\n')
+    archivio.crea_base("c")
+    base = archivio.learningBases["c"]
+    assert analyzer.unrollPgn_as_lesson("Italian.pgn", base, True) is True
+    assert analyzer.unrollPgn_as_lesson("Italian.pgn", base, True) is False
+
+
 def test_stop_during_create_course(servizio, cartelle, pagina):
     scrivi_pgn(cartelle / "pgn", "Italian.pgn", '[Event "r"]\n\n1. e4 e5 2. Nf3 *\n')
     archivio.crea_base("c")
