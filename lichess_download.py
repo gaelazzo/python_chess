@@ -114,7 +114,7 @@ def load(user_name: str, output_file: str, color: Optional[str] = None,
     Returns the number of games actually added, or None on error.
     """
     if not user_name:
-        print("No lichess player set: fill in the 'player:' field first.")
+        print("No lichess player set: fill in the Player field first.")
         return None
     output_path = os.path.join(pgngamelist.PGN_FOLDER, output_file)
     os.makedirs(pgngamelist.PGN_FOLDER, exist_ok=True)
@@ -154,7 +154,7 @@ def load(user_name: str, output_file: str, color: Optional[str] = None,
     if not response.ok:
         print(f"lichess API error: {response.status_code} {response.reason}")
         if response.status_code == 404:
-            print(f"  (lichess user '{user_name}' not found -- check the 'player:' field)")
+            print(f"  (lichess user '{user_name}' not found -- check the Player field)")
         return None
 
     pgn_text = response.text

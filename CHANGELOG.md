@@ -7,6 +7,23 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Menu più chiari** (`chessMain.py`, `menu_helpers.py`, `modes/improve.py`,
+  `book_import.py`, `modes/study_advisor.py`): le voci sono parole e non nomi
+  del codice (*Moves analysed per game* invece di movesToAnalyze, *BrainMaster
+  address* invece di base_url, *Player* invece di player:); il file scelto sta
+  sul suo bottone («Learning base: hires_openings», «Repertoire: …», «Course:
+  none (click to choose)») invece di un bottone «Choose …» col nome sotto, che
+  sembrava un altro bottone; ogni cursore dice il suo valore nel nome («Moves
+  shown after the answer: 4»); i termini oscuri sono spiegati o cambiati
+  (*Lead-in moves: Skip/Replay* → *Start: At the position / Replay the moves
+  before it*; *Focus* → *Look for*, *Accuracy* → *Analysis*, con una riga che
+  li spiega; *ECO (optional)* → *Only one opening (ECO code, optional)*); i
+  titoli dei menu sono quelli dei bottoni che li aprono; Tools è diviso in
+  gruppi (partite da internet, learning base, libri, BrainMaster) e dice che
+  per le proprie partite basta *Improve from your games*; **Setup** è nel menu
+  principale, a gruppi; i testi lunghi (Positions from a book, Update learning
+  base) sono passi numerati o righe brevi, e i menu che non dicevano niente
+  hanno una riga che spiega che cosa fanno.
 - **Negli esercizi, i tasti accanto alla scacchiera**: nella colonna di destra
   un riquadro **Commands** elenca i tasti dell'esercizio con quello che fanno
   (H la soluzione, N la prossima, + altre mosse, E B M i pannelli, le copie,

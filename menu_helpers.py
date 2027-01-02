@@ -30,7 +30,8 @@ def add_menu_intro(menu: pygame_menu.Menu, text: str) -> None:
 
     Tells the user what the mode does -- and where it leads -- before they start
     configuring it. Call this right after creating the menu, before any other
-    widget, so the box sits above the menu's own controls.
+    widget, so the box sits above the menu's own controls. Each line of `text`
+    starts a new line in the box (the steps of a tool: "1. ...", "2. ...").
     """
     menu.add.label(
         text,
@@ -43,6 +44,52 @@ def add_menu_intro(menu: pygame_menu.Menu, text: str) -> None:
         selectable=False,
     )
     menu.add.vertical_margin(8)
+
+
+def add_heading(menu: pygame_menu.Menu, text: str) -> None:
+    """A small heading over a group of entries (Tools, Setup)."""
+    menu.add.vertical_margin(6)
+    menu.add.label(text, font_size=17, font_color=(40, 70, 120), selectable=False)
+
+
+class _Titled:
+    """A choice button whose title is a fixed label followed by the thing
+    chosen ("Learning base: hires_openings"): the choosers call set_title with
+    the name only, as they did with the old label under the button."""
+
+    def __init__(self, widget, label: str):
+        self.widget = widget
+        self.label = label
+
+    def set_title(self, name) -> None:
+        self.widget.set_title(choice_title(self.label, name))
+
+
+def choice_title(label: str, name) -> str:
+    """"Learning base: hires_openings", or what to do when nothing is chosen."""
+    return f"{label}{name}" if name else f"{label}none (click to choose)"
+
+
+def add_choice(menu: pygame_menu.Menu, label: str, current, action, labels: list):
+    """One button for a choice: it shows what is chosen and, clicked, lets you
+    change it (it was a "Choose ..." button with the name under it, which looked
+    like another button)."""
+    button = menu.add.button(choice_title(label, current), action)
+    labels.append(_Titled(button, label))
+    return button
+
+
+def value_slider(menu: pygame_menu.Menu, title: str, default, onchange=None,
+                 value_format=lambda x: str(int(round(x, 0))), **kwargs):
+    """A slider whose title says its value ("Moves shown after the answer: 3"):
+    pygame_menu writes the value only while the slider is selected."""
+    def changed(value, *_):
+        slider.set_title(f"{title}: {value_format(value)}")
+        if onchange:
+            onchange(value)
+    slider = menu.add.range_slider(f"{title}: {value_format(default)}", default=default,
+                                   onchange=changed, value_format=value_format, **kwargs)
+    return slider
 
 
 def typing_in(menu: pygame_menu.Menu) -> bool:
@@ -337,13 +384,8 @@ def addChooseCourse(menu):
     Adds a button to the menu that allows the user to choose a BrainMaster course.
     The button will open a file selector dialog and update the positionParameters["base"] variable with the selected course.
     '''
-    labels = []    
-    choose_course = make_choose_course(labels)
-    chooseCourse = menu.add.button('Choose BrainMaster course', choose_course)
-    default_value = state.id_course
-    label = menu.add.button(default_value, choose_course, font_size=20, background_color=None, 
-                            selection_effect=pygame_menu.widgets.NoneSelection())
-    labels.append(label)
+    labels = []
+    add_choice(menu, "Course: ", state.id_course, make_choose_course(labels), labels)
 
 
 def make_base_selector(key, labels, callback=None):
@@ -404,7 +446,7 @@ def make_base_selector(key, labels, callback=None):
     return choose
 
 
-def addChooseBaseFile(menu):
+def addChooseBaseFile(menu, label="Learning base: "):
     '''
     Adds a button to the menu that allows the user to choose a base file.
     The button opens a small pygame_menu listing only base_*.json files from
@@ -412,12 +454,7 @@ def addChooseBaseFile(menu):
     positionParameters["base"] with the selected one.
     '''
     labels = []
-    chooseBaseFile = make_base_selector("base", labels)
-    menu.add.button('Choose base file', chooseBaseFile)
-    default_value = str(positionParameters.get("base", "No selection"))
-    label = menu.add.button(default_value, chooseBaseFile, font_size=20, background_color=None,
-                            selection_effect=pygame_menu.widgets.NoneSelection())
-    labels.append(label)
+    add_choice(menu, label, positionParameters.get("base"), make_base_selector("base", labels), labels)
 
 
 def make_pgn_folder_selector(key, folder, labels, window_title="Choose PGN file", callback=None):
@@ -477,7 +514,7 @@ def make_pgn_folder_selector(key, folder, labels, window_title="Choose PGN file"
     return choose
 
 
-def addChoosePGNFromFolder(menu, folder, key, title="Choose PGN file"):
+def addChoosePGNFromFolder(menu, folder, key, title="Choose PGN file", label="PGN file: "):
     '''
     Like addChoosePGNFile but for a mode with a FIXED folder: lists only the *.pgn
     files actually in `folder` (no OS dialog, no navigating away) and remembers the
@@ -486,19 +523,12 @@ def addChoosePGNFromFolder(menu, folder, key, title="Choose PGN file"):
     '''
     labels = []
     chooser = make_pgn_folder_selector(key, folder, labels, window_title=title)
-    menu.add.button(title, chooser)
     saved = positionParameters.get(key)
-    if saved and os.path.exists(os.path.join(folder, saved + ".pgn")):
-        default_value = saved
-    else:
-        default_value = "No selection"
-    label = menu.add.button(default_value, chooser, font_size=20,
-                            background_color=None,
-                            selection_effect=pygame_menu.widgets.NoneSelection())
-    labels.append(label)
+    current = saved if saved and os.path.exists(os.path.join(folder, saved + ".pgn")) else None
+    add_choice(menu, label, current, chooser, labels)
 
 
-def addChoosePGNFile(menu, folder=None, title="Choose PGN file", create=False):
+def addChoosePGNFile(menu, folder=None, title="Choose PGN file", create=False, label="PGN file: "):
     '''
     Adds a button to the menu that allows the user to choose a PGN file.
     The button will open a file selector dialog and update the positionParameters["filename"] variable with the selected file.
@@ -511,22 +541,18 @@ def addChoosePGNFile(menu, folder=None, title="Choose PGN file", create=False):
         folder = pgngamelist.PGN_FOLDER
     labels = []
     chooseModelFile = make_file_selector("filename", None , labels, folder, ".pgn", title, None, create=create)
-    menu.add.button(title, chooseModelFile)
     # Only show a remembered file name if it can actually be loaded -- the file
     # exists either in this menu's folder or in the folder it was picked from.
     # Never display a name that wouldn't load (the "filename" key is shared across
     # modes, so a leftover from another folder must not look selectable here).
     _saved = positionParameters.get("filename")
     if create:
-        default_value = str(_saved or "No selection")
+        default_value = _saved or None
     else:
         _folders = [folder]
         if positionParameters.get("filename_folder"):
             _folders.append(positionParameters["filename_folder"])
         _loadable = bool(_saved) and any(
             os.path.exists(os.path.join(_f, _saved + ".pgn")) for _f in _folders)
-        default_value = _saved if _loadable else "No selection"
-    label = menu.add.button(default_value, chooseModelFile, font_size=20,
-                           background_color=None,
-                           selection_effect=pygame_menu.widgets.NoneSelection())
-    labels.append(label)
+        default_value = _saved if _loadable else None
+    add_choice(menu, label, default_value, chooseModelFile, labels)

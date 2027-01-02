@@ -60,10 +60,10 @@ python chessMain.py
 
 Oppure da **VS Code**: apri la cartella e premi **F5** (la config "Run Chess" è inclusa in `.vscode/launch.json` e parte già con la cwd corretta).
 
-Per funzionare al meglio servono (configurabili da **Tools → Setup**, vedi §8):
+Per funzionare al meglio servono (configurabili in **Setup**, nel menu principale, vedi §8):
 - un **motore UCI** (es. Stockfish) nella cartella `engines/` — usato per l'analisi e per il gioco contro il computer;
 - (opzionale) un **libro di aperture** Polyglot (`.bin`) nella cartella `books/`;
-- (opzionale) l'indirizzo del servizio **BrainMaster** (`base_url`) e l'`id studente`, se vuoi usare le lezioni assistite.
+- (opzionale) l'indirizzo del servizio **BrainMaster** e l'id studente, se vuoi usare le lezioni assistite.
 
 All'avvio appare il **menu principale**; ci si sposta con il **mouse** o le frecce e si conferma con **Invio**.
 
@@ -80,10 +80,10 @@ All'avvio appare il **menu principale**; ci si sposta con il **mouse** o le frec
 più comuni, passo per passo.*
 
 ### Ricetta 0 — Configurazione iniziale (una volta sola)
-1. **Tools → Setup → Choose engine**: seleziona il motore UCI (es. `stockfish.exe`)
+1. **Setup → Engine**: seleziona il motore UCI (es. `stockfish.exe`)
    dalla cartella `engines/`. Senza motore, analisi e gioco contro il computer non funzionano.
-2. *(Facoltativo)* **Choose book**: seleziona un libro di aperture `.bin` da `books/`.
-3. *(Facoltativo, per le lezioni)* compila **base_url** e **id studente** del servizio BrainMaster.
+2. *(Facoltativo)* **Opening book**: seleziona un libro di aperture `.bin` da `books/`.
+3. *(Facoltativo, per le lezioni)* compila **BrainMaster address** e **Student id**.
 
 ### Ricetta principale — *Migliora dalle tue partite* (wizard)
 *La via più rapida per allenarsi sui propri errori a partire dalle tue partite online:
@@ -96,8 +96,8 @@ il wizard orchestra tutti i passaggi delle Ricette A/B in automatico.*
      (`<utente>_tactics`, `<utente>_openings`), non si mescolano mai;
    - **Giochi**: *White*, *Black* o *Both* (filtra il download per colore);
    - **Partite**: *Ultime 500/1000/2000/Tutte* (scarica solo gli archivi mensili necessari, partendo dai più recenti — utile se hai migliaia di partite);
-   - **Focus**: *Tattica*, *Aperture* o *Entrambi* (preset di parametri diversi sotto il cofano);
-   - **Accuratezza**: *Quick / Balanced / Thorough* (tempo del motore vs profondità).
+   - **Look for**: *Tactical mistakes* (errori tattici), *Opening mistakes* (errori d'apertura) o *Both* (preset di parametri diversi sotto il cofano);
+   - **Analysis**: *Quick / Balanced / Thorough* (tempo del motore vs profondità).
 3. **Start** — vedi una schermata di avanzamento `N/M` mentre il motore analizza. A fine analisi
    compaiono i pulsanti **Allena tattica / aperture** che entrano direttamente in *Solve positions*
    sulla base appena creata.
@@ -110,19 +110,19 @@ il wizard orchestra tutti i passaggi delle Ricette A/B in automatico.*
 ### Ricetta A — Correggere i propri errori (flusso manuale, come Bianco o come Nero)
 *Obiettivo: ripassare le posizioni in cui hai sbagliato nelle tue partite.*
 1. **Scarica le tue partite** — Tools → Download Chess.com games:
-   - *PGN file to create*: un nome, es. `mie_bianche`;
-   - *player*: il tuo username Chess.com;
-   - *Player color*: **White** per gli errori col Bianco (usa **Black** per quelli col Nero);
+   - *Save into*: un nome, es. `mie_bianche`;
+   - *Player*: il tuo username Chess.com;
+   - *Games with the colour*: **White** per gli errori col Bianco (usa **Black** per quelli col Nero);
    - **Download games**.
 2. **Crea una learning base vuota** — Tools → Create learning base:
-   - *filename*: es. `errori_bianco`;
-   - *blunderValue*: soglia d'errore in centesimi di pedone (es. `80` ≈ 0.8 di pedone peggio della mossa migliore);
-   - *movesToAnalyze*, *ponderTime*: quante mosse analizzare e quanto tempo dare al motore;
-   - **Create learning base**.
+   - *Base name*: es. `errori_bianco`;
+   - *Mistake from (centipawns lost)*: soglia d'errore in centesimi di pedone (es. `80` ≈ 0.8 di pedone peggio della mossa migliore);
+   - *Moves analysed per game*, *Engine seconds per move*: quante mosse analizzare e quanto tempo dare al motore;
+   - **Create the base**.
 3. **Popola la base con i tuoi errori** — Tools → Update learning base:
-   - *player*: il tuo username; *Choose PGN file*: `mie_bianche`; *Choose base file*: `errori_bianco`;
-   - **Update Learning Base** (il motore analizza le tue mosse e registra le posizioni sbagliate).
-4. **Ripassa** — Menu principale → Solve positions → *Choose base file*: `errori_bianco` → **Play**.
+   - *Player*: il tuo username; *PGN file*: `mie_bianche`; *Learning base*: `errori_bianco`;
+   - **Update the base** (il motore analizza le tue mosse e registra le posizioni sbagliate).
+4. **Ripassa** — Menu principale → Solve positions → *Learning base*: `errori_bianco` → **Play**.
    Ti vengono riproposte quelle posizioni: gioca la mossa giusta (**H** mostra la soluzione).
 5. Ripeti con **Player color = Black** per gli errori col Nero (in una base separata, es. `errori_nero`).
 
@@ -133,13 +133,13 @@ il wizard orchestra tutti i passaggi delle Ricette A/B in automatico.*
   - (b) **costruiscilo tu**: *Play between humans*, gioca le mosse dell'apertura, aggiungi
     **varianti** (gioca mosse alternative col mouse), eventualmente annota (**A**) e commenta
     (**T**), poi **Salva (S)** in un file PGN.
-- **Allenati sul repertorio** — Menu principale → Study openings → *Choose PGN file*
+- **Allenati sul repertorio** — Menu principale → Study openings → *Repertoire*
   (il tuo PGN) → **Play**: il computer gioca le linee memorizzate e tu devi trovare la
   mossa giusta. *(Il colore che giochi viene dedotto automaticamente dal contenuto del
   PGN — vedi §3.6.)*
 - **(In alternativa) trasformalo in base di studio** — Tools → Create learning base
-  (es. `apertura_x`) → Tools → **Unroll PGN file** (*Choose PGN* + *You play* il tuo colore
-  + *Choose base*) → poi ripassala con **Solve positions**.
+  (es. `apertura_x`) → Tools → **Unroll PGN file** (*PGN file* + *You play* il tuo colore
+  + *Learning base*) → poi ripassala con **Solve positions**.
 
 ### Ricetta C — Analizzare una partita con varianti e annotazioni
 1. Menu principale → **Play between humans**.
@@ -150,9 +150,9 @@ il wizard orchestra tutti i passaggi delle Ricette A/B in automatico.*
 6. **Salva (S)** o copia il PGN (**Shift+P**) per riprenderla in seguito.
 
 ### Ricetta D — Lezioni a ripetizione spaziata (BrainMaster)
-*(Richiede `base_url` configurato in Setup.)*
+*(Richiede l'indirizzo di BrainMaster in Setup.)*
 1. Crea una learning base (Ricetta A o B).
-2. Tools → **Create Course for BrainMaster** → *Choose base file* → **Create** (registra la
+2. Tools → **Create Course for BrainMaster** → *Learning base* → **Create** (registra la
    base come corso). *(In alternativa: Tools → Unroll PGN file as lesson.)*
 3. Menu principale → **BrainMaster lessons** → scegli il corso → **Exercise**: il servizio
    decide quali posizioni riproporti e quando.
@@ -173,10 +173,11 @@ strumenti che analizzano le tue partite, infine le utility.
 | **Solve positions** | Ripassa le posizioni (errori) salvate in una *learning base*. |
 | **Study openings** | Esercitati su partite "modello": devi trovare tu la mossa migliore. |
 | **Endgame training** | Risolvi finali da un PGN di studi (cartella `endgames/`); giudice TB Syzygy (≤7 pezzi) con fallback Stockfish, errori loggati in una learning base dedicata (vedi §3.8). |
-| **BrainMaster lessons** | Lezioni guidate dal servizio BrainMaster *(appare solo se hai configurato `base_url`)*. |
+| **BrainMaster lessons** | Lezioni guidate dal servizio BrainMaster *(appare solo se in Setup c'è l'indirizzo di BrainMaster)*. |
 | **Improve from your games** | Wizard guidato: scarica le tue partite da Chess.com e/o Lichess → trova errori (tattica/aperture) → propone subito la pratica locale. La via più rapida per allenare i propri errori (vedi §3.1). |
 | **Suggestion for study** | Analizza un tuo file PGN (download da Chess.com/lichess) e propone un ranking di "urgenza di studio" per codice ECO. Click su una riga → analisi mirata di quella sola apertura + pratica focused (vedi §3.7). |
-| **Tools** | Creazione/aggiornamento di learning base, import PGN/Chess.com, Setup. |
+| **Tools** | I singoli passi: scaricare partite, creare e riempire learning base, posizioni da un libro, corsi BrainMaster (vedi §8). |
+| **Setup** | Motore, libro di aperture, BrainMaster, token Lichess, parametri della sessione e della voce (vedi §8). |
 | **Quit** | Esce dal programma (anche premendo **`Q`** o chiudendo la finestra). |
 
 ---
@@ -202,14 +203,14 @@ Parametri:
 - **Partite** — *Ultime 500 / 1000 / 2000 / Tutte*. Scarica solo gli archivi mensili necessari,
   partendo dai più recenti; pensato per chi ha decine di migliaia di partite (es. bullet/lampo)
   e non vuole rivedere errori di anni fa.
-- **Focus** — *Tattica*, *Aperture* o *Entrambi*. Tattica e aperture sono **due analisi
+- **Look for** — *Tactical mistakes*, *Opening mistakes* o *Both*. Tattica e aperture sono **due analisi
   distinte** con parametri diversi sotto il cofano: la tattica esamina tutta la partita con
   soglia alta (solo veri blunder); le aperture solo le prime mosse con `useBook=True`, così
   le mosse da libro non vengono segnalate e si trovano le deviazioni che peggiorano la
   valutazione. Selezionando *Entrambi* il motore gira **due volte** sulle stesse partite
-  (una passata per focus).
-- **Accuratezza** — *Quick / Balanced / Thorough*: preset di `ponderTime`, `blunderValue`,
-  `movesToAnalyze` adatti a ciascun focus.
+  (una passata ciascuna).
+- **Analysis** — *Quick / Balanced / Thorough*: preset del tempo del motore per mossa, della
+  soglia d'errore e delle mosse analizzate, diversi per la tattica e per le aperture.
 
 Vedi una schermata `N/M` mentre il motore analizza. Dopo un download **incrementale**
 analizza **solo le partite nuove** (quelle già analizzate vengono saltate, niente
@@ -225,9 +226,9 @@ restano persistenti in `data/`: nelle sessioni successive si entra direttamente 
 ### 3.2 Play against computer
 Imposta i parametri e premi **Play**:
 - **You play**: White / Black / Random (con chi giochi tu);
-- **ELO**: forza del motore (1350–2850);
-- **ELO MAX**: se attivo, il motore gioca alla massima forza ignorando l'ELO.
-- **Opening book** *(opzionale)*: scegli un repertorio dalla cartella `openings/`
+- **Engine strength (ELO)**: forza del motore (1350–2850), scritta accanto al cursore;
+- **Full strength (no ELO limit)**: se attivo, il motore gioca alla massima forza ignorando l'ELO.
+- **Engine follows the repertoire** *(opzionale)*: scegli un repertorio dalla cartella `openings/`
   (oppure *None = solo motore*). Quando tocca al computer, segue quel libro
   giocando una delle risposte previste **scelta a caso** (le trasposizioni sono
   riconosciute), con una **deviazione occasionale** (~1 volta su 6 gioca da
@@ -344,7 +345,7 @@ corretta"* e nulla viene salvato.
 > posizione corrente si è verificata, con risultato finale e statistiche per
 > ogni continuazione giocata.
 
-Setup: **Tools → Setup → "Choose reference DB (le mie partite)"** apre un file
+Setup: **Setup → "Games compared (PGN)"** apre un file
 selector con cui scegli il PGN (può stare in `pgn/`, in `endgames/`, ovunque).
 Il path completo è memorizzato in `config.reference_db`.
 
@@ -386,18 +387,18 @@ I file `.idx` sono già nel `.gitignore` — restano locali, non finiscono nel r
 
 Ripassa le posizioni salvate in una *learning base* (tipicamente i tuoi errori).
 Parametri:
-- **ECO (optional)**: filtra per codice di apertura;
-- **Choose base file**: scegli la learning base;
-- **Lead-in moves**:
-  - *Skip* (default) — salta la sequenza di mosse che precede la posizione-errore e ti
+- **Only one opening (ECO code, optional)**: filtra per codice di apertura;
+- **Learning base**: scegli la learning base;
+- **Start**:
+  - *At the position* (default) — salta la sequenza di mosse che precede la posizione-errore e ti
     mostra subito la posizione da risolvere;
-  - *Replay* — il programma rigioca **tutta la sequenza di mosse della partita originale**
+  - *Replay the moves before it* — il programma rigioca **tutta la sequenza di mosse della partita originale**
     fino alla posizione, così "entri nel contesto" prima di rispondere (utile soprattutto
     per le aperture).
-- **Num Moves to Show**: numero di mosse di **continuazione** che il programma gioca *dopo*
+- **Moves shown after the answer**: numero di mosse di **continuazione** che il programma gioca *dopo*
   che hai risposto correttamente, per farti vedere come dovrebbe proseguire la partita col
   gioco giusto. `0` = nessuna continuazione.
-- **Practice order**:
+- **Order**:
   - *Random* (default) — solo `random.shuffle`, le posizioni escono in ordine casuale.
     Default perché su basi reali (in particolare le aperture) la priorità tende a saturare
     la sessione su poche posizioni a `wrong` molto alto (es. le prime mosse di un'apertura
@@ -431,7 +432,7 @@ ti dice se è giusta; con **H** puoi vedere la soluzione.
 ### 3.5 BrainMaster lessons
 Come sopra, ma le posizioni e l'ordine di ripasso sono suggeriti dal servizio
 **BrainMaster** (ripetizione spaziata). Scegli il **corso** e premi **Exercise**.
-*(Visibile solo se hai configurato `base_url` in Setup.)*
+*(Visibile solo se in Setup c'è l'indirizzo di BrainMaster.)*
 
 ### 3.6 Study openings
 
@@ -442,21 +443,21 @@ Come sopra, ma le posizioni e l'ordine di ripasso sono suggeriti dal servizio
 
 Carichi un file PGN di linee "modello". Il computer gioca una delle linee
 memorizzate e **tu devi trovare la mossa migliore** a ogni turno.
-- **Choose PGN file**: il file con le partite modello;
+- **Repertoire**: il file con le partite modello;
 - (Il colore che giochi viene **rilevato automaticamente dal contenuto del PGN**:
   conta tutte le varianti del file e prende la **maggioranza** — varianti `(N... ...)` =
   alternative del Nero (giochi Bianco), varianti `(N. ...)` = alternative del Bianco
   (giochi Nero). Pareggio esatto o nessuna variante → default Bianco. Una variante
   isolata "anomala" non ribalta più la scelta come faceva il vecchio first-match.)
-- **Lead-in moves** e **Num Moves to Show**: stessa semantica di *Solve positions*
-  (§3.4) — *Skip* salta la sequenza di lead-in e parte dalla posizione, *Replay* la
-  rigioca tutta; *Num Moves to Show* è il numero di mosse di continuazione mostrate
-  dopo una risposta corretta.
+- **Start**: *At a random point of the line* (default) salta le mosse che precedono, *From the
+  first move* ti fa giocare tutta la linea.
+- **Moves shown after the line**: il numero di mosse di continuazione mostrate dopo una
+  risposta corretta.
 - **Hint** (tasto **H** o bottone 💡 *Hint*): mostra in SAN la prossima mossa attesa
   dalla mainline (es. *"Hint: Nf3"*) per 2 secondi. Disponibile solo quando è il
   tuo turno.
 
-> **Profondità di partenza uniforme** (in *Lead-in = Skip*): a ogni round il programma
+> **Profondità di partenza uniforme** (con *Start = At a random point of the line*): a ogni round il programma
 > pre-scansiona la mainline contando i turni utente `N`, sceglie un indice `k` uniforme
 > in `[1, N]` e ti pone alla `k`-esima mossa utente. Nel tempo eserciti tutte le mosse
 > del repertorio in proporzioni uguali (prima invece con prob. 1/3 di break ad ogni
@@ -497,7 +498,7 @@ Parametri:
   aggregate. Il match è **case-insensitive** — come gli username su quei siti.
 - **Colore** — *Entrambi* / *Bianco* / *Nero*: filtra le partite per il colore che hai
   giocato.
-- **Choose PGN file** — il file su cui ragionare (tipicamente il download Chess.com o
+- **Games** — il file su cui ragionare (tipicamente il download Chess.com o
   lichess; può essere lo stesso file con partite di entrambe le fonti — vedi §8).
 - **Analyze** → schermata tabellare con il ranking.
 
@@ -537,7 +538,7 @@ l'integrità con `python verify_syzygy.py` e che Stockfish le veda davvero con
 `python verify_stockfish_tb.py`.
 
 Parametri:
-- **Choose endgame PGN** — file `.pgn` dalla cartella `endgames/` (ogni partita
+- **Endings** — file `.pgn` dalla cartella `endgames/` (ogni partita
   con header `[FEN "..."]` è un finale separato).
 
 Loop di gioco:
@@ -791,17 +792,32 @@ aperto la scacchiera non è cliccabile per muovere i pezzi: navighi dal pannello
 
 <p align="center"><img src="docs/img/tools.png" alt="Menu Strumenti" width="720"></p>
 
+I singoli passi, a gruppi: partite da internet, learning base, libri, BrainMaster. Per allenarti sulle tue
+partite di Chess.com o Lichess, *Improve from your games* nel menu principale fa tutto in una volta.
+
 | Strumento | A cosa serve |
 |-----------|--------------|
-| **Download Chess.com games** | Scarica le partite di un giocatore da Chess.com in un file PGN (indica file PGN, *player*, colore). **Incrementale**: se il file esiste, aggiunge solo le partite **nuove** (dedup per URL `[Link]` o composito di intestazioni); salta gli archivi mensili antecedenti l'ultima partita Chess.com già presente. Partite di altre fonti già nel file (es. lichess merged a mano) **restano intoccate**. |
-| **Download lichess games** | Stessa logica per le partite lichess (API `/api/games/user/{user}`, parametro `since` per l'incrementale). Lo **stesso file PGN può contenere partite di entrambe le fonti** (Chess.com + lichess): dedup per signature URL, append-only. |
-| **Create learning base** | Crea una nuova learning base vuota: `movesToAnalyze`, `blunderValue` (soglia errore in centipawn), `ponderTime`, `useBook`, `filename`. |
+| **Download Chess.com games** | Scarica le partite di un giocatore da Chess.com in un file PGN (indica il file PGN in cui salvarle, *Player*, colore). **Incrementale**: se il file esiste, aggiunge solo le partite **nuove** (dedup per URL `[Link]` o composito di intestazioni); salta gli archivi mensili antecedenti l'ultima partita Chess.com già presente. Partite di altre fonti già nel file (es. lichess merged a mano) **restano intoccate**. |
+| **Download Lichess games** | Stessa logica per le partite lichess (API `/api/games/user/{user}`, parametro `since` per l'incrementale). Lo **stesso file PGN può contenere partite di entrambe le fonti** (Chess.com + lichess): dedup per signature URL, append-only. |
+| **Create learning base** | Crea una nuova learning base vuota: il nome, le mosse analizzate per partita, la soglia d'errore (centesimi di pedone persi), i secondi del motore per mossa e se le mosse del libro di aperture non sono mai errori. |
 | **Update learning base** | Analizza le partite di un *player* in un PGN **qualsiasi** e **registra gli errori** nella base scelta. Per le tue partite Chess.com / Lichess conviene *Improve from your games* (le scarica e ti porta alla pratica); questo comando serve per ciò che quello non copre: partite dal vivo, un PGN importato, le partite di un avversario, una base con parametri tuoi. **Incrementale**: la base conserva, per ogni nome giocatore, la data dell'ultima partita analizzata e legge solo quelle successive — se non c'è niente di nuovo te lo dice e si ferma. La **barra N/M** conta le partite da analizzare davvero, non la dimensione del file. |
 | **Reset learned positions** | Riporta nel ripasso locale tutte le posizioni "imparate" della base scelta: azzera il flag `skip` e la `serie`, **mantenendo tutto lo storico dei tentativi**. Non distruttivo e solo locale (BrainMaster mantiene il suo scheduling). Riporta quante posizioni sono state riattivate. |
 | **Unroll PGN file** | Trasforma un PGN in un insieme di **posizioni** dentro una learning base. |
 | **Unroll PGN file as lesson** | Come sopra, ma come **lezione** (per il ripasso/BrainMaster). |
 | **Positions from a book** | Per studiare un **libro di scacchi tuo**. Scansioni le pagine, o le fotografi col telefono (anche storte, in prospettiva, con la pagina che si incurva verso la rilegatura: i diagrammi vengono raddrizzati), e metti i file (JPG, PNG o PDF scansionato) nella cartella del libro, in `book_scans/<nome del libro>` (*Open the book's folder* la crea e la apre). Poi *Read the pages* mostra un diagramma alla volta, accanto alla sua immagine con la didascalia. Controlli la posizione (in giallo le caselle lette con poco margine, in arancione i pezzi che il libro non ha ancora mostrato) e il tratto, proposto dal motore. Il motore propone la mossa, oppure giochi tu quella del libro. La posizione va nella learning base col nome del libro, da allenare con *Solve positions*. Il primo diagramma di un libro lo imposti tu; da lì il programma impara come quel libro stampa i pezzi, e i seguenti si correggono poco o niente. Puoi aggiungere pagine dopo: la lettura riprende da dove si era fermata. Tutto in locale. |
-| **Setup** | Configura (persistente in `config.json`): `base_url` e `id studente` (BrainMaster), **Choose engine** (motore UCI), **Choose book** (libro di aperture), **Choose reference DB (le mie partite)** (PGN per le statistiche di posizione, vedi §3.3), **Max errors in session** (capacità della sessione di *Solve positions*, default 10), **Corrects to solve (exit session)** (corrette consecutive per uscire dalla sessione dopo un errore, default 3), **Corrects to learn (retire)** (successi consecutivi che marcano una posizione come "imparata" e la ritirano dalla base — finché non la risbagli — default 5), **TTS speed (wpm)** (velocità della lettura vocale dei commenti, 90–280 wpm, default 170). |
+
+### Setup
+
+**Setup** sta nel menu principale. Le impostazioni si salvano in `config.json`, a gruppi:
+- **BrainMaster**: l'indirizzo di BrainMaster e il tuo id studente;
+- **Lichess**: il token di Lichess (mai mostrato: il campo dice *(saved)*; quello che scrivi lo sostituisce, il campo vuoto lo tiene);
+- **Engine and opening book**: il motore UCI e il libro Polyglot;
+- **Solve positions**: *Positions under review at once* (posizioni in ripasso insieme, default 10), *Right answers in a row to clear a mistake* (risposte giuste di fila per uscire dalla sessione, default 3), *Right answers in a row to learn a position* (la posizione si ritira dalla base finché non la risbagli, default 5);
+- **Voice**: la velocità della lettura dei commenti (90–280 parole al minuto);
+- **Opening plans**: i parametri dei piani dalle partite dei maestri su Lichess;
+- **Statistics of a position**: *Games compared (PGN)*, il PGN delle statistiche di posizione (vedi §3.3).
+
+Ogni cursore mostra il suo valore accanto al nome.
 
 **Configurazione TTS via `config.json` (avanzata)**: oltre allo slider in Setup,
 puoi forzare manualmente la voce con `"tts_voice": "<sostringa>"` (es. `"zira"`,
@@ -811,8 +827,8 @@ Lasciandolo vuoto si fa auto-detect (cerca voci con `english` / `en-` / `zira` /
 l'elenco delle voci disponibili — utile per copiare la sostringa giusta.
 
 > **Persistenza ultime selezioni nei menu.** Tutto quello che scegli nei menu
-> (base in *Solve positions*, file PGN, *player*, *ELO*, *Lead-in*, *Practice order*,
-> *Num Moves to Show*, ecc.) viene salvato in `config.user_prefs` e ricaricato al
+> (base in *Solve positions*, file PGN, *Player*, forza del motore, *Start*, *Order*,
+> mosse mostrate dopo la risposta, ecc.) viene salvato in `config.user_prefs` e ricaricato al
 > riavvio. Apri di nuovo *Solve positions* e trovi già l'ultima base che hai usato,
 > non più "openings" hardcoded.
 
@@ -824,7 +840,7 @@ l'elenco delle voci disponibili — utile per copiare la sostringa giusta.
   tentativi. Vedi l'appendice tecnica per il formato. Tipicamente contiene i tuoi errori
   (creata con *Update learning base*) o posizioni estratte da partite (*Unroll PGN*).
 - **BrainMaster** — servizio esterno (AI) che propone le posizioni da ripassare con
-  ripetizione spaziata; richiede `base_url` e `id studente`.
+  ripetizione spaziata; richiede l'indirizzo di BrainMaster e l'id studente (Setup).
 - **ECO** — codice standard che identifica un'apertura (es. `C42`); usato per filtrare.
 - **ELO** — misura della forza di gioco; per il computer si imposta in *Play against computer*.
 - **FEN / PGN** — notazioni standard: FEN descrive una singola posizione, PGN un'intera

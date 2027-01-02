@@ -130,6 +130,7 @@ from menu_helpers import (
     make_updater, make_selector_updater, make_bool_selector_updater,
     make_file_selector, setPlayColor, addChooseCourse, addChooseBaseFile,
     addChoosePGNFile, addChoosePGNFromFolder, add_menu_intro, typing_in,
+    add_heading, add_choice, value_slider,
 )
 from save_load import save_menu, load_menu
 from modes.play_game import playGame
@@ -223,7 +224,7 @@ def mainMenu(width,height, test: bool = False) -> None:
     playComputerMenu = pygame_menu.Menu(
         height=height,
         theme=pygame_menu.themes.THEME_BLUE,
-        title='Choose play params',
+        title='Play against computer',
         width=width
     )
     add_menu_intro(playComputerMenu,
@@ -233,15 +234,15 @@ def mainMenu(width,height, test: bool = False) -> None:
         "with an occasional deviation) until it runs out, then plays normally -- "
         "so you train your openings into a real game.")
     playColorSelector = playComputerMenu.add.selector('You play', [("White", 0), ("Black", 1), ("Random", 2)], onchange=setPlayColor)
-    playComputerMenu.add.range_slider('ELO', range_values=(1350, 2850), onchange=setPlayElo, default=2000, increment=50)
-    playComputerMenu.add.toggle_switch("ELO MAX", state_text=("Off", "On"), state_values=(False, True),
+    value_slider(playComputerMenu, 'Engine strength (ELO)', 2000, setPlayElo, range_values=(1350, 2850), increment=50)
+    playComputerMenu.add.toggle_switch("Full strength (no ELO limit)", state_text=("Off", "On"), state_values=(False, True),
                                        onchange=make_updater("elomax",bool,playParameters))
     # Optional opening repertoire the engine should follow (None = engine only).
     _opening_files = sorted(f[:-4] for f in os.listdir(OPENINGS_FOLDER) if f.lower().endswith(".pgn"))
     _guide_options = [("None (engine only)", None)] + [(f, f) for f in _opening_files]
     _stored_guide = playParameters.get("guide_opening")
     _guide_default = next((i for i, (_lab, _val) in enumerate(_guide_options) if _val == _stored_guide), 0)
-    playComputerMenu.add.selector('Opening book: ', _guide_options, default=_guide_default,
+    playComputerMenu.add.selector('Engine follows the repertoire: ', _guide_options, default=_guide_default,
                                   onchange=make_selector_updater("guide_opening", playParameters))
     # playComputerMenu.add.range_slider('Num Moves to Show', range_values=(0, 10), increment = 1,
     #                                   onchange=make_updater("num_moves_to_show",int),
@@ -269,9 +270,9 @@ def mainMenu(width,height, test: bool = False) -> None:
         "find the best move. Solve one first try and it's gone; miss it and you "
         "must answer it right a few times to clear it. Unlike Study openings, "
         "this session ENDS by itself once every position in the base has been "
-        "shown and every miss cleared (or press Q). 'Practice order': Priority "
-        "(worst / most frequent first) or Random.")
-    solvePositionsMenu.add.text_input('ECO (optional)', default=positionParameters["eco"] or "", onchange=setPositionEco)
+        "shown and every miss cleared (or press Q).")
+    solvePositionsMenu.add.text_input('Only one opening (ECO code, optional): ', default=positionParameters["eco"] or "",
+                                      onchange=setPositionEco)
     # NB: no color selector in Solve positions. A base already has its own
     # implicit side-to-move (e.g. a tactical base from analyzePgn has positions
     # with the turn of the analyzed player; an opening repertoire base has
@@ -280,11 +281,11 @@ def mainMenu(width,height, test: bool = False) -> None:
     # specific subset.
     addChooseBaseFile(solvePositionsMenu)
 
-    solvePositionsMenu.add.selector('Lead-in moves', [("Skip", 1), ("Replay", 0)], default=(0 if state.play_position else 1), onchange=make_selector_updater("play_position"))
-    solvePositionsMenu.add.range_slider('Num Moves to Show', range_values=(0, 10), increment=1, onchange=make_updater("num_moves_to_show",int),
-                                     value_format=lambda x: str(round(x, 0)),
-                default=state.num_moves_to_show)  # Add this line
-    solvePositionsMenu.add.selector('Practice order', [("Priority", "priority"), ("Random", "random")],
+    solvePositionsMenu.add.selector('Start: ', [("At the position", 1), ("Replay the moves before it", 0)],
+                                    default=(0 if state.play_position else 1), onchange=make_selector_updater("play_position"))
+    value_slider(solvePositionsMenu, 'Moves shown after the answer', state.num_moves_to_show,
+                 make_updater("num_moves_to_show", int), range_values=(0, 10), increment=1)
+    solvePositionsMenu.add.selector('Order: ', [("Worst first", "priority"), ("Random", "random")],
                                     default=(0 if state.practice_order == "priority" else 1),
                                     onchange=make_selector_updater("practice_order"))
 
@@ -308,11 +309,12 @@ def mainMenu(width,height, test: bool = False) -> None:
     # (see detect_user_color_from_pgn in modes/openings.py). Repertoire PGNs
     # have a structure of "a single continuation for one's own side,
     # many variations for the opponent's side": just look at the first variation.
-    openingsMenu.add.range_slider('Num Moves to Show', range_values=(0, 10), increment=1,value_format=lambda x: str(round(x, 0)),
-                                       onchange=make_updater("num_moves_to_show",int),
-                default=state.num_moves_to_show)  # Add this line
-    addChoosePGNFromFolder(openingsMenu, folder=OPENINGS_FOLDER, key="openings_filename", title='Choose opening PGN')
-    openingsMenu.add.selector('Lead-in moves', [("Skip", 1), ("Replay", 0)], default=(0 if state.play_position else 1), onchange=make_selector_updater("play_position"))
+    addChoosePGNFromFolder(openingsMenu, folder=OPENINGS_FOLDER, key="openings_filename",
+                           title='Choose opening PGN', label="Repertoire: ")
+    openingsMenu.add.selector('Start: ', [("At a random point of the line", 1), ("From the first move", 0)],
+                              default=(0 if state.play_position else 1), onchange=make_selector_updater("play_position"))
+    value_slider(openingsMenu, 'Moves shown after the line', state.num_moves_to_show,
+                 make_updater("num_moves_to_show", int), range_values=(0, 10), increment=1)
     openingsMenu.add.button('Play', playOpening)
 
     endgamesMenu = pygame_menu.Menu(
@@ -324,7 +326,8 @@ def mainMenu(width,height, test: bool = False) -> None:
     add_menu_intro(endgamesMenu,
         "Practise endgames from a PGN of model endings: you play the side to "
         "move and must find the right continuation.")
-    addChoosePGNFromFolder(endgamesMenu, folder=ENDGAMES_FOLDER, key="endgames_filename", title='Choose endgame PGN')
+    addChoosePGNFromFolder(endgamesMenu, folder=ENDGAMES_FOLDER, key="endgames_filename",
+                           title='Choose endgame PGN', label="Endings: ")
     endgamesMenu.add.button('Play', playEndgames)
 
     CreateCourseMenu = None
@@ -332,9 +335,12 @@ def mainMenu(width,height, test: bool = False) -> None:
         CreateCourseMenu = pygame_menu.Menu(
             height=height,
             theme=pygame_menu.themes.THEME_BLUE,
-            title='Create course',
+            title='Create Course for BrainMaster',
             width=width
-        )        
+        )
+        add_menu_intro(CreateCourseMenu,
+            "Turns a learning base into a BrainMaster course, with the positions "
+            "as questions. Choose the base, then press Create.")
         addChooseBaseFile(CreateCourseMenu)
         CreateCourseMenu.add.button('Create', createCourse)
 
@@ -343,16 +349,17 @@ def mainMenu(width,height, test: bool = False) -> None:
         BrainMasterMenu = pygame_menu.Menu(
             height=height,
             theme=pygame_menu.themes.THEME_BLUE,
-            title='Exercise with Brainmaster',
+            title='BrainMaster lessons',
             width=width
         )
         add_menu_intro(BrainMasterMenu,
             "Work through an exercise course downloaded from BrainMaster: each "
             "question shows a position and you reply with the best move.")
         addChooseCourse(BrainMasterMenu)
-        BrainMasterMenu.add.range_slider('Num Moves to Show', range_values=(0, 10),  onchange=make_updater("num_moves_to_show",int), value_format=lambda x: str(round(x, 0)),
-                    default=state.num_moves_to_show, increment=1)  # Add this line
-        BrainMasterMenu.add.selector('Lead-in moves', [("Skip", 1), ("Replay", 0)], default=(0 if state.play_position else 1), onchange=make_selector_updater("play_position"))
+        BrainMasterMenu.add.selector('Start: ', [("At the position", 1), ("Replay the moves before it", 0)],
+                                     default=(0 if state.play_position else 1), onchange=make_selector_updater("play_position"))
+        value_slider(BrainMasterMenu, 'Moves shown after the answer', state.num_moves_to_show,
+                     make_updater("num_moves_to_show", int), range_values=(0, 10), increment=1)
         BrainMasterMenu.add.button('Exercise', playBrainMasterBase)
 
 
@@ -364,34 +371,35 @@ def mainMenu(width,height, test: bool = False) -> None:
     )  
     labels = []
     add_menu_intro(updateLearningBaseMenu,
-        "Add the games of ANY PGN to an existing base: the engine looks for your "
-        "mistakes and turns them into training positions. For your Chess.com or "
-        "Lichess games use \"Improve from your games\" instead -- it downloads "
-        "them and takes you straight to practice. This one is for what that "
-        "cannot reach: over-the-board games, an imported PGN, an opponent's "
-        "games, a base with your own parameters. Incremental -- each base "
-        "remembers, for every player name, the date of the last game it "
-        "analyzed, and only reads the games after it; if there is nothing new "
-        "it says so and stops. One run per name.")
-    updateLearningBaseMenu.add.text_input('player:', default=positionParameters["player"] or "", onchange=make_updater("player",str,positionParameters))
+        "Adds the games of a PGN file to a base: the engine finds the player's "
+        "mistakes and turns them into positions for Solve positions.\n"
+        "For your Chess.com or Lichess games use Improve from your games in the "
+        "main menu: it downloads them too. This one is for the rest: games over "
+        "the board, an imported PGN, an opponent's games.\n"
+        "Each run reads only the games played after the last one analysed for "
+        "that player.")
+    updateLearningBaseMenu.add.text_input('Player: ', default=positionParameters["player"] or "", onchange=make_updater("player",str,positionParameters))
     addChoosePGNFile(updateLearningBaseMenu)
     addChooseBaseFile(updateLearningBaseMenu)
-    updateLearningBaseMenu.add.button('Update Learning Base', updateLearningBase)
+    updateLearningBaseMenu.add.button('Update the base', updateLearningBase)
 
 
     createBaseMenu = pygame_menu.Menu(
         height=height,
         theme=pygame_menu.themes.THEME_BLUE,
-        title='Create empty learning base',
+        title='Create learning base',
         width=width
     )
-    createBaseMenu.add.text_input('movesToAnalyze:', default=positionParameters["movesToAnalyze"] or "",onchange=make_updater("movesToAnalyze",int,positionParameters))
-    createBaseMenu.add.text_input('blunderValue:', default=positionParameters["blunderValue"] or "", onchange=make_updater("blunderValue",int,positionParameters))
-    createBaseMenu.add.text_input('ponderTime:', default=positionParameters["ponderTime"] or "",onchange=make_updater("ponderTime",float,positionParameters))
-    createBaseMenu.add.selector('useBook', [("Yes", 1), ("No", 0)], default= reverse_value_map[ positionParameters["useBook"] ], 
+    add_menu_intro(createBaseMenu,
+        "Creates an empty learning base, with the way its games will be analysed. "
+        "Fill it with Update learning base or Unroll PGN file.")
+    createBaseMenu.add.text_input('Base name: ', default=positionParameters["filename"] or "",onchange=make_updater("filename",str,positionParameters))
+    createBaseMenu.add.text_input('Moves analysed per game: ', default=positionParameters["movesToAnalyze"] or "",onchange=make_updater("movesToAnalyze",int,positionParameters))
+    createBaseMenu.add.text_input('Mistake from (centipawns lost): ', default=positionParameters["blunderValue"] or "", onchange=make_updater("blunderValue",int,positionParameters))
+    createBaseMenu.add.text_input('Engine seconds per move: ', default=positionParameters["ponderTime"] or "",onchange=make_updater("ponderTime",float,positionParameters))
+    createBaseMenu.add.selector('Opening book moves are never mistakes: ', [("Yes", 1), ("No", 0)], default= reverse_value_map[ positionParameters["useBook"] ], 
                                 onchange=make_bool_selector_updater("useBook", positionParameters))
-    createBaseMenu.add.text_input('filename:', default=positionParameters["filename"] or "",onchange=make_updater("filename",str,positionParameters))
-    createBaseMenu.add.button('Create learning base', createLearningBase)
+    createBaseMenu.add.button('Create the base', createLearningBase)
 
 
     resetLearnedMenu = pygame_menu.Menu(
@@ -406,17 +414,21 @@ def mainMenu(width,height, test: bool = False) -> None:
         "history. Non-destructive and local only -- BrainMaster keeps its own "
         "scheduling. Choose the base, then press Reset.")
     addChooseBaseFile(resetLearnedMenu)
-    resetLearnedMenu.add.button('Reset learned', resetLearned)
+    resetLearnedMenu.add.button('Reset', resetLearned)
 
 
     unrollPGNMenu = pygame_menu.Menu(
         height=height,
         theme=pygame_menu.themes.THEME_BLUE,
-        title='Unroll a PGN into a learning base',
+        title='Unroll PGN file',
         width=width
     )
+    add_menu_intro(unrollPGNMenu,
+        "Puts every position of a PGN file where it is your turn into a base, "
+        "with the move the file plays as the answer: a repertoire becomes "
+        "positions for Solve positions.")
     addChoosePGNFile(unrollPGNMenu)
-    unrollPGNMenu.add.selector('You play', [("White", "0"), ("Black", "1")], default=default_color_index if default_color_index<2 else 0, onchange=setColorIndex) 
+    unrollPGNMenu.add.selector('You play: ', [("White", "0"), ("Black", "1")], default=default_color_index if default_color_index<2 else 0, onchange=setColorIndex) 
     addChooseBaseFile(unrollPGNMenu)
 
     unrollPGNMenu.add.button('Unroll', unrollPGN)
@@ -425,11 +437,14 @@ def mainMenu(width,height, test: bool = False) -> None:
     unrollPGNMenuAsLesson = pygame_menu.Menu(
         height=height,
         theme=pygame_menu.themes.THEME_BLUE,
-        title='Unroll a PGN into a learning base',
+        title='Unroll PGN file as lesson',
         width=width
-    )  
+    )
+    add_menu_intro(unrollPGNMenuAsLesson,
+        "Like Unroll PGN file, and the positions of the file also become a "
+        "lesson of the base, named as the file, for a BrainMaster course.")
     addChoosePGNFile(unrollPGNMenuAsLesson)
-    unrollPGNMenuAsLesson.add.selector('You play', [("White", "0"), ("Black", "1")], default=default_color_index if default_color_index<2 else 0, onchange=setColorIndex) 
+    unrollPGNMenuAsLesson.add.selector('You play: ', [("White", "0"), ("Black", "1")], default=default_color_index if default_color_index<2 else 0, onchange=setColorIndex) 
     addChooseBaseFile(unrollPGNMenuAsLesson)
 
     unrollPGNMenuAsLesson.add.button('Unroll as lesson', unrollPgnAsLesson)
@@ -438,17 +453,17 @@ def mainMenu(width,height, test: bool = False) -> None:
     chessComMenu = pygame_menu.Menu(
         height=height,
         theme=pygame_menu.themes.THEME_BLUE,
-        title='download chess.com games',
+        title='Download Chess.com games',
         width=width
-    )  
+    )
+    add_menu_intro(chessComMenu,
+        "Downloads a player's Chess.com games into a PGN file. To train on "
+        "your own games, Improve from your games in the main menu does it all.")
     labels = []
     chooseNewPgn = make_file_selector("filename", None , labels, pgngamelist.PGN_FOLDER+"/newfile.pgn", ".pgn", "Select PGN file to create", create=True)
-    chessComMenu.add.button('PGN file to create', chooseNewPgn)
-    default_value = str(positionParameters.get("filename", "None selected"))
-    label = chessComMenu.add.button(default_value,chooseNewPgn,font_size=20, background_color=None,selection_effect=pygame_menu.widgets.NoneSelection())
-    labels.append(label)
-    chessComMenu.add.text_input('player:', default=positionParameters["player"] or "", onchange=make_updater("player",str,positionParameters))
-    chessComMenu.add.selector('Player color', [("White", 0), ("Black", 1), ("Any", 2)], default=default_color_index , onchange=setColorIndex)
+    add_choice(chessComMenu, "Save into: ", positionParameters.get("filename"), chooseNewPgn, labels)
+    chessComMenu.add.text_input('Player: ', default=positionParameters["player"] or "", onchange=make_updater("player",str,positionParameters))
+    chessComMenu.add.selector('Games with the colour: ', [("White", 0), ("Black", 1), ("Any", 2)], default=default_color_index , onchange=setColorIndex)
 
     chessComMenu.add.button('Download games', readChessComGames)
 
@@ -456,17 +471,18 @@ def mainMenu(width,height, test: bool = False) -> None:
     lichessMenu = pygame_menu.Menu(
         height=height,
         theme=pygame_menu.themes.THEME_BLUE,
-        title='download lichess games',
+        title='Download Lichess games',
         width=width
     )
+    add_menu_intro(lichessMenu,
+        "Downloads a player's Lichess games into a PGN file (a new one, or "
+        "added to one you have). To train on your own games, Improve from your "
+        "games in the main menu does it all.")
     labels_l = []
     chooseNewPgn_l = make_file_selector("filename", None, labels_l, pgngamelist.PGN_FOLDER + "/newfile.pgn", ".pgn", "Select PGN file (existing or new)", create=True)
-    lichessMenu.add.button('PGN file (existing or new)', chooseNewPgn_l)
-    default_value_l = str(positionParameters.get("filename", "None selected"))
-    label_l = lichessMenu.add.button(default_value_l, chooseNewPgn_l, font_size=20, background_color=None, selection_effect=pygame_menu.widgets.NoneSelection())
-    labels_l.append(label_l)
-    lichessMenu.add.text_input('player:', default=positionParameters["lichess_player"] or "", onchange=make_updater("lichess_player", str, positionParameters))
-    lichessMenu.add.selector('Player color', [("White", 0), ("Black", 1), ("Any", 2)], default=default_color_index, onchange=setColorIndex)
+    add_choice(lichessMenu, "Save into: ", positionParameters.get("filename"), chooseNewPgn_l, labels_l)
+    lichessMenu.add.text_input('Player: ', default=positionParameters["lichess_player"] or "", onchange=make_updater("lichess_player", str, positionParameters))
+    lichessMenu.add.selector('Games with the colour: ', [("White", 0), ("Black", 1), ("Any", 2)], default=default_color_index, onchange=setColorIndex)
 
     lichessMenu.add.button('Download games', readLichessGames)
 
@@ -483,10 +499,14 @@ def mainMenu(width,height, test: bool = False) -> None:
         title='Setup',
         width=width
     )    
-    configureGame.add.text_input('base_url:', default=config.base_url or "", 
-                                            onchange=combine_onchange(make_updater("base_url",str,config), save_config))
-    configureGame.add.text_input('student id:', default=config.id_student or "",
-                                        onchange=combine_onchange(make_updater("id_student",str,config), save_config))
+    add_menu_intro(configureGame,
+        "The settings of the program, kept for the next time.")
+    add_heading(configureGame, "BrainMaster")
+    configureGame.add.text_input('BrainMaster address: ', default=config.base_url or "",
+                                 onchange=combine_onchange(make_updater("base_url",str,config), save_config))
+    configureGame.add.text_input('Student id: ', default=config.id_student or "",
+                                 onchange=combine_onchange(make_updater("id_student",str,config), save_config))
+    add_heading(configureGame, "Lichess")
     # the token is never shown: the field starts empty (shown as asterisks while
     # typing) and says whether one is saved; what is typed replaces it, and an
     # empty field keeps the one saved
@@ -501,15 +521,11 @@ def mainMenu(width,height, test: bool = False) -> None:
         UCIEngines.engine_close()
         UCIEngines.engine_open()
 
-
+    add_heading(configureGame, "Engine and opening book")
     labels = []
     chooseEngine = make_file_selector(
          None, None , labels,UCIEngines.ENGINE_FOLDER,".exe", "Choose engine",choose_engine, None)
-    configureGame.add.button('Choose engine', chooseEngine)
-    default_value = config.engine or "No engine selected"
-
-    label = configureGame.add.button(default_value,chooseEngine,font_size=20, background_color=None,selection_effect=pygame_menu.widgets.NoneSelection())    
-    labels.append(label)
+    add_choice(configureGame, "Engine: ", config.engine, chooseEngine, labels)
 
     def choose_book(abook):
         config.book = abook.name
@@ -519,58 +535,50 @@ def mainMenu(width,height, test: bool = False) -> None:
     labels = []
     chooseBook = make_file_selector(
          None, None , labels,book.BOOKS_FOLDER, ".bin", "Choose book",choose_book, None)
-    configureGame.add.button('Choose book', chooseBook)
-    default_value = getattr(config, 'book', None) or "No book selected"
-    label = configureGame.add.button(default_value,chooseBook,font_size=20, background_color=None,selection_effect=pygame_menu.widgets.NoneSelection())    
-    labels.append(label)
-
-    # configureGame.add.text_input('engine:', default=config.engine or "", onchange=combine_onchange(make_updater("engine",str,config), restart_engine))
+    add_choice(configureGame, "Opening book: ", getattr(config, 'book', None), chooseBook, labels)
 
     # Parameters of the "Solve positions" session (program-wide, saved in config.json).
     # NB: I use target_module=config (setattr on SimpleNamespace) instead of the 3rd positional
     # target_dict, which with a SimpleNamespace would fail silently.
-    configureGame.add.range_slider('Max errors in session', range_values=(2, 30), increment=1,
-                                   onchange=combine_onchange(make_updater("maxErrorsToConsider", int, target_module=config), save_config),
-                                   value_format=lambda x: str(int(round(x, 0))),
-                                   default=config.maxErrorsToConsider)
-    configureGame.add.range_slider('Corrects to solve (exit session)', range_values=(1, 10), increment=1,
-                                   onchange=combine_onchange(make_updater("correctsToSolve", int, target_module=config), save_config),
-                                   value_format=lambda x: str(int(round(x, 0))),
-                                   default=config.correctsToSolve)
-    configureGame.add.range_slider('Corrects to learn (retire)', range_values=(1, 10), increment=1,
-                                   onchange=combine_onchange(make_updater("correctsToLearn", int, target_module=config), save_config),
-                                   value_format=lambda x: str(int(round(x, 0))),
-                                   default=config.correctsToLearn)
-    configureGame.add.range_slider('TTS speed (wpm)', range_values=(90, 280), increment=10,
-                                   onchange=combine_onchange(
-                                       make_updater("tts_rate", int, target_module=config),
-                                       lambda: (save_config(), voce.refresh_rate())),
-                                   value_format=lambda x: str(int(round(x, 0))),
-                                   default=config.tts_rate)
+    add_heading(configureGame, "Solve positions")
+    value_slider(configureGame, 'Positions under review at once', config.maxErrorsToConsider,
+                 combine_onchange(make_updater("maxErrorsToConsider", int, target_module=config), save_config),
+                 range_values=(2, 30), increment=1)
+    value_slider(configureGame, 'Right answers in a row to clear a mistake', config.correctsToSolve,
+                 combine_onchange(make_updater("correctsToSolve", int, target_module=config), save_config),
+                 range_values=(1, 10), increment=1)
+    value_slider(configureGame, 'Right answers in a row to learn a position', config.correctsToLearn,
+                 combine_onchange(make_updater("correctsToLearn", int, target_module=config), save_config),
+                 range_values=(1, 10), increment=1)
+    add_heading(configureGame, "Voice")
+    value_slider(configureGame, 'Speaking speed (words a minute)', config.tts_rate,
+                 combine_onchange(make_updater("tts_rate", int, target_module=config),
+                                  lambda: (save_config(), voce.refresh_rate())),
+                 range_values=(90, 280), increment=10)
 
     # Opening-plan analysis parameters (Lichess masters explorer). See plan_analysis.py.
-    _int_fmt = lambda x: str(int(round(x, 0)))
-    configureGame.add.range_slider('Plan: Lichess cache (days)', range_values=(0, 730), increment=30,
-                                   onchange=combine_onchange(make_updater("lichess_cache_days", int, target_module=config), save_config),
-                                   value_format=_int_fmt, default=config.lichess_cache_days)
-    configureGame.add.range_slider('Plan: search depth (plies)', range_values=(4, 16), increment=1,
-                                   onchange=combine_onchange(make_updater("plan_depth", int, target_module=config), save_config),
-                                   value_format=_int_fmt, default=config.plan_depth)
-    configureGame.add.range_slider('Plan: min master games', range_values=(5, 200), increment=5,
-                                   onchange=combine_onchange(make_updater("plan_min_games", int, target_module=config), save_config),
-                                   value_format=_int_fmt, default=config.plan_min_games)
-    configureGame.add.range_slider('Plan: max branches', range_values=(2, 6), increment=1,
-                                   onchange=combine_onchange(make_updater("plan_max_branch", int, target_module=config), save_config),
-                                   value_format=_int_fmt, default=config.plan_max_branch)
-    configureGame.add.range_slider('Plan: min move share %', range_values=(0.05, 0.40), increment=0.01,
-                                   onchange=combine_onchange(make_updater("plan_min_share", float, target_module=config), save_config),
-                                   value_format=lambda x: f"{x*100:.0f}%", default=config.plan_min_share)
-    configureGame.add.range_slider('Plan: bundle min support %', range_values=(0.05, 0.50), increment=0.05,
-                                   onchange=combine_onchange(make_updater("plan_min_support", float, target_module=config), save_config),
-                                   value_format=lambda x: f"{x*100:.0f}%", default=config.plan_min_support)
-    configureGame.add.range_slider('Plan: how many plans', range_values=(1, 6), increment=1,
-                                   onchange=combine_onchange(make_updater("plan_max_shown", int, target_module=config), save_config),
-                                   value_format=_int_fmt, default=config.plan_max_shown)
+    add_heading(configureGame, "Opening plans (from the Lichess masters' games)")
+    value_slider(configureGame, 'Keep the downloaded games (days)', config.lichess_cache_days,
+                 combine_onchange(make_updater("lichess_cache_days", int, target_module=config), save_config),
+                 range_values=(0, 730), increment=30)
+    value_slider(configureGame, 'Moves looked ahead (plies)', config.plan_depth,
+                 combine_onchange(make_updater("plan_depth", int, target_module=config), save_config),
+                 range_values=(4, 16), increment=1)
+    value_slider(configureGame, 'Fewest master games for a move', config.plan_min_games,
+                 combine_onchange(make_updater("plan_min_games", int, target_module=config), save_config),
+                 range_values=(5, 200), increment=5)
+    value_slider(configureGame, 'Most replies followed', config.plan_max_branch,
+                 combine_onchange(make_updater("plan_max_branch", int, target_module=config), save_config),
+                 range_values=(2, 6), increment=1)
+    value_slider(configureGame, 'Least share of games for a reply', config.plan_min_share,
+                 combine_onchange(make_updater("plan_min_share", float, target_module=config), save_config),
+                 range_values=(0.05, 0.40), increment=0.01, value_format=lambda x: f"{x*100:.0f}%")
+    value_slider(configureGame, 'Least share of games for a plan', config.plan_min_support,
+                 combine_onchange(make_updater("plan_min_support", float, target_module=config), save_config),
+                 range_values=(0.05, 0.50), increment=0.05, value_format=lambda x: f"{x*100:.0f}%")
+    value_slider(configureGame, 'Plans shown', config.plan_max_shown,
+                 combine_onchange(make_updater("plan_max_shown", int, target_module=config), save_config),
+                 range_values=(1, 6), increment=1)
 
     # Reference DB for position statistics (see position_stats.py).
     # Selection via file selector (starts from pgn/ but you can browse anywhere);
@@ -583,21 +591,17 @@ def mainMenu(width,height, test: bool = False) -> None:
         save_config()
         _pstats.invalidate_cache()  # force re-build on the next query
         # Update label with the file name (without path).
-        new_label = os.path.basename(config.reference_db) or "No reference DB"
         for lbl in ref_labels:
             if lbl:
-                lbl.set_title(new_label)
+                lbl.set_title(os.path.basename(config.reference_db))
+    add_heading(configureGame, "Statistics of a position")
     ref_labels = []
     chooseRefDb = make_file_selector(
         None, None, ref_labels, pgngamelist.PGN_FOLDER, ".pgn",
         "Choose reference DB", choose_reference_db, None,
     )
-    configureGame.add.button('Choose reference DB (my games)', chooseRefDb)
-    _ref_default = os.path.basename(config.reference_db) if config.reference_db else "No reference DB"
-    ref_label = configureGame.add.button(_ref_default, chooseRefDb, font_size=18,
-                                          background_color=None,
-                                          selection_effect=pygame_menu.widgets.NoneSelection())
-    ref_labels.append(ref_label)
+    add_choice(configureGame, "Games compared (PGN): ",
+               os.path.basename(config.reference_db) if config.reference_db else None, chooseRefDb, ref_labels)
 
     toolsMenu = pygame_menu.Menu(
         height=height,
@@ -606,21 +610,25 @@ def mainMenu(width,height, test: bool = False) -> None:
         width=width
     )
     add_menu_intro(toolsMenu,
-        "Utilities: download your games from Chess.com / Lichess, create and "
-        "update learning bases from PGN files, and set up the engine, opening "
-        "book and app options.")
+        "The single steps, for what the main menu does not reach.\n"
+        "To train on your own Chess.com or Lichess games, Improve from your "
+        "games in the main menu downloads them, finds your mistakes and makes "
+        "the positions in one go.")
+    add_heading(toolsMenu, "Games from the internet")
     toolsMenu.add.button('Download Chess.com games', chessComMenu)
-    toolsMenu.add.button('Download lichess games', lichessMenu)
+    toolsMenu.add.button('Download Lichess games', lichessMenu)
+    add_heading(toolsMenu, "Learning bases (the positions of Solve positions)")
     toolsMenu.add.button("Create learning base", createBaseMenu)
     toolsMenu.add.button('Update learning base', updateLearningBaseMenu)
-    toolsMenu.add.button('Reset learned positions', resetLearnedMenu)
     toolsMenu.add.button('Unroll PGN file', unrollPGNMenu)
     toolsMenu.add.button('Unroll PGN file as lesson', unrollPGNMenuAsLesson)
+    toolsMenu.add.button('Reset learned positions', resetLearnedMenu)
+    add_heading(toolsMenu, "Books")
     bookImportMenu = buildBookImportMenu(width, height)
     toolsMenu.add.button('Positions from a book', bookImportMenu)
     if CreateCourseMenu:
+        add_heading(toolsMenu, "BrainMaster")
         toolsMenu.add.button('Create Course for BrainMaster', CreateCourseMenu)
-    toolsMenu.add.button('Setup', configureGame)
 
 
     app.main_menu = pygame_menu.Menu('Hires Chess Trainer', width, height,
@@ -642,6 +650,7 @@ def mainMenu(width,height, test: bool = False) -> None:
     # Utility
     app.main_menu.add.vertical_margin(10)
     app.main_menu.add.button('Tools', toolsMenu)
+    app.main_menu.add.button('Setup', configureGame)
     app.main_menu.add.button('Quit', quit_program) # pygame_menu.events.EXIT
 
     # A visible "Back" at the bottom of every submenu (Esc also goes back); the

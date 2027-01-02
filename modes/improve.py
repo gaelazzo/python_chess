@@ -75,7 +75,11 @@ def buildImproveMenu(width, height) -> pygame_menu.Menu:
         "Build a personalised training set from your own online games: "
         "download them, let the engine find your mistakes, and practise them "
         "locally. Each account keeps its own bases, and every run only reads "
-        "the games played since the previous one.")
+        "the games played since the previous one.\n"
+        "Look for: tactical mistakes (a piece lost, a combination missed) or "
+        "moves that leave the opening book. Analysis: Quick finds the big "
+        "mistakes in little time, Thorough looks longer and finds the smaller "
+        "ones too.")
     # One field per site: the same person usually has a different handle on each,
     # and "Both" needs them both. Only the fields of the chosen site are read.
     user_w = menu.add.text_input("Chess.com user: ", default=positionParameters.get("player") or "")
@@ -89,9 +93,10 @@ def buildImproveMenu(width, height) -> pygame_menu.Menu:
                                 default=REVERSE_COLOR_MAP.get(positionParameters.get("color"), 0))
     limit_w = menu.add.selector("Games: ", [("Last 500", 500), ("Last 1000", 1000), ("Last 2000", 2000), ("All", None)],
                                 default=1)
-    focus_w = menu.add.selector("Focus: ", [("Tactics", "tactics"), ("Openings", "openings"), ("Both", "both")],
+    focus_w = menu.add.selector("Look for: ", [("Tactical mistakes", "tactics"), ("Opening mistakes", "openings"),
+                                             ("Both", "both")],
                                 default=2)
-    effort_w = menu.add.selector("Accuracy: ", [("Quick", "quick"), ("Balanced", "balanced"), ("Thorough", "thorough")],
+    effort_w = menu.add.selector("Analysis: ", [("Quick", "quick"), ("Balanced", "balanced"), ("Thorough", "thorough")],
                                  default=1)
 
     menu.add.button("Start", lambda: runImproveWizard(

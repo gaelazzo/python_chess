@@ -1062,24 +1062,19 @@ def buildBookImportMenu(width, height) -> pygame_menu.Menu:
     menu = pygame_menu.Menu(height=height, width=width, theme=pygame_menu.themes.THEME_BLUE,
                             title="Positions from a book")
     add_menu_intro(menu,
-        "Study a chess book you own: scan or photograph its pages, put the files "
-        "(JPG, PNG or a scanned PDF) in the book's folder, then read the pages. "
-        "Every diagram is shown next to its picture: you check the position, the "
-        "engine proposes the move (or you play the book's), and it goes into the "
-        "learning base named as the book, for Solve positions. The first diagram "
-        "of a book you set up yourself; from it the trainer learns how the book "
-        "prints the pieces, and the next ones need few corrections. You can add "
-        "pages later: reading goes on from where it stopped. "
-        "Read the moves: the moves printed on the pages become games, with their "
-        "variations, in the PGN file named as the book; open them with Load game "
-        "and correct them in the analysis (the doubtful moves are marked in the comments). "
-        "Read the pages first: the diagrams you confirmed help to read the moves right. "
-        "The pages go in the order of the numbers printed on them, whatever the names "
-        "of the photos: a game that goes on over the page is added to the game of the "
-        "page before, and a missing page is pointed out. "
-        "Say what the book is about: in a book of openings the sections of one opening, "
-        "each from the first move again, go into one game; an ending, or a game of a "
-        "collection, stays a game of its own.")
+        "Study a chess book you own:\n"
+        "1. Scan or photograph its pages and put the files (JPG, PNG or a scanned "
+        "PDF) in the book's folder: write the book's name and press Open the "
+        "book's folder.\n"
+        "2. Read the pages: every diagram is shown next to its picture, you check "
+        "the position and the engine proposes the move. It goes into the learning "
+        "base named as the book, for Solve positions. You set up the first diagram "
+        "yourself; the next ones need few corrections.\n"
+        "3. Read the moves: the moves printed in the book become games, with their "
+        "variations, in the PGN file named as the book. Open them with Load game; "
+        "the doubtful moves are marked in the comments.\n"
+        "The pages go in the order of their printed numbers. You can add pages "
+        "later: reading goes on from where it stopped.")
     books = existing_books()
     values = [v for _, v in KINDS]
 

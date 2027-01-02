@@ -153,7 +153,8 @@ def buildAdvisorMenu(width, height) -> pygame_menu.Menu:
     )
     add_menu_intro(menu,
         "Analyse your games to find out what to study next: the advisor "
-        "reports your weakest openings and recurring tactical themes.")
+        "reports your weakest openings and recurring tactical themes. It reads "
+        "the games of the PGN file (download them in Tools).")
     user_w = menu.add.text_input("User(s): ", default=positionParameters.get("advisor_players") or "",
                                  onchange=make_updater("advisor_players", str, positionParameters))
     menu.add.label("(several nicks: separate with , or ;)", font_size=14)
@@ -162,7 +163,7 @@ def buildAdvisorMenu(width, height) -> pygame_menu.Menu:
         [("Both", None), ("White", "w"), ("Black", "b")],
         default=0,
     )
-    addChoosePGNFile(menu)
+    addChoosePGNFile(menu, label="Games: ")
     menu.add.button(
         "Analyze",
         lambda: runAdvisor(user_w.get_value(), color_w.get_value()[0][1]),

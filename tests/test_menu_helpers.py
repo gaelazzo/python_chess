@@ -100,3 +100,45 @@ def test_the_lichess_token_is_not_shown():
         kw = {k.arg: k.value for k in c.keywords}
         assert getattr(kw.get("password"), "value", None) is True     # asterisks while typing
         assert getattr(kw.get("default"), "value", None) == ""        # the token saved is not put in the field
+
+
+def test_a_choice_shows_what_is_chosen_on_its_button():
+    import pygame_menu
+    _menus()
+    menu = pygame_menu.Menu("Choice", 400, 300)
+    labels = []
+    button = mh.add_choice(menu, "Learning base: ", "hires_openings", lambda: None, labels)
+    assert button.get_title() == "Learning base: hires_openings"
+    labels[0].set_title("openings")           # what the choosers do after a pick
+    assert button.get_title() == "Learning base: openings"
+    empty = mh.add_choice(menu, "Course: ", None, lambda: None, [])
+    assert empty.get_title() == "Course: none (click to choose)"
+    assert len(menu.get_widgets()) == 2        # one button each, no label under it
+
+
+def test_a_slider_says_its_value_in_its_name():
+    import pygame_menu
+    _menus()
+    menu = pygame_menu.Menu("Slider", 400, 300)
+    seen = []
+    slider = mh.value_slider(menu, "Plans shown", 3, seen.append, range_values=(1, 6), increment=1)
+    assert slider.get_title() == "Plans shown: 3"
+    slider.set_value(5)
+    slider.change()                            # as when the user moves it
+    assert slider.get_title() == "Plans shown: 5"
+    assert seen == [5]
+    share = mh.value_slider(menu, "Share", 0.15, range_values=(0.05, 0.4), increment=0.01,
+                            value_format=lambda x: f"{x*100:.0f}%")
+    assert share.get_title() == "Share: 15%"
+
+
+def test_menu_entries_are_words_not_names_of_the_code():
+    import re
+    from pathlib import Path
+    text = (Path(__file__).resolve().parent.parent / "chessMain.py").read_text(encoding="utf-8")
+    titles = re.findall(r"\.add\.(?:text_input|selector|button|range_slider)\(\s*['\"]([^'\"]+)", text)
+    titles += re.findall(r"value_slider\(\w+, ['\"]([^'\"]+)", text)
+    assert titles
+    for t in titles:
+        assert not re.search(r"[a-z][A-Z]|_", t.replace("BrainMaster", "")), t   # movesToAnalyze, base_url
+        assert not t[0].islower(), t                          # "player:"

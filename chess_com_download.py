@@ -190,7 +190,7 @@ def load(user_name: str, output_file: str, color: str, max_games: Optional[int] 
     DownloadError, writing nothing, when chess.com does not answer for a month.
     """
     if not user_name:
-        print("No chess.com player set: fill in the 'player:' field first.")
+        print("No chess.com player set: fill in the Player field first.")
         return None
     output_dir = os.path.join(pgngamelist.PGN_FOLDER, output_file)
     os.makedirs(pgngamelist.PGN_FOLDER, exist_ok=True)
