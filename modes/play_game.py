@@ -394,7 +394,6 @@ def playAGame():
     positionParameters["gameid"] = None
     clear_loaded_game_date()   # a new game is played today, not on the loaded game's date
 
-    validMoves = gs.stdValidMoves()
     elo = playParameters["elo"]
     if playParameters["elomax"]:
         elo = None
@@ -404,9 +403,7 @@ def playAGame():
     '''
      current selected square 
     '''
-    sqSelected = ()     
 
-    playerClicks = []
     moveMade = False
     animate = False
     gameOver = False
@@ -488,6 +485,24 @@ def playAGame():
         BS.setWhiteUp(app.screen, session.white_up)  # initial orientation (draws once)
 
     BS.engine.clear(app.screen)
+
+    def _repaint():
+        """A window drew over the whole screen: clear it, engine strip included,
+        so the next frame redraws everything."""
+        app.main_background()
+        BS.engine.clear(app.screen)
+
+    def _jumped():
+        """The board went to another position of the game (twin, original,
+        gap, watch): repaint, re-point the live engine at the new position
+        (moveMade drives update_board after the event loop, otherwise it keeps
+        the eval of the position we left), no animation, orientation rule."""
+        nonlocal moveMade, animate
+        _repaint()
+        session.reset_selection()
+        moveMade = True
+        animate = False
+        session.reorient()
 
     # Analysis defaults: engine, book, PGN moves and personal stats start ON
     # (each still toggles off with its usual key). Play vs computer keeps them off.
@@ -663,7 +678,6 @@ def playAGame():
                         _gap_state["gaps"] = None
                         moveMade = True
                         animate = False
-                        validMoves = gs.stdValidMoves()
                         update = True
                     else:
                         for _cmove in _watch_moves:
@@ -676,7 +690,6 @@ def playAGame():
                             gs.makeMove(_wmv)
                             moveMade = True
                             animate = False   # NO blocking animation: it stalls polling
-                            validMoves = gs.stdValidMoves()
                             update = True
                 except Exception as _wex:
                     print(f"[watch] poll/apply failed: {_wex}; resyncing")
@@ -712,8 +725,7 @@ def playAGame():
             else:
                 glc.show_text_popup("Masters plans" if _kind == "done" else "Plan analysis failed", _text)
             BS.set_plan_arrows([])     # clear the arrows once the popup closes
-            app.main_background()
-            BS.engine.clear(app.screen)
+            _repaint()
             update = True
         if not gameOver and \
                 ((gs.whiteToMove() and whiteCPU) or (blackCPU and not gs.whiteToMove())):
@@ -726,7 +738,6 @@ def playAGame():
                 gs.makeMove(move)
                 moveMade = True # a move was made
                 animate = True  # move must be showed
-                validMoves = gs.stdValidMoves() # recalculate valid moves
                 update=True
 
         else:
@@ -766,16 +777,12 @@ def playAGame():
                         if not gameOver and not _in_toolbars(e.pos):
                             moved = session.apply(cmd,
                                 ask_promotion=lambda color: BS.choosePromotion(app.screen, color))
-                            sqSelected = session.selected if session.selected is not None else ()
-                            playerClicks = [session.selected] if session.selected is not None else []
-                            validMoves = session.validMoves
                             if moved is not None:
                                 moveMade = True
                                 animate = True
                     else:  # "do": undo / book / pgn / flip / analyze
                         session.apply(cmd)
                         if cmd.name == "undo":
-                            validMoves = gs.stdValidMoves()
                             moveMade = True
                             animate = False
                             gameOver = False
@@ -792,16 +799,12 @@ def playAGame():
                         moved = session.next_move(
                             pick_variation=lambda mv, bd: _variation_picker(mv, bd, nav_toolbar=nav_toolbar))
                         if moved is not None:
-                            validMoves = session.validMoves
                             moveMade = True
                             animate = False
 
                     if e.key in (p.K_HOME, p.K_END):
                         # First / last move (nav bar |<< and >>|; last follows the main line).
                         session.first() if e.key == p.K_HOME else session.last()
-                        validMoves = session.validMoves
-                        sqSelected = ()
-                        playerClicks = []
                         moveMade = True
                         animate = False
                         gameOver = False
@@ -827,8 +830,7 @@ def playAGame():
                             comment = move_review.review_move(board_before, node.move, time=0.5)
                             glc.show_text_popup(f"Coach -- {san}", comment)
                         # Repaint the right panels over the popup area.
-                        app.main_background()
-                        BS.engine.clear(app.screen)
+                        _repaint()
                         continue
 
                     if e.key == p.K_h:
@@ -852,8 +854,8 @@ def playAGame():
                         # board+movelog+book+pgn, not the CPU strip.
                         app.main_background()
                         if applied:
-                            # Position changed: refresh validMoves and force redraw.
-                            validMoves = gs.stdValidMoves()
+                            # Position changed: no stale selection, force redraw.
+                            session.reset_selection()
                             moveMade = True
                             animate = False
                             # The toolbar was "uncovered" by the modal -- redraw.
@@ -893,7 +895,6 @@ def playAGame():
                         app.main_background()
                         moveMade = False # a move was made
                         animate = False  # move must be showed
-                        validMoves = gs.stdValidMoves() # recalculate valid moves
                         session.reorient()   # analysis mode keeps the board fixed
                         continue
 
@@ -902,8 +903,7 @@ def playAGame():
                         session.annotate(chooseAnnotation)
                         # the menu draws full-screen: clear before
                         # redrawing the board (including the CPU strip below)
-                        app.main_background()
-                        BS.engine.clear(app.screen)
+                        _repaint()
                         continue
 
                     if e.key == p.K_t and not whiteCPU and not blackCPU:
@@ -911,16 +911,14 @@ def playAGame():
                         session.comment(editComment)
                         # the menu draws full-screen: clear before
                         # redrawing the board (including the CPU strip below)
-                        app.main_background()
-                        BS.engine.clear(app.screen)
+                        _repaint()
                         continue
 
                     if e.key == p.K_i and not whiteCPU and not blackCPU:
                         # Opening IDEAS: edit the plans/ideas dossier of the
                         # CURRENT pawn structure (authoring; analysis only).
                         editOpeningIdeas(gs.node.board())
-                        app.main_background()
-                        BS.engine.clear(app.screen)
+                        _repaint()
                         continue
 
                     if e.key == p.K_g and not whiteCPU and not blackCPU:
@@ -950,8 +948,7 @@ def playAGame():
                         except Exception as ex:
                             BS.draw_board_only(app.screen, gs)
                             glc.show_text_popup("Lichess database -- query failed", str(ex))
-                        app.main_background()
-                        BS.engine.clear(app.screen)
+                        _repaint()
                         continue
 
                     if e.key == p.K_j and not whiteCPU and not blackCPU:
@@ -968,15 +965,7 @@ def playAGame():
                         else:
                             show_message(gs, session.go_to_original())
                         app.delay(1)
-                        app.main_background()
-                        BS.engine.clear(app.screen)
-                        # Position jumped (transposition / FEN search): re-point the
-                        # live engine at it (moveMade drives update_board after the
-                        # event loop), else it keeps reporting the eval we left.
-                        moveMade = True
-                        animate = False
-                        validMoves = gs.stdValidMoves()
-                        session.reorient()
+                        _jumped()
                         continue
 
                     if e.key == p.K_n and not whiteCPU and not blackCPU:
@@ -984,15 +973,7 @@ def playAGame():
                         # this position (transpositions / twins).
                         show_message(gs, session.next_twin())
                         app.delay(1)
-                        app.main_background()
-                        BS.engine.clear(app.screen)
-                        # Position jumped to a twin: re-point the live engine at it
-                        # (moveMade drives update_board after the event loop), else
-                        # it keeps reporting the eval of the position we left.
-                        moveMade = True
-                        animate = False
-                        validMoves = gs.stdValidMoves()
-                        session.reorient()
+                        _jumped()
                         continue
 
                     if e.key == p.K_x and not whiteCPU and not blackCPU:
@@ -1038,17 +1019,7 @@ def playAGame():
                         BS.set_context_label(
                             f"GAP {gaps.index(nxt) + 1}/{len(gaps)} @ {path}: {top.san}  "
                             f"masters {share} ({top.games_count}x){extra}   -   X next, Esc close")
-                        session.refresh()
-                        app.main_background()
-                        BS.engine.clear(app.screen)
-                        # We jumped the board to the gap node: re-point the live
-                        # engine at THIS position (moveMade drives update_board
-                        # after the event loop), otherwise it keeps reporting the
-                        # eval of the position we left -- a mismatch on screen.
-                        moveMade = True
-                        animate = False
-                        validMoves = gs.stdValidMoves()
-                        session.reorient()
+                        _jumped()
                         continue
 
                     if e.key == p.K_w and not whiteCPU and not blackCPU:
@@ -1279,15 +1250,7 @@ def playAGame():
                         _watch["hb"] = 0.0
                         print("[watch] STARTED -- following the board. Press W to stop.")
                         BS.set_context_label("WATCHING a live board  -  W to stop")
-                        session.refresh()               # gs may have been set to a FEN
-                        validMoves = gs.stdValidMoves()
-                        sqSelected = ()
-                        playerClicks = []
-                        app.main_background()
-                        BS.engine.clear(app.screen)
-                        moveMade = True
-                        animate = False
-                        session.reorient()
+                        _jumped()                       # gs may have been set to a FEN
                         continue
 
                     if e.key == p.K_ESCAPE:
@@ -1300,11 +1263,9 @@ def playAGame():
                         notation.show_notation(gs)
                         # the panel draws full-screen: clear before
                         # redrawing the board (including the CPU strip below)
-                        app.main_background()
-                        BS.engine.clear(app.screen)
+                        _repaint()
                         moveMade = False
                         animate = False
-                        validMoves = gs.stdValidMoves()
                         session.reorient()   # analysis mode keeps the board fixed
                         continue
 
@@ -1318,7 +1279,6 @@ def playAGame():
                         if gs.node is not None and gs.node.variations:
                             if _confirm("Delete moves after here?"):
                                 session.do("truncate")   # delegated to BoardSession
-                                validMoves = gs.stdValidMoves()
                             app.main_background()
                         continue
 
@@ -1329,7 +1289,6 @@ def playAGame():
                         if gs.node is not None and gs.isInVariation():
                             if _confirm("Delete this variation?"):
                                 session.do("delete_line")    # delegated to BoardSession
-                                validMoves = gs.stdValidMoves()
                                 moveMade = True
                                 animate = False
                             app.main_background()
@@ -1345,15 +1304,11 @@ def playAGame():
                         # update=True, so board + side panels redraw below.
                         if gs.node is not None and gs.isInVariation():
                             session.do("promote")
-                            validMoves = gs.stdValidMoves()
                         continue
 
                     if e.key == p.K_r:
                         gs = session.new_game()    # fresh game, nothing unsaved
                         _gap_state["gaps"] = None  # new tree -> stale gap scan
-                        validMoves = session.validMoves
-                        sqSelected = ()
-                        playerClicks = []
                         moveMade = False
                         animate = False
                             
@@ -1416,19 +1371,18 @@ def playAGame():
             # Highlight squares when needed
             toHighlightCircle = []
             toHighlightSquares = []
-            if len(playerClicks) == 1:
-                # if a square has been selected, highlith possible piece targets
-                mm = [m for m in validMoves if m.startRow == sqSelected[0] and m.startCol == sqSelected[1]]
-                toHighlightCircle = [(m.stopRow, m.stopCol,CIRCLE_COLOR) for m in mm]
+            if session.selected is not None:
+                # a square is selected: circle where its piece can go
+                toHighlightCircle = [(r, c, CIRCLE_COLOR) for r, c in session.move_targets()]
 
-            if len(playerClicks) == 0 and len(gs.moveLog) > 0:
+            if session.selected is None and len(gs.moveLog) > 0:
                 # at the the start of a move, previous move is hightlighted
                 lastMove = gs.moveLog[-1]
                 toHighlightSquares = [(lastMove.stopRow, lastMove.stopCol, setAlfa(p.Color("yellow"),150)),
                                  (lastMove.startRow,lastMove.startCol,setAlfa(p.Color("yellow"),150))]
             BS.drawGameState(app.screen, gs, toHighlightCirclesColor= toHighlightCircle,
                              toHighlightSquareColor=toHighlightSquares,
-                             sqSelected=sqSelected)
+                             sqSelected=session.selected or ())
 
         # Side panels (book / pgn): the view layer paints them from the session's
         # view-model, over the rectangles drawGameState just cleared. Visibility

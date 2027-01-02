@@ -476,7 +476,7 @@ class BoardSession:
 
     def do(self, cmd: Optional[str]):
         if cmd == "undo":
-            self.gs.undoMove(); self.refresh(); self.policy.reorient(self)
+            self.gs.undoMove(); self._jumped(); self.policy.reorient(self)
         elif cmd == "next":
             self.next_move()                     # main line (no picker)
         elif cmd == "first":
@@ -548,13 +548,19 @@ class BoardSession:
                 out.append(e.move.uci())
         return out
 
+    def move_targets(self) -> List[Tuple[int, int]]:
+        """Where the selected piece can go, in the position on the board now
+        (also after a move the session did not make, e.g. the computer's)."""
+        if self.selected is None:
+            return []
+        self.refresh()
+        sr, sc = self.selected
+        return [(m.stopRow, m.stopCol) for m in self.validMoves
+                if m.startRow == sr and m.startCol == sc]
+
     def view_model(self) -> ViewModel:
         board = self.gs.board()
-        targets: List[Tuple[int, int]] = []
-        if self.selected is not None:
-            sr, sc = self.selected
-            targets = [(m.stopRow, m.stopCol) for m in self.validMoves
-                       if m.startRow == sr and m.startCol == sc]
+        targets = self.move_targets()
         return ViewModel(
             white_up=self.white_up,
             turn=("w" if board.turn == chess.WHITE else "b"),

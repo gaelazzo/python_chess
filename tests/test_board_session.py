@@ -505,3 +505,24 @@ def test_quitting_asks_only_when_the_session_has_unsaved_changes():
         glc.end_pgn_edit()
     _play(s, "e7e5")
     assert glc.has_unsaved_pgn() is False                     # nothing is being edited
+
+
+# ---------------------------- what the board draws ---------------------------- #
+def test_move_targets_follow_the_live_position():
+    s = BoardSession(AnalysisPolicy())
+    assert s.move_targets() == []                              # nothing selected
+    s.click(*sq("g1"))
+    assert sorted(s.move_targets()) == sorted([sq("f3"), sq("h3")])
+    s.gs.makeChessMove(chess.Move.from_uci("e2e4"))           # a move the session did not make
+    s.gs.makeChessMove(chess.Move.from_uci("e7e5"))
+    assert sq("e2") in s.move_targets()                        # the knight may now go to e2 too
+    assert s.view_model().move_targets == s.move_targets()
+
+
+def test_undo_leaves_no_selection_behind():
+    s = BoardSession(AnalysisPolicy())
+    _play(s, "e2e4")
+    s.click(*sq("e7"))
+    s.do("undo")
+    assert s.selected is None and s.move_targets() == []
+    assert s.gs.moveLog == []
