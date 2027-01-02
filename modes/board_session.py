@@ -305,6 +305,41 @@ class BoardSession:
         self.forget_gaps()
         return True
 
+    # ---- following another board (the watch) ----
+    def follow(self, moves) -> int:
+        """Play, in order, the moves read from another board (chess.Move). Each
+        must be legal here: at the first that is not, ValueError, and the moves
+        before it stay played. Returns how many were played."""
+        played = 0
+        try:
+            for mv in moves:
+                move = Move.fromChessMove(mv, self.gs)
+                if move is None or not self.gs.board().is_legal(mv):
+                    raise ValueError(f"move {mv} not applicable to the game")
+                self.gs.makeMove(move)
+                played += 1
+        finally:
+            if played:
+                self.refresh()
+                self.reset_selection()
+        return played
+
+    def rebuild(self, board: chess.Board) -> GameState:
+        """A new game equal to `board`: it starts from the first position of
+        `board` (the standard start, or the position where the other board was
+        first read), which counts as saved, and replays its moves with follow().
+        The moves are checked one by one: replaying them from the wrong start
+        would put illegal moves in the game tree and break it later. Returns the
+        new GameState (also when follow() stops with ValueError)."""
+        root = board.root()
+        self.new_game()
+        if root.board_fen() != chess.Board().board_fen():
+            self.gs.setFen(root.fen())
+            self.refresh()
+        self.mark_saved()
+        self.follow(board.move_stack)
+        return self.gs
+
     # ---- the computer's moves (play against the computer) ----
     @property
     def game_over(self) -> bool:

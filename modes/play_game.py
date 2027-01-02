@@ -13,7 +13,7 @@ from app_context import app
 import game_loop_common as glc
 import state
 from state import playParameters, positionParameters, CIRCLE_COLOR
-from GameState import Move, GameState, NAG_CHOICES
+from GameState import GameState, NAG_CHOICES
 import UCIEngines
 import plan_analysis
 import guide_book
@@ -654,41 +654,24 @@ def playAGame():
                 try:
                     _watch_moves = _watch["session"].poll()
                     if _watch["session"].take_resync():
-                        # The watch's board changed discontinuously: rebuild gs from
-                        # it. Seed gs at the watch board's ROOT (which is the start for
-                        # a normal game, but a mid-game position after a fell-behind
-                        # JUMP) and replay its move_stack -- replaying jump-moves onto
-                        # the standard start would be ILLEGAL and would corrupt the PGN
-                        # tree (add_variation does not validate) -> a later board()
-                        # replay crashes. Each move is legality-checked; on any problem
-                        # the except below re-syncs the watch to gs's last good state.
-                        _wboard = _watch["session"].board
-                        gs = session.new_game()
-                        _root = _wboard.root()
-                        if _root.board_fen() != chess.Board().board_fen():
-                            gs.setFen(_root.fen())
-                        for _mv in _wboard.move_stack:
-                            if not gs.board().is_legal(_mv):
-                                raise ValueError(f"resync move {_mv} illegal in gs")
-                            _wm = Move.fromChessMove(_mv, gs)
-                            if _wm is None:
-                                raise ValueError(f"resync move {_mv} not convertible")
-                            gs.makeMove(_wm)
+                        # The watch's board changed discontinuously: the session
+                        # rebuilds the game from it (its first position, then its
+                        # moves, each checked). On a problem the except below
+                        # re-syncs the watch to the game's last good state.
+                        try:
+                            session.rebuild(_watch["session"].board)
+                        finally:
+                            gs = session.gs
                         moveMade = True
                         animate = False
                         update = True
-                    else:
-                        for _cmove in _watch_moves:
-                            # gs must accept the move the watch inferred; if it can't
-                            # (the two boards somehow diverged) resync gs<-watch
-                            # instead of crashing the whole app.
-                            _wmv = Move.fromChessMove(_cmove, gs)
-                            if _wmv is None or not gs.board().is_legal(_cmove):
-                                raise ValueError(f"move {_cmove} not applicable to gs")
-                            gs.makeMove(_wmv)
-                            moveMade = True
-                            animate = False   # NO blocking animation: it stalls polling
-                            update = True
+                    elif session.follow(_watch_moves):
+                        # The game must accept the moves the watch inferred; if it
+                        # can't (the two boards diverged) follow() raises and the
+                        # except re-syncs instead of crashing the whole app.
+                        moveMade = True
+                        animate = False   # NO blocking animation: it stalls polling
+                        update = True
                 except Exception as _wex:
                     print(f"[watch] poll/apply failed: {_wex}; resyncing")
                     try:
@@ -1205,10 +1188,8 @@ def playAGame():
                             except Exception as _pex:
                                 print(f"[watch] could not save profile: {_pex}")
                             _seed = chess.Board()      # seed the tracker at the true start
-                        gs = session.new_game()
-                        if _reuse:
-                            gs.setFen(_seed.fen())
-                            session.mark_saved()   # the position read is the starting point
+                        # A new game from the position read (the start when calibrating).
+                        gs = session.rebuild(_seed)
                         _framesdir = None
                         if WATCH_DEBUG:          # fresh screenshots/ folder, one crop per move
                             _framesdir = "screenshots"

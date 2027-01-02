@@ -700,3 +700,59 @@ def test_against_the_computer_the_game_is_not_edited():
     assert s.annotate(lambda current: 1) is False
     assert s.comment(lambda text: "x") is False
     assert s.gs.node.nags == set() and s.gs.getMoveComment() == ""
+
+
+# ---------------------------- following another board ---------------------------- #
+def _moves(*ucis):
+    return [chess.Move.from_uci(u) for u in ucis]
+
+
+def test_following_plays_the_moves_read():
+    s = BoardSession(AnalysisPolicy())
+    s.click(*sq("b1"))                                          # a half-made selection
+    assert s.follow(_moves("e2e4", "e7e5")) == 2
+    assert [m.uci for m in s.gs.moveLog] == ["e2e4", "e7e5"] and s.selected is None
+    assert s.follow([]) == 0
+
+
+def test_a_move_that_does_not_fit_stops_following():
+    s = BoardSession(AnalysisPolicy())
+    import pytest
+    with pytest.raises(ValueError):
+        s.follow(_moves("e2e4", "e2e4"))                        # the second is not legal
+    assert [m.uci for m in s.gs.moveLog] == ["e2e4"]           # the first stays
+
+
+def test_rebuild_from_the_standard_start():
+    s = BoardSession(AnalysisPolicy())
+    _play(s, "d2d4")
+    board = chess.Board()
+    for u in ("e2e4", "c7c5", "g1f3"):
+        board.push_uci(u)
+    gs = s.rebuild(board)
+    assert gs is s.gs and [m.uci for m in gs.moveLog] == ["e2e4", "c7c5", "g1f3"]
+    assert s.has_unsaved() is True                              # the moves are new
+    assert s.gaps_searched is False
+
+
+def test_rebuild_from_a_position_read_mid_game():
+    start = chess.Board("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3")
+    s = BoardSession(AnalysisPolicy())
+    s.rebuild(start)
+    assert s.gs.board().fen() == start.fen() and s.has_unsaved() is False   # the start counts as saved
+    board = start.copy()
+    board.push_uci("f1b5")
+    s.rebuild(board)
+    assert s.gs.board().board_fen() == board.board_fen()
+    assert [m.uci for m in s.gs.moveLog] == ["f1b5"]
+
+
+def test_rebuild_with_a_wrong_move_keeps_the_good_part():
+    import pytest
+    board = chess.Board()
+    board.push_uci("e2e4")
+    board.move_stack.append(chess.Move.from_uci("e2e4"))        # a move that cannot follow
+    s = BoardSession(AnalysisPolicy())
+    with pytest.raises(ValueError):
+        s.rebuild(board)
+    assert [m.uci for m in s.gs.moveLog] == ["e2e4"]
