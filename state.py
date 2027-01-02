@@ -41,6 +41,7 @@ positionParameters = {
     "base": "openings",
     "player": None,
     "lichess_player": None,   # lichess nick, separate from the chess.com one
+    "improve_site": None,     # Improve from your games: the last site chosen
     "advisor_players": None,  # study advisor nick list, separate from downloads
     "movesToAnalyze": 16,
     "blunderValue": 80,
@@ -114,6 +115,7 @@ _PERSIST_SPEC = [
     ("pp", "base"),
     ("pp", "player"),
     ("pp", "lichess_player"),
+    ("pp", "improve_site"),
     ("pp", "advisor_players"),
     ("pp", "movesToAnalyze"),
     ("pp", "blunderValue"),

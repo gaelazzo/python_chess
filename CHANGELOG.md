@@ -577,6 +577,11 @@ versionamento [semantico](https://semver.org/lang/it/).
   rispecchia se stesso. Richiede `numpy` + `Pillow`.
 
 ### Modifiche
+- **Improve from your games: prima il sito, poi il suo utente.** Il campo
+  «Site» viene per primo e sotto compare solo il nome utente di quel sito
+  (tutti e due con «Both»), invece di due campi di cui uno veniva ignorato. Il
+  menu si riapre sull'ultimo sito scelto; la prima volta su Lichess se del
+  giocatore si conosce solo il nome Lichess.
 - **Menu principale più chiaro**: una riga in cima spiega l'analisi e ricorda
   che alla scacchiera H mostra tutti i comandi; le voci sono a gruppi con un
   titolo («Play and train», «Your games», «Program») invece che separate da

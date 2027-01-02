@@ -32,6 +32,7 @@ import UCIEngines
 import chess_com_download
 import lichess_download
 import pgngamelist
+import state
 from LearningBase import LearningBase, learningBases
 from state import positionParameters, small_font_theme, REVERSE_COLOR_MAP
 from menu_helpers import add_menu_intro
@@ -80,15 +81,33 @@ def buildImproveMenu(width, height) -> pygame_menu.Menu:
         "moves that leave the opening book. Analysis: Quick finds the big "
         "mistakes in little time, Thorough looks longer and finds the smaller "
         "ones too.")
-    # One field per site: the same person usually has a different handle on each,
-    # and "Both" needs them both. Only the fields of the chosen site are read.
-    user_w = menu.add.text_input("Chess.com user: ", default=positionParameters.get("player") or "")
-    lichess_w = menu.add.text_input("Lichess user: ", default=positionParameters.get("lichess_player") or "")
+    # First the site, then the user of that site only: the same person usually
+    # has a different handle on each, and "Both" shows the two fields.
     # NOTE: we read selector values on Start click (get_value), NOT via
     # onchange: in pygame_menu, onchange only fires when the value changes, and
-    # with defaults left untouched nothing would ever be set.
-    site_w = menu.add.selector("Site: ", [("Chess.com", "chesscom"), ("Lichess", "lichess"), ("Both", "both")],
-                               default=0)
+    # with defaults left untouched nothing would ever be set. The onchange
+    # here only shows the right fields and remembers the site.
+    site = _default_site(positionParameters.get("improve_site"),
+                         positionParameters.get("player"), positionParameters.get("lichess_player"))
+
+    fields = {}                      # site -> its user field, once made
+
+    def show_fields(chosen):
+        for key, widget in fields.items():
+            widget.show() if key in _sites_of(chosen) else widget.hide()
+
+    def site_changed(value, _index):
+        show_fields(value[0][1])
+        positionParameters["improve_site"] = value[0][1]
+        state.save_user_prefs()
+
+    site_w = menu.add.selector("Site: ", SITE_CHOICES, default=[k for _, k in SITE_CHOICES].index(site),
+                               onchange=site_changed)
+    user_w = fields["chesscom"] = menu.add.text_input("Chess.com user: ",
+                                                      default=positionParameters.get("player") or "")
+    lichess_w = fields["lichess"] = menu.add.text_input("Lichess user: ",
+                                                        default=positionParameters.get("lichess_player") or "")
+    show_fields(site)
     color_w = menu.add.selector("You play: ", [("White", "w"), ("Black", "b"), ("Both", None)],
                                 default=REVERSE_COLOR_MAP.get(positionParameters.get("color"), 0))
     limit_w = menu.add.selector("Games: ", [("Last 500", 500), ("Last 1000", 1000), ("Last 2000", 2000), ("All", None)],
@@ -109,6 +128,22 @@ def buildImproveMenu(width, height) -> pygame_menu.Menu:
         site_w.get_value()[0][1],
     ))
     return menu
+
+
+SITE_CHOICES = [("Chess.com", "chesscom"), ("Lichess", "lichess"), ("Both", "both")]
+
+
+def _sites_of(site):
+    """The sites whose user field the menu shows for the Site chosen."""
+    return list(SITES) if site == "both" else [site]
+
+
+def _default_site(saved, chesscom_user, lichess_user):
+    """The Site the menu opens with: the last one chosen; the first time,
+    Lichess if only its user is known, else Chess.com."""
+    if saved in [k for _, k in SITE_CHOICES]:
+        return saved
+    return "lichess" if lichess_user and not chesscom_user else "chesscom"
 
 
 def _accounts(user, lichess_user, site):
