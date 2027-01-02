@@ -83,7 +83,7 @@ più comuni, passo per passo.*
 1. **Setup → Engine**: seleziona il motore UCI (es. `stockfish.exe`)
    dalla cartella `engines/`. Senza motore, analisi e gioco contro il computer non funzionano.
 2. *(Facoltativo)* **Opening book**: seleziona un libro di aperture `.bin` da `books/`.
-3. *(Facoltativo, per le lezioni)* compila **BrainMaster address** e **Student id**.
+3. *(Facoltativo, per le lezioni)* compila **BrainMaster address**: il **BrainMaster student** lo assegna BrainMaster la prima volta che apri BrainMaster lessons.
 
 ### Ricetta principale — *Migliora dalle tue partite* (wizard)
 *La via più rapida per allenarsi sui propri errori a partire dalle tue partite online:

@@ -577,6 +577,10 @@ versionamento [semantico](https://semver.org/lang/it/).
   rispecchia se stesso. Richiede `numpy` + `Pillow`.
 
 ### Modifiche
+- **Setup: «Student id» si chiama «BrainMaster student»**, con una riga che
+  spiega che lo assegna BrainMaster la prima volta che si aprono le lezioni e
+  che va cambiato solo con un nome che BrainMaster conosce già (con un altro la
+  chiave non corrisponde più).
 - **Negli esercizi i riquadri spenti dicono che cosa contengono.** Invece di
   zone nere senza spiegazione, il riquadro del motore spento dice «Engine off: E
   turns it on» (o dove sceglierne uno, se non c'è), quello del libro «Opening

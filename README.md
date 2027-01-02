@@ -82,7 +82,7 @@ On startup the **main menu** appears; navigate with the **mouse** or the arrow k
 1. **Setup → Engine**: select the UCI engine (e.g. `stockfish.exe`) from the
    `engines/` folder. Without an engine, analysis and playing against the computer won't work.
 2. *(Optional)* **Opening book**: select a `.bin` opening book from `books/`.
-3. *(Optional, for lessons)* fill in **BrainMaster address** and **Student id** for the BrainMaster service.
+3. *(Optional, for lessons)* fill in the **BrainMaster address**: the **BrainMaster student** is given by BrainMaster the first time you open BrainMaster lessons.
 
 ### Main recipe — *Improve from your games* (wizard)
 *The fastest way to train on your own mistakes from your online games:

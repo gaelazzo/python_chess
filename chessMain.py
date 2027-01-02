@@ -500,8 +500,14 @@ def mainMenu(width,height, test: bool = False) -> None:
     add_heading(configureGame, "BrainMaster")
     configureGame.add.text_input('BrainMaster address: ', default=config.base_url or "",
                                  onchange=combine_onchange(make_updater("base_url",str,config), save_config))
-    configureGame.add.text_input('Student id: ', default=config.id_student or "",
+    # The student is given by BrainMaster with its key (BrainMaster.ensure_registered)
+    # the first time the lessons are opened; a name typed here must be one that
+    # BrainMaster already knows, or the key no longer matches it.
+    configureGame.add.text_input('BrainMaster student: ', default=config.id_student or "",
                                  onchange=combine_onchange(make_updater("id_student",str,config), save_config))
+    configureGame.add.label("(BrainMaster gives it the first time you open BrainMaster lessons: "
+                            "change it only for a name BrainMaster already knows)",
+                            font_size=14, font_color=(70, 80, 100), wordwrap=True)
     add_heading(configureGame, "Lichess")
     # the token is never shown: the field starts empty (shown as asterisks while
     # typing) and says whether one is saved; what is typed replaces it, and an
