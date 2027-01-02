@@ -387,3 +387,51 @@ def test_a_position_found_by_its_fen():
     assert s.gs.node.board().epd() == chess.Board(fen).epd()
     assert s.go_to_fen("8/8/8/8/8/8/8/K6k w - - 0 1").startswith("FEN not found")
     assert s.go_to_fen("").startswith("FEN not found")
+
+
+# ---------------------------- symbols and comments ---------------------------- #
+def test_annotate_the_move_just_played_through_the_port():
+    s = BoardSession(AnalysisPolicy())
+    s.click(*sq("e2")); s.click(*sq("e4"))
+    seen = []
+
+    def choose(current):
+        seen.append(set(current))
+        return 1                                     # "!"
+    assert s.annotate(choose) is True
+    assert s.gs.node.nags == {1} and seen == [set()]
+    assert s.annotate(lambda current: (seen.append(set(current)), 4)[1]) is True
+    assert s.gs.node.nags == {4} and seen[-1] == {1}  # one symbol per move: it replaces
+    assert s.annotate(lambda current: None) is False  # cancelled
+    assert s.gs.node.nags == {4}
+    assert s.annotate(lambda current: 0) is True      # remove them all
+    assert s.gs.node.nags == set()
+
+
+def test_comment_the_move_just_played_through_the_port():
+    s = BoardSession(AnalysisPolicy())
+    s.click(*sq("e2")); s.click(*sq("e4"))
+    assert s.comment(lambda text: "the centre") is True
+    assert s.gs.getMoveComment() == "the centre"
+    assert s.comment(lambda text: None) is False      # cancelled
+    assert s.comment(lambda text: text + "\nand space") is True
+    assert s.gs.getMoveComment() == "the centre\nand space"
+    assert s.comment(lambda text: "") is True         # empty removes it
+    assert s.gs.getMoveComment() == ""
+
+
+def test_no_symbol_or_comment_before_the_first_move():
+    s = BoardSession(AnalysisPolicy())
+    asked = []
+    assert s.annotate(lambda current: asked.append(1) or 1) is False
+    assert s.comment(lambda text: asked.append(1) or "x") is False
+    assert asked == []                                # the port is not even asked
+    assert s.view_model().message == "No move to annotate yet"
+
+
+def test_the_exercises_do_not_edit_symbols_or_comments():
+    s = BoardSession(TacticsDrillPolicy("e2e4"))
+    s.click(*sq("e2")); s.click(*sq("e4"))
+    assert s.annotate(lambda current: 1) is False
+    assert s.comment(lambda text: "x") is False
+    assert s.gs.node.nags == set() and s.gs.getMoveComment() == ""

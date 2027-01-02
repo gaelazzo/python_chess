@@ -46,6 +46,7 @@ class ViewModel:
 class ModePolicy:
     """Hooks a mode can override. Base = inert (the core does everything)."""
     name = "base"
+    edits_notes = False      # may the user annotate and comment the moves?
 
     def on_start(self, s): ...                     # set up the initial position
     def reorient(self, s): ...                     # decide orientation after a move
@@ -58,6 +59,7 @@ class ModePolicy:
 class AnalysisPolicy(ModePolicy):
     """Free analysis / human play: no judging, optional side-to-move flipping."""
     name = "analysis"
+    edits_notes = True
 
     def __init__(self):
         self.locked = True            # board orientation locked by default
@@ -404,6 +406,37 @@ class BoardSession:
             return "FEN not found in this game (copy a FEN first)"
         return self._go_to(node, "Jumped to the position from the FEN",
                            "Jumped to the position from the FEN")
+
+    # ---- annotations and comments of the current move ----
+    def _note_target(self) -> bool:
+        if not self.policy.edits_notes:
+            return False
+        if not self.gs.moveLog:
+            self.message = "No move to annotate yet"
+            return False
+        return True
+
+    def annotate(self, choose) -> bool:
+        """Set the symbol (!, ?, +-, ...) of the move just played. `choose` is the
+        port that asks which one: given the symbols already on the move it returns
+        a NAG, 0 to remove them all, or None to cancel. True if the move changed."""
+        if not self._note_target():
+            return False
+        nag = choose(set(self.gs.node.nags))
+        if nag is None:
+            return False
+        return self.gs.clearMoveNags() if nag == 0 else self.gs.setMoveNag(nag)
+
+    def comment(self, edit) -> bool:
+        """Write the text comment of the move just played. `edit` is the port that
+        gets the current text and returns the new one, or None to cancel; an empty
+        text removes the comment. True if the move changed."""
+        if not self._note_target():
+            return False
+        text = edit(self.gs.getMoveComment())
+        if text is None:
+            return False
+        return self.gs.setMoveComment(text)
 
     def do(self, cmd: Optional[str]):
         if cmd == "undo":

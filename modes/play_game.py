@@ -901,12 +901,7 @@ def playAGame():
 
                     if e.key == p.K_a and not whiteCPU and not blackCPU:
                         # Annotate the last move (analysis only, no computer)
-                        if len(gs.moveLog) > 0:
-                            nag = chooseAnnotation(gs.node.nags)
-                            if nag == 0:
-                                gs.clearMoveNags()
-                            elif nag is not None:
-                                gs.setMoveNag(nag)
+                        session.annotate(chooseAnnotation)
                         # the menu draws full-screen: clear before
                         # redrawing the board (including the CPU strip below)
                         app.main_background()
@@ -915,10 +910,7 @@ def playAGame():
 
                     if e.key == p.K_t and not whiteCPU and not blackCPU:
                         # Text comment on the last move (analysis only)
-                        if len(gs.moveLog) > 0:
-                            text = editComment(gs.getMoveComment())
-                            if text is not None:
-                                gs.setMoveComment(text)
+                        session.comment(editComment)
                         # the menu draws full-screen: clear before
                         # redrawing the board (including the CPU strip below)
                         app.main_background()
