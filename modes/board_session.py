@@ -305,6 +305,34 @@ class BoardSession:
         self.forget_gaps()
         return True
 
+    # ---- the computer's moves (play against the computer) ----
+    @property
+    def game_over(self) -> bool:
+        return self.gs.checkMate() or self.gs.staleMate()
+
+    def computer_to_move(self) -> bool:
+        """True when the side to move is played by the computer and the game is on."""
+        white = self.gs.board().turn == chess.WHITE
+        return (self.white_cpu if white else self.black_cpu) and not self.game_over
+
+    def computer_move(self, book, engine) -> Optional[chess.Move]:
+        """Play the computer's move: the repertoire's first, when `book(board)`
+        has one (a uci string, or None off the repertoire), otherwise
+        `engine(board)` (a chess.Move, or None when it has none). Called by the
+        mode after the user's move is on screen, so the engine thinks while the
+        board already shows it. Returns the move played, or None."""
+        if not self.computer_to_move():
+            return None
+        board = self.gs.board()
+        uci = book(board)
+        move = chess.Move.from_uci(uci) if uci is not None else engine(board)
+        if move is None or not board.is_legal(move):
+            return None
+        self.gs.makeChessMove(move)
+        self.refresh()
+        self.reset_selection()
+        return move
+
     # ---- repertoire gaps ----
     def forget_gaps(self):
         """Drop the last gap search (another game is on the board)."""

@@ -600,3 +600,46 @@ def test_another_game_forgets_the_gaps(tmp_path, monkeypatch):
     s.scan_gaps(lambda game: (gaps, order, True))
     assert s.load(pgngamelist.PgnGameList("gaps_test"), 0) is True
     assert s.gaps_searched is False
+
+
+# ---------------------------- the computer's moves ---------------------------- #
+def _no_engine(board):
+    raise AssertionError("the engine must not be asked")
+
+
+def test_the_computer_plays_its_side_only():
+    s = BoardSession(AnalysisPolicy(), black_cpu=True)
+    assert s.computer_to_move() is False                       # White (the user) to move
+    assert s.computer_move(book=lambda b: "e7e5", engine=_no_engine) is None
+    _play(s, "e2e4")
+    assert s.computer_to_move() is True
+    assert s.computer_move(book=lambda b: "e7e5", engine=_no_engine).uci() == "e7e5"
+    assert [m.uci for m in s.gs.moveLog] == ["e2e4", "e7e5"]
+    assert s.computer_to_move() is False and len(s.validMoves) > 0
+
+
+def test_off_the_repertoire_the_engine_moves():
+    s = BoardSession(AnalysisPolicy(), white_cpu=True)
+    asked = []
+
+    def engine(board):
+        asked.append(board.fen())
+        return chess.Move.from_uci("d2d4")
+    assert s.computer_move(book=lambda b: None, engine=engine).uci() == "d2d4"
+    assert asked == [chess.STARTING_FEN]
+
+
+def test_no_answer_or_an_illegal_one_plays_nothing():
+    s = BoardSession(AnalysisPolicy(), white_cpu=True)
+    assert s.computer_move(book=lambda b: None, engine=lambda b: None) is None
+    assert s.computer_move(book=lambda b: "e2e5", engine=_no_engine) is None   # not a legal move
+    assert s.gs.moveLog == []
+
+
+def test_in_analysis_and_after_mate_the_computer_does_not_move():
+    s = BoardSession(AnalysisPolicy())
+    assert s.computer_to_move() is False
+    m = BoardSession(AnalysisPolicy(), white_cpu=True, black_cpu=True)
+    for u in ("f2f3", "e7e5", "g2g4", "d8h4"):                 # fool's mate
+        m.gs.makeChessMove(chess.Move.from_uci(u))
+    assert m.game_over is True and m.computer_to_move() is False

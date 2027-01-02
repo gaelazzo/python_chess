@@ -725,20 +725,16 @@ def playAGame():
             BS.set_plan_arrows([])     # clear the arrows once the popup closes
             _repaint()
             update = True
-        if not gameOver and \
-                ((gs.whiteToMove() and whiteCPU) or (blackCPU and not gs.whiteToMove())):
-            # Book first (if a repertoire is loaded), engine otherwise / on deviation.
-            _book_uci = guide_book.book_move(guide_index, gs.board())
-            engine_move:Optional[chess.Move] = (chess.Move.from_uci(_book_uci) if _book_uci is not None
-                                                else UCIEngines.bestMove(gs.board(), elo=elo))  #validMoves is not used at the moment
-            if engine_move is not None:
-                move:Optional[Move] = Move.fromChessMove(engine_move, gs)
-                gs.makeMove(move)
-                moveMade = True # a move was made
-                animate = True  # move must be showed
-                update=True
+        if session.computer_to_move() and session.computer_move(
+                book=lambda board: guide_book.book_move(guide_index, board),   # the repertoire first
+                engine=lambda board: UCIEngines.bestMove(board, elo=elo)) is not None:
+            moveMade = True # a move was made
+            animate = True  # move must be showed
+            update = True
 
         else:
+            # Also when the computer could not move (no engine answer): the
+            # window keeps answering, instead of spinning without reading events.
             for e in p.event.get():
                 app.manager.process_events(e)
                 glc.stop_speech_on_input(e)
