@@ -69,6 +69,7 @@ import pygame_menu
 
 import book_scan
 import BoardScreen as BS
+import game_loop_common as glc
 from app_context import app
 from LearningBase import LearningBase, learningBases
 
@@ -1057,6 +1058,62 @@ def _open_folder(name: str) -> None:
         _message(f"Put the scans in {folder}", 3)
 
 
+def scan_pages(name: str, device=None) -> int:
+    """The pages of the book from the scanner, one after the other, into the
+    book's folder (scanner.py: Windows' own windows to choose the scanner and
+    to scan). After each page it asks whether to scan the next one. Returns how
+    many pages were saved."""
+    import scanner
+    name = clean_name(name)
+    if not name:
+        _message("Write the name of the book first")
+        return 0
+    folder = os.path.join(BOOKS_FOLDER, name)
+    os.makedirs(folder, exist_ok=True)
+    device = device or scanner.Scanner()
+    saved = 0
+    try:
+        if device.choose():
+            while True:
+                page = scanner.next_page_name(folder)
+                if not device.scan(os.path.join(folder, page)):
+                    break                       # the user closed the window of the scan
+                saved += 1
+                if not _ask_next_page(page, saved):
+                    break
+    except scanner.NoScanner:
+        glc.show_notice("No scanner found",
+                        ["Windows sees no scanner: check that it is on and connected, "
+                         "and that it scans from Windows (Windows Fax and Scan).",
+                         "You can also photograph the pages and put them in the book's folder."])
+    except Exception as e:                      # the scanner stopped in the middle
+        glc.show_notice("The scanner stopped", [str(e) or type(e).__name__,
+                                                f"The pages scanned until now are saved ({saved})."])
+    p.event.clear()                             # what piled up while Windows' windows were open
+    if saved:
+        _message(f"{saved} page{'s' if saved != 1 else ''} of {name} scanned: now Read the pages", 3)
+    return saved
+
+
+def _ask_next_page(page: str, saved: int) -> bool:
+    """After a page: scan the next one? Y or Enter yes, N or Esc no."""
+    app.main_background()
+    glc.draw_notice(f"Page saved: {page}",
+                    [f"Pages scanned now: {saved}.", "Put the next page on the scanner to go on."],
+                    footer="Y or Enter: scan the next page  ·  N or Esc: done")
+    BS.update()
+    while True:
+        for e in p.event.get():
+            if e.type == p.QUIT:
+                return False
+            if e.type == p.KEYDOWN:
+                if e.key in (p.K_y, p.K_RETURN, p.K_KP_ENTER):
+                    return True
+                if e.key in (p.K_n, p.K_ESCAPE):
+                    return False
+        app.clock.tick(30)
+
+
 def buildBookImportMenu(width, height) -> pygame_menu.Menu:
     from menu_helpers import add_menu_intro
     menu = pygame_menu.Menu(height=height, width=width, theme=pygame_menu.themes.THEME_BLUE,
@@ -1065,7 +1122,8 @@ def buildBookImportMenu(width, height) -> pygame_menu.Menu:
         "Study a chess book you own:\n"
         "1. Scan or photograph its pages and put the files (JPG, PNG or a scanned "
         "PDF) in the book's folder: write the book's name and press Open the "
-        "book's folder.\n"
+        "book's folder. With a scanner on Windows, Scan pages puts them there "
+        "for you, one page after the other.\n"
         "2. Read the pages: every diagram is shown next to its picture, you check "
         "the position and the engine proposes the move. It goes into the learning "
         "base named as the book, for Solve positions. You set up the first diagram "
@@ -1097,6 +1155,9 @@ def buildBookImportMenu(width, height) -> pygame_menu.Menu:
     time_w = menu.add.selector("Engine time per position: ",
                                [("2 s", 2.0), ("5 s", 5.0), ("10 s", 10.0), ("30 s", 30.0)], default=1)
     menu.add.button("Open the book's folder", lambda: _open_folder(name_w.get_value()))
+    import scanner
+    if scanner.available():                     # Windows with its scanning (WIA)
+        menu.add.button("Scan pages", lambda: scan_pages(name_w.get_value()))
     menu.add.button("Read the pages", lambda: run(name_w.get_value(), time_w.get_value()[0][1]))
     menu.add.button("Read the moves", lambda: run_moves(name_w.get_value(), kind_w.get_value()[0][1]))
     return menu

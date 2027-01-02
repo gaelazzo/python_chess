@@ -7,6 +7,18 @@ versionamento [semantico](https://semver.org/lang/it/).
 ## [Non rilasciato]
 
 ### Aggiunte
+- **Positions from a book: le pagine direttamente dallo scanner** (solo nel
+  desktop su Windows; `scanner.py`). Il bottone *Scan pages*, accanto a *Open
+  the book's folder*, apre le finestre di Windows per scegliere lo scanner
+  (solo se ce n'è più d'uno) e per la scansione, con l'anteprima e le
+  impostazioni (colore, risoluzione). Ogni pagina si salva in PNG nella
+  cartella del libro (`scan_001.png`, `scan_002.png`, …, dopo quelle già
+  presenti). Dopo ogni pagina il programma chiede se passare alla seguente
+  (Y o Invio sì, N o Esc basta); poi *Read the pages* la legge come le foto.
+  Usa la scansione di Windows (WIA) attraverso comtypes, che il programma
+  porta già per la voce: niente programmi in più. Senza scanner, o fuori da
+  Windows, il bottone non c'è. Nel web non c'è: un browser non arriva allo
+  scanner.
 - **Negli esercizi, col tasto destro la stessa schermata d'aiuto dell'analisi**
   (Solve positions, Study openings, Endgame training, BrainMaster lessons): i
   bottoni sopra la scacchiera con icona, tasto e che cosa fanno (in grigio
