@@ -643,3 +643,60 @@ def test_in_analysis_and_after_mate_the_computer_does_not_move():
     for u in ("f2f3", "e7e5", "g2g4", "d8h4"):                 # fool's mate
         m.gs.makeChessMove(chess.Move.from_uci(u))
     assert m.game_over is True and m.computer_to_move() is False
+
+
+# ---------------------------- editing the variations ---------------------------- #
+def _with_variation():
+    """1.e4 e5 2.Nf3, and 2.Bc4 as a variation; the board on 2.Bc4."""
+    s = BoardSession(AnalysisPolicy())
+    for u in ("e2e4", "e7e5", "g1f3"):
+        s.gs.makeChessMove(chess.Move.from_uci(u))
+    s.gs.undoMove()
+    s.gs.makeChessMove(chess.Move.from_uci("f1c4"))
+    s.refresh()
+    return s
+
+
+def test_nothing_to_do_asks_nothing():
+    s = BoardSession(AnalysisPolicy())
+    _play(s, "e2e4")
+    asked = []
+    confirm = lambda q: asked.append(q) or True
+    assert s.edit_tree("truncate", confirm) is None          # no moves after here
+    assert s.edit_tree("delete_line", confirm) is None       # on the main line
+    assert s.edit_tree("promote") is None
+    assert asked == []
+
+
+def test_cutting_the_moves_after_here_asks_first():
+    s = _with_variation()
+    s.gs.gotoFirstMove(); s.refresh()
+    asked = []
+    assert s.edit_tree("truncate", lambda q: asked.append(q) or False) is False
+    assert asked == ["Delete moves after here?"] and s.gs.node.variations   # kept
+    assert s.edit_tree("truncate", lambda q: True) is True
+    assert not s.gs.node.variations and s.gs.is_end()
+
+
+def test_deleting_and_promoting_the_variation():
+    s = _with_variation()
+    assert s.edit_tree("promote") is True                    # no question for promote
+    assert [m.uci() for m in s.gs.pgn.mainline_moves()] == ["e2e4", "e7e5", "f1c4"]   # Bc4 is now the main line
+    s.do("undo"); s.gs.makeChessMove(chess.Move.from_uci("b1c3")); s.refresh()
+    asked = []
+    assert s.edit_tree("delete_line", lambda q: asked.append(q) or True) is True
+    assert asked == ["Delete this variation?"]
+    assert "Nc3" not in s.gs.to_PgnString() and not s.gs.isInVariation()
+
+
+def test_against_the_computer_the_game_is_not_edited():
+    s = BoardSession(AnalysisPolicy(), black_cpu=True)
+    for u in ("e2e4", "e7e5", "g1f3"):
+        s.gs.makeChessMove(chess.Move.from_uci(u))
+    s.gs.gotoFirstMove(); s.refresh()
+    assert s.is_analysis is False and s.edits_game is False
+    assert s.edit_tree("truncate", lambda q: True) is None
+    s.gs.goToLastMove(); s.refresh()
+    assert s.annotate(lambda current: 1) is False
+    assert s.comment(lambda text: "x") is False
+    assert s.gs.node.nags == set() and s.gs.getMoveComment() == ""

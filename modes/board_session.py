@@ -47,7 +47,7 @@ class ViewModel:
 class ModePolicy:
     """Hooks a mode can override. Base = inert (the core does everything)."""
     name = "base"
-    edits_notes = False      # may the user annotate and comment the moves?
+    edits_game = False       # may the user change the game (symbols, comments, variations)?
 
     def on_start(self, s): ...                     # set up the initial position
     def reorient(self, s): ...                     # decide orientation after a move
@@ -60,7 +60,7 @@ class ModePolicy:
 class AnalysisPolicy(ModePolicy):
     """Free analysis / human play: no judging, optional side-to-move flipping."""
     name = "analysis"
-    edits_notes = True
+    edits_game = True         # in free analysis only: not against the computer (is_analysis)
 
     def __init__(self):
         self.locked = True            # board orientation locked by default
@@ -514,9 +514,45 @@ class BoardSession:
         return self._go_to(node, "Jumped to the position from the FEN",
                            "Jumped to the position from the FEN")
 
-    # ---- annotations and comments of the current move ----
+    # ---- changing the game: symbols, comments, variations ----
+    @property
+    def is_analysis(self) -> bool:
+        """Free analysis: nobody's side is played by the computer."""
+        return not self.white_cpu and not self.black_cpu
+
+    @property
+    def edits_game(self) -> bool:
+        return self.policy.edits_game and self.is_analysis
+
+    _TREE_QUESTIONS = {"truncate": "Delete moves after here?",
+                       "delete_line": "Delete this variation?",
+                       "promote": None}          # only reorders the lines: nothing to confirm
+
+    def can_edit(self, cmd: str) -> bool:
+        """Is there something for `cmd` to do here? truncate: moves after this
+        position; delete_line and promote: the current move is in a variation."""
+        if not self.edits_game or self.gs.node is None or cmd not in self._TREE_QUESTIONS:
+            return False
+        if cmd == "truncate":
+            return bool(self.gs.node.variations)
+        return self.gs.isInVariation()
+
+    def edit_tree(self, cmd: str, confirm=None) -> Optional[bool]:
+        """Cut the moves after here (truncate), delete the variation of the
+        current move (delete_line) or promote it (promote). `confirm(question)`
+        is the port that asks before deleting; without it nothing is asked.
+        Returns None when there is nothing to do here (nothing asked, the mode
+        need not even repaint), False when the user said no, True when done."""
+        if not self.can_edit(cmd):
+            return None
+        question = self._TREE_QUESTIONS[cmd]
+        if question and confirm is not None and not confirm(question):
+            return False
+        self.do(cmd)
+        return True
+
     def _note_target(self) -> bool:
-        if not self.policy.edits_notes:
+        if not self.edits_game:
             return False
         if not self.gs.moveLog:
             self.message = "No move to annotate yet"

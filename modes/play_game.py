@@ -1254,38 +1254,31 @@ def playAGame():
                     if e.key == p.K_p and (e.mod & p.KMOD_SHIFT):  # Shift+P: copy PGN
                         glc.copy_to_clipboard(gs.to_PgnString(), "Game copied to clipboard", gs)
 
-                    if e.key == p.K_DELETE and not whiteCPU and not blackCPU:
-                        # Truncate: delete the moves after the current position.
-                        # No continuation here -> nothing to do (and DON'T clear the
-                        # screen, otherwise it just flashes: the old "glitch").
-                        if gs.node is not None and gs.node.variations:
-                            if _confirm("Delete moves after here?"):
-                                session.do("truncate")   # delegated to BoardSession
-                            app.main_background()
+                    if e.key == p.K_DELETE:
+                        # Truncate: delete the moves after the current position
+                        # (analysis only). Nothing to do here -> nothing asked and
+                        # the screen NOT cleared, otherwise it just flashes.
+                        if session.edit_tree("truncate", confirm=_confirm) is not None:
+                            app.main_background()   # the question covered the board
                         continue
 
-                    if e.key == p.K_BACKSPACE and not whiteCPU and not blackCPU:
+                    if e.key == p.K_BACKSPACE:
                         # Delete the WHOLE variation the current move belongs to, back
-                        # to where it branched off the parent line. No-op (no flash)
-                        # when on the main line -- there is no variation to delete.
-                        if gs.node is not None and gs.isInVariation():
-                            if _confirm("Delete this variation?"):
-                                session.do("delete_line")    # delegated to BoardSession
-                                moveMade = True
-                                animate = False
-                            app.main_background()
+                        # to where it branched off the parent line (analysis only).
+                        done = session.edit_tree("delete_line", confirm=_confirm)
+                        if done:
+                            moveMade = True         # the position changed
+                            animate = False
+                        if done is not None:
+                            app.main_background()   # the question covered the board
                         continue
 
-                    if e.key == p.K_p and not (e.mod & p.KMOD_SHIFT) and not whiteCPU and not blackCPU:
+                    if e.key == p.K_p and not (e.mod & p.KMOD_SHIFT):
                         # Promote the current variation to the main line at its
-                        # branch point (plain P; Shift+P is copy-PGN). Non-destructive --
-                        # only reorders the
-                        # variations, position unchanged -- so no confirmation and
-                        # no re-analysis. Press again to keep promoting up a level
-                        # when nested in a sub-variation. KEYDOWN already set
-                        # update=True, so board + side panels redraw below.
-                        if gs.node is not None and gs.isInVariation():
-                            session.do("promote")
+                        # branch point (plain P; Shift+P is copy-PGN). Only reorders
+                        # the variations, position unchanged: no question, no
+                        # re-analysis. Press again to keep promoting up a level.
+                        session.edit_tree("promote")
                         continue
 
                     if e.key == p.K_r:
