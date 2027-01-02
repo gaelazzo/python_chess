@@ -272,13 +272,21 @@ class BoardSession:
         return self.gs
 
     # ---- the game on disk ----
+    def _game_text(self) -> str:
+        """The game as PGN text WITHOUT the headers: moves, variations, comments
+        and symbols. The headers are left out on purpose: the exercises put in
+        them labels that PGN refuses ("Your mistake"), and in analysis they only
+        change in the save dialog, which saves at once."""
+        import chess.pgn
+        return self.gs.pgn.accept(chess.pgn.StringExporter(headers=False, variations=True, comments=True))
+
     def mark_saved(self):
         """The game as it is now counts as saved (after a save, a load, a new game)."""
-        self._saved_pgn = self.gs.to_PgnString()
+        self._saved_pgn = self._game_text()
 
     def has_unsaved(self) -> bool:
         """True if the game changed since it was last saved, loaded or started."""
-        return self.gs.to_PgnString() != self._saved_pgn
+        return self._game_text() != self._saved_pgn
 
     def save(self, filename: str, folder: Optional[str] = None,
              gameid: Optional[int] = None) -> int:

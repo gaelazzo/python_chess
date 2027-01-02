@@ -794,3 +794,16 @@ def test_the_analysis_keys_reach_the_session():
     shifted = p.event.Event(p.KEYDOWN, key=p.K_j, mod=p.KMOD_SHIFT)
     assert table.translate(plain).name == "original"
     assert table.translate(shifted) is None                     # Shift+J stays the FEN search
+
+
+def test_an_exercise_with_labels_in_the_headers_starts():
+    # Solve positions and BrainMaster put labels like "Your mistake" in the
+    # headers; PGN refuses them, and the session used to fail on start.
+    from GameState import GameState
+    gs = GameState()
+    gs.makeChessMove(chess.Move.from_uci("e2e4"))
+    gs.setHeader(["Your mistake", "Nf3"])
+    s = BoardSession(TacticsDrillPolicy("e7e5"), gs=gs)
+    assert s.has_unsaved() is False
+    s.gs.makeChessMove(chess.Move.from_uci("e7e5"))
+    assert s.has_unsaved() is True
